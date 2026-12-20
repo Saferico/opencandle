@@ -111,3 +111,46 @@ test('aggregate trades parse into ticks with a side', async () => {
   assert.deepEqual(ticks[0], { id: 2, t: 1000, price: 100.1, qty: 0.1, side: 'sell' });
   assert.equal(ticks[1].side, 'buy');
 });
+
+test('Yahoo chart payloads parse into candles, and 4h aggregates from 60m', async () => {
+  const { parseYahooChart, isEquitySymbol } = await import('../lib/providers.js');
+  const base = 1700000000;
+  const payload = {
+    chart: {
+      result: [
+        {
+          meta: { symbol: 'AAPL', fullExchangeName: 'NasdaqGS', currency: 'USD' },
+          timestamp: [base, base + 3600, base + 7200, base + 10800, base + 14400],
+          indicators: {
+            quote: [
+              {
+                open: [100, 101, 102, null, 104],
+                high: [101, 102, 103, 104, 105],
+                low: [99, 100, 101, 102, 103],
+                close: [100.5, 101.5, 102.5, 103.5, 104.5],
+                volume: [10, 20, 30, 40, 50],
+              },
+            ],
+          },
+        },
+      ],
+    },
+  };
+  const daily = parseYahooChart(payload, '1d');
+  assert.equal(daily.label, 'NasdaqGS');
+  assert.equal(daily.candles.length, 4, 'the bar with a null open is dropped');
+  assert.deepEqual(daily.candles[0], { t: base * 1000, o: 100, h: 101, l: 99, c: 100.5, v: 10 });
+
+  const fourHour = parseYahooChart(payload, '4h');
+  assert.equal(fourHour.candles.length, 1);
+  assert.equal(fourHour.candles[0].o, 100);
+  assert.equal(fourHour.candles[0].c, 104.5);
+  assert.equal(fourHour.candles[0].h, 105);
+  assert.equal(fourHour.candles[0].v, 110, 'the dropped bar takes its volume with it');
+
+  assert.equal(isEquitySymbol('AAPL'), true);
+  assert.equal(isEquitySymbol('EURUSD=X'), true);
+  assert.equal(isEquitySymbol('^GSPC'), true);
+  assert.equal(isEquitySymbol('BTCUSDT'), false);
+  assert.equal(isEquitySymbol('ETHUSDC'), false);
+});

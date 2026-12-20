@@ -1049,12 +1049,130 @@ async function getAggTrades({ symbol, pages = 6 } = {}) {
   return { provider: 'binance', label: binance.label, symbol: sym.pair, ticks };
 }
 
+
+// --- equities, FX and indices ---------------------------------------------
+// Yahoo's public chart endpoint, no key. It is unofficial, so it may rate-limit;
+// when it does the caller gets a plain error instead of an empty chart.
+
+const YAHOO_HOSTS = ['https://query2.finance.yahoo.com', 'https://query1.finance.yahoo.com'];
+const YAHOO_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
+
+const YAHOO_RANGES = {
+  '1m': { interval: '1m', range: '5d', ms: 60e3 },
+  '5m': { interval: '5m', range: '1mo', ms: 300e3 },
+  '15m': { interval: '15m', range: '1mo', ms: 900e3 },
+  '30m': { interval: '30m', range: '1mo', ms: 1800e3 },
+  '1h': { interval: '60m', range: '3mo', ms: 3600e3 },
+  '4h': { interval: '60m', range: '2y', ms: 14400e3 },
+  '1d': { interval: '1d', range: '5y', ms: 86400e3 },
+  '1w': { interval: '1wk', range: '10y', ms: 604800e3 },
+};
+
+/** True when a symbol is not an exchange crypto pair and should go to Yahoo. */
+function isEquitySymbol(symbol) {
+  const raw = String(symbol || '').toUpperCase().replace(/[^A-Z0-9=.^-]/g, '');
+  if (!raw) return false;
+  return !/(USDT|USDC|FDUSD|BUSD|TUSD|BTC|ETH|BNB|TRY|EUR|GBP|JPY)$/.test(raw) || raw.includes('=') || raw.startsWith('^');
+}
+
+function parseYahooChart(payload, interval) {
+  const result = payload && payload.chart && payload.chart.result && payload.chart.result[0];
+  if (!result) return null;
+  const stamps = result.timestamp || [];
+  const quote = (result.indicators && result.indicators.quote && result.indicators.quote[0]) || {};
+  const bars = [];
+  for (let i = 0; i < stamps.length; i++) {
+    const o = quote.open ? quote.open[i] : null;
+    const h = quote.high ? quote.high[i] : null;
+    const l = quote.low ? quote.low[i] : null;
+    const c = quote.close ? quote.close[i] : null;
+    if (o == null || h == null || l == null || c == null) continue;
+    bars.push({ t: stamps[i] * 1000, o, h, l, c, v: (quote.volume && quote.volume[i]) || 0 });
+  }
+  if (!bars.length) return null;
+  const meta = result.meta || {};
+  const spec = YAHOO_RANGES[interval] || YAHOO_RANGES['1d'];
+  const aggregated = spec.interval === '60m' && interval === '4h' ? aggregateBars(bars, 4) : bars;
+  return {
+    provider: 'yahoo',
+    label: meta.fullExchangeName || meta.exchangeName || 'Yahoo Finance',
+    symbol: meta.symbol || '',
+    currency: meta.currency || null,
+    candles: aggregated.slice(-800),
+  };
+}
+
+function aggregateBars(bars, size) {
+  const out = [];
+  for (let i = 0; i < bars.length; i += size) {
+    const slice = bars.slice(i, i + size);
+    if (!slice.length) continue;
+    out.push({
+      t: slice[0].t,
+      o: slice[0].o,
+      h: Math.max(...slice.map((b) => b.h)),
+      l: Math.min(...slice.map((b) => b.l)),
+      c: slice[slice.length - 1].c,
+      v: slice.reduce((sum, b) => sum + (b.v || 0), 0),
+    });
+  }
+  return out;
+}
+
+async function getEquityCandles({ symbol, interval = '1d' }) {
+  const spec = YAHOO_RANGES[interval];
+  if (!spec) throw new Error(`${interval} is not available for ${symbol}; try 1h, 4h, 1d or 1w`);
+  const ticker = encodeURIComponent(String(symbol).toUpperCase());
+  let lastError = null;
+  for (const host of YAHOO_HOSTS) {
+    try {
+      const res = await fetch(`${host}/v8/finance/chart/${ticker}?range=${spec.range}&interval=${spec.interval}&includePrePost=false`, {
+        headers: { 'user-agent': YAHOO_UA, accept: 'application/json' },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (res.status === 429) {
+        lastError = new Error('Yahoo is rate-limiting right now; try again in a minute');
+        continue;
+      }
+      if (!res.ok) {
+        lastError = new Error(`Yahoo HTTP ${res.status}`);
+        continue;
+      }
+      const parsed = parseYahooChart(await res.json(), interval);
+      if (!parsed || !parsed.candles.length) {
+        lastError = new Error(`no price history for ${symbol}`);
+        continue;
+      }
+      return parsed;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error(`could not load ${symbol}`);
+}
+
 /**
  * Last price and 24 hour change for a list of symbols, from the exchange ticker
  * (with a candle fallback when the ticker is unavailable).
  */
 async function getQuotes(symbols = []) {
-  const list = [...new Set((symbols || []).map((s) => normalizeSymbol(s)).filter(Boolean).map((s) => s.base + s.quote))].slice(0, 40);
+  const raw = (symbols || []).map((s) => String(s || '').trim()).filter(Boolean).slice(0, 40);
+  const equities = raw.filter((s) => isEquitySymbol(s));
+  const list = [...new Set(raw.filter((s) => !isEquitySymbol(s)).map((s) => normalizeSymbol(s)).filter(Boolean).map((s) => s.base + s.quote))];
+  if (equities.length && !list.length) {
+    const quotes = [];
+    for (const symbol of equities) {
+      try {
+        const { candles } = await getCandles({ symbol, interval: '1d', limit: 2 });
+        const last = candles[candles.length - 1];
+        const prev = candles.length > 1 ? candles[candles.length - 2] : null;
+        if (last) quotes.push({ symbol, price: last.c, changePct: prev && prev.c ? ((last.c - prev.c) / prev.c) * 100 : null, volume: last.v || null });
+      } catch {
+        /* a symbol that will not answer is left out */
+      }
+    }
+    return { provider: 'yahoo', label: 'Yahoo Finance', quotes };
+  }
   if (!list.length) return { provider: 'binance', label: binance.label, quotes: [] };
   const encoded = encodeURIComponent(JSON.stringify(list));
   for (const host of BINANCE_HOSTS) {
@@ -1078,6 +1196,7 @@ async function getQuotes(symbols = []) {
     }
   }
   // Fallback: derive the same numbers from the daily candles we already know how to read.
+  // Non-crypto symbols come from Yahoo here, since the ticker above is Binance-only.
   const quotes = [];
   for (const symbol of list) {
     try {
@@ -1114,6 +1233,10 @@ function usable(name, sym, interval) {
  * @returns {Promise<{provider:string,label:string,symbol:string,interval:string,candles:object[],tried:object[]}>}
  */
 async function getCandles({ symbol, interval = '1h', limit = 500, provider = 'auto' } = {}) {
+  if (isEquitySymbol(symbol)) {
+    const equity = await getEquityCandles({ symbol, interval });
+    return { ...equity, interval, candles: equity.candles.slice(-Math.max(30, Number(limit) || 500)) };
+  }
   const sym = normalizeSymbol(symbol);
   if (!sym) throw new Error('a symbol is required, for example BTCUSDT');
   if (!INTERVALS.includes(interval)) throw new Error(`unsupported interval "${interval}"`);
@@ -1225,7 +1348,7 @@ async function searchSymbols(query = '', limit = 12) {
 
 const _internals = { sortAndTrim, candle, usable };
 
-return { normalizeSymbol, parseBinanceKlines, parseOkx, parseKraken, parseCoinbase, parseBook, parseAggTrades, getAggTrades, getQuotes, getCandles, getDepth, resolveProvider, searchSymbols, INTERVALS, PROVIDERS, PROVIDER_ORDER, _internals };
+return { normalizeSymbol, parseBinanceKlines, parseOkx, parseKraken, parseCoinbase, parseBook, parseAggTrades, getAggTrades, isEquitySymbol, parseYahooChart, getEquityCandles, getQuotes, getCandles, getDepth, resolveProvider, searchSymbols, INTERVALS, PROVIDERS, PROVIDER_ORDER, _internals };
 })();
 
 __m['lib/security.js'] = (function () {

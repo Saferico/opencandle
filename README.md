@@ -166,6 +166,12 @@ An overlay shares the price axis, so return price-like values for one. If a scri
 
 Scripts are plain JavaScript running in your own page with the same access as the rest of the app. That is fine for indicators you write yourself; it is not a security sandbox for code you found somewhere.
 
+## Beyond crypto
+
+Any symbol that is not an exchange crypto pair is sent to Yahoo's public chart endpoint instead: stocks (`AAPL`), ETFs, indices (`^GSPC`), and FX (`EURUSD=X`). No key, no account. `1h`, `4h`, `1d` and `1w` work, and `4h` is built by aggregating Yahoo's 60 minute bars.
+
+Two honest limits. Yahoo's endpoint is unofficial and rate-limits per IP; when it does, the pane says "Yahoo is rate-limiting right now" instead of drawing an empty chart, and crypto keeps working. And the single-file build stays crypto-only, because a page opened from disk cannot read Yahoo cross-origin.
+
 ## Market data
 
 No key, no account, no signup. The server tries providers in order and reports which one answered in the header (`Binance · BTCUSDT`):
