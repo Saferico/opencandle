@@ -1707,7 +1707,7 @@ function renderSecurity(report) {
     </div>
     ${
       token
-        ? `<div class="sec-token"><b>${token.name || report.symbol}</b> on ${token.chain}${
+        ? `<div class="sec-token"><b>${token.name || report.symbol}</b> on ${chainName(token.chain)}${
             token.dex ? ` \u00b7 ${token.dex}` : ''
           }${token.bridgedNote ? `<br /><em>${token.bridgedNote}</em>` : ''}<br /><code>${token.address}</code></div>`
         : '<div class="sec-token">The token behind this symbol was not identified, so the contract checks below have nothing to read.</div>'
@@ -1745,6 +1745,9 @@ function renderLocalEngine(engine) {
 }
 
 // A shareable PNG: the chart as it stands, with the verdict printed on it.
+// chainInfo labels read "chain tron"; on screen that is just TRON.
+const chainName = (chain) => String(chain || '').replace(/^chain\s+/i, '');
+
 function saveShareCard() {
   const pane = activePane();
   const report = pane && pane.security;
@@ -1767,9 +1770,10 @@ function saveShareCard() {
   // On the card they collide with the title and get clipped at the edge, so
   // skip that band and keep the image's own aspect instead of squashing it.
   const srcTop = Math.round(source.height * 0.035);
-  const scale = card.width / source.width;
+  const inset = 10;
+  const scale = (card.width - inset * 2) / source.width;
   const cropH = Math.min(source.height - srcTop, Math.round(chartHeight / scale));
-  ctx.drawImage(source, 0, srcTop, source.width, cropH, 0, top, card.width, Math.round(cropH * scale));
+  ctx.drawImage(source, 0, srcTop, source.width, cropH, inset, top, card.width - inset * 2, Math.round(cropH * scale));
 
   ctx.fillStyle = '#e5e7eb';
   ctx.font = '600 26px ui-sans-serif, system-ui, -apple-system, sans-serif';
@@ -1791,7 +1795,7 @@ function saveShareCard() {
   ctx.font = '13px ui-sans-serif, system-ui, -apple-system, sans-serif';
   ctx.fillText(
     token
-      ? `${token.name || report.symbol} \u00b7 ${token.chain} \u00b7 ${token.address}${
+      ? `${token.name || report.symbol} \u00b7 ${chainName(token.chain)} \u00b7 ${token.address}${
           token.bridgedNote ? ` \u00b7 ${token.bridgedNote}` : ''
         }`
       : 'token not identified',
