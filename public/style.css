@@ -144,7 +144,7 @@ main {
 .chart-wrap.grid-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
 .chart-wrap .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); outline: 1px solid transparent; }
 .chart-wrap .pane.active { outline-color: rgba(240, 185, 11, 0.28); }
-.chart-wrap .pane canvas { flex: 1 1 auto; min-height: 0; display: block; width: 100%; }
+.chart-wrap .pane canvas { flex: 1 1 auto; min-height: 0; display: block; width: 100%; touch-action: none; }
 .pane-bar { display: flex; align-items: center; gap: 10px; padding: 2px 8px; background: #0e131a; border-bottom: 1px solid var(--line); font-size: 10.5px; letter-spacing: 0.5px; color: var(--muted); min-height: 24px; }
 .pane-symbol { font-weight: 700; color: var(--text); letter-spacing: 0.4px; }
 .pane-quote { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }

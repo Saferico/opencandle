@@ -153,7 +153,7 @@ main {
 .chart-wrap.grid-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
 .chart-wrap .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); outline: 1px solid transparent; }
 .chart-wrap .pane.active { outline-color: rgba(240, 185, 11, 0.28); }
-.chart-wrap .pane canvas { flex: 1 1 auto; min-height: 0; display: block; width: 100%; }
+.chart-wrap .pane canvas { flex: 1 1 auto; min-height: 0; display: block; width: 100%; touch-action: none; }
 .pane-bar { display: flex; align-items: center; gap: 10px; padding: 2px 8px; background: #0e131a; border-bottom: 1px solid var(--line); font-size: 10.5px; letter-spacing: 0.5px; color: var(--muted); min-height: 24px; }
 .pane-symbol { font-weight: 700; color: var(--text); letter-spacing: 0.4px; }
 .pane-quote { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -478,6 +478,9 @@ main {
 .sev-low { background: #1e3a5f; color: #bfdbfe; }
 .sev-none { background: #14532d; color: #bbf7d0; }
 .sec-findings { margin: 0; padding-left: 14px; font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+.jump { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+.jump input[type='date'] { background: #0e131a; border: 1px solid var(--line); color: var(--text); border-radius: 4px; padding: 2px 4px; font-size: 11px; }
+[data-theme='light'] .jump input[type='date'] { background: #fff; }
 
 </style>
   </head>
@@ -667,8 +670,21 @@ main {
     </main>
 
     <footer class="replay-bar" id="replay-bar">
+      <button id="sessions-toggle" title="Shade the Asia, London and New York sessions">Sessions</button>
+      <select id="tz-select" aria-label="Chart timezone" title="Chart timezone">
+        <option value="local">local time</option>
+        <option value="UTC">UTC</option>
+        <option value="America/New_York">New York</option>
+        <option value="Europe/London">London</option>
+        <option value="Asia/Tokyo">Tokyo</option>
+        <option value="Africa/Cairo">Cairo</option>
+      </select>
       <button id="replay-toggle" data-i18n="replay_bars">Start bar replay</button>
       <button id="tick-toggle" data-i18n="replay_ticks">Start tick replay</button>
+      <label class="jump"><span data-i18n="jump_to">Jump to</span>
+        <input type="date" id="replay-date" aria-label="Jump to date" />
+        <button id="replay-jump">Go</button>
+      </label>
       <div class="controls" id="tick-controls" hidden>
         <button id="tick-play">&#9654; Play</button>
         <button id="tick-step" title="Next trade">Tick &#9654;</button>
@@ -680,6 +696,13 @@ main {
         <button id="replay-play">&#9654; Play</button>
         <button id="replay-step" title="Step forward">Step &#9654;</button>
         <span id="replay-status">-</span>
+        <select id="replay-speed" aria-label="Replay speed">
+          <option value="4">0.25x</option>
+          <option value="2">0.5x</option>
+          <option value="1" selected>1x</option>
+          <option value="0.5">2x</option>
+          <option value="0.25">4x</option>
+        </select>
         <button id="replay-exit">Exit replay</button>
       </div>
       <span class="replay-note" id="replay-note">Replay hides the future so you can trade the past bar by bar.</span>
@@ -2744,6 +2767,8 @@ class Chart {
     this.replayIndex = null;
     this.security = null;
     this.compares = [];
+    this.showSessions = false;
+    this.timeZone = null;
     this.symbolLabel = '';
     this.intervalLabel = '';
     this.resize();
@@ -3055,6 +3080,7 @@ class Chart {
       this.baseline = first ? this.yForPrice(first.c, L, range) : null;
     }
     this.drawGrid(L, range);
+    this.drawSessions(L);
     this.drawVolume(L);
     this.drawCandles(L, range);
     this.drawOverlays(L, range);
@@ -3136,6 +3162,33 @@ class Chart {
     ctx.textAlign = 'left';
     ctx.fillText(text, x + 7, y + 9);
     ctx.restore();
+  }
+
+  // Market sessions in UTC, the way a forex desk reads them. Crypto trades all
+  // day, but the sessions still explain where the volume is.
+  drawSessions(L) {
+    if (!this.showSessions || !this.candles.length) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    const sessions = [
+      { name: 'Asia', from: 0, to: 9, color: 'rgba(56,189,248,0.07)' },
+      { name: 'London', from: 7, to: 16, color: 'rgba(250,204,21,0.07)' },
+      { name: 'New York', from: 12, to: 21, color: 'rgba(244,114,182,0.07)' },
+    ];
+    for (const session of sessions) {
+      for (let i = L.start; i < L.end; i++) {
+        const bar = this.candles[i];
+        if (!bar) continue;
+        const hour = new Date(bar.t).getUTCHours();
+        if (hour < session.from || hour >= session.to) continue;
+        const x = this.xForIndex(i, L) - L.barW / 2;
+        ctx.fillStyle = session.color;
+        ctx.fillRect(x, pane.top, Math.max(1, L.barW), pane.bottom - pane.top);
+      }
+    }
+    ctx.font = '9px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(139,151,168,0.9)';
+    ctx.fillText('sessions: Asia 00-09 UTC, London 07-16, New York 12-21', L.plotX0 + 6, pane.bottom - 6);
   }
 
   drawGrid(L, range) {
@@ -3677,7 +3730,7 @@ class Chart {
         const x = this.xForIndex(this.indexOfTime(d.p1.t), L);
         const bar = this.candles[this.indexOfTime(d.p1.t)];
         if (!bar || x < L.plotX0 || x > L.plotX1) continue;
-        const label = formatTime(bar.t, this.intervalLabel, true);
+        const label = formatTime(bar.t, this.intervalLabel, true, this.timeZone);
         const w = ctx.measureText(label).width + 10;
         ctx.fillStyle = color;
         ctx.fillRect(clamp(x - w / 2, L.plotX0, L.plotX1 - w), this.height - AXIS_BOTTOM + 2, w, 16);
@@ -3800,7 +3853,7 @@ class Chart {
     for (let i = L.start; i < L.end; i += stride) {
       const x = this.xForIndex(i, L);
       if (x < L.plotX0 + 18 || x > L.plotX1 - 18) continue;
-      ctx.fillText(formatTime(this.candles[i] && this.candles[i].t, this.intervalLabel), x, this.height - 7);
+      ctx.fillText(formatTime(this.candles[i] && this.candles[i].t, this.intervalLabel, false, this.timeZone), x, this.height - 7);
     }
     ctx.textAlign = 'left';
 
@@ -3844,7 +3897,7 @@ class Chart {
     const bar = this.candles[index];
     ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
     if (bar) {
-      const label = formatTime(bar.t, this.intervalLabel, true);
+      const label = formatTime(bar.t, this.intervalLabel, true, this.timeZone);
       const w = ctx.measureText(label).width + 12;
       ctx.fillStyle = '#33404f';
       ctx.fillRect(clamp(x - w / 2, L.plotX0, L.plotX1 - w), this.height - AXIS_BOTTOM + 2, w, 17);
@@ -4026,14 +4079,15 @@ function formatPrice(value) {
   return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-function formatTime(t, interval, withDate = false) {
+function formatTime(t, interval, withDate = false, timeZone = null) {
   if (!t) return '';
   const d = new Date(t);
-  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const zone = timeZone && timeZone !== 'local' ? { timeZone } : {};
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...zone });
   if (!withDate && ['1h', '4h', '1d', '1w'].includes(interval)) {
-    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', ...zone });
   }
-  return withDate ? `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} ${time}` : time;
+  return withDate ? `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', ...zone })} ${time}` : time;
 }
 
 return { setChartTheme, buildSeries, drawingPoints, niceTicks, formatPrice, formatTime, Chart };
@@ -4094,6 +4148,7 @@ const STRINGS = {
     custom_indicators: 'Custom indicators',
     add_indicator: 'Add indicator',
     export_drawings: 'Export drawings (JSON)',
+    jump_to: 'Jump to',
     replay_bars: 'Start bar replay',
     replay_ticks: 'Start tick replay',
     replay_hint: 'Replay hides the future so you can trade the past bar by bar.',
@@ -4151,6 +4206,7 @@ const STRINGS = {
     custom_indicators: 'مؤشرات مخصصة',
     add_indicator: 'إضافة مؤشر',
     export_drawings: 'تصدير الرسومات (JSON)',
+    jump_to: 'انتقل إلى',
     replay_bars: 'إعادة الشموع',
     replay_ticks: 'إعادة الصفقات',
     replay_hint: 'الإعادة تخفي المستقبل لتربح أو تخسر شمعة بشمعة.',
@@ -4398,9 +4454,11 @@ const state = {
   tool: 'cursor',
   accounts: new Map(),
   alertsBySymbol: new Map(),
-  replay: { active: false, index: null, timer: null },
+  replay: { active: false, index: null, timer: null, speed: 1 },
   tick: { active: false, ticks: [], index: 0, ms: 60e3, timer: null, last: null },
   bookVisible: false,
+  sessions: false,
+  timeZone: 'local',
   streamMode: 'websocket',
   scripts: [],
   watchlist: [],
@@ -4517,6 +4575,8 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
   $('#chart-wrap').appendChild(el);
 
   const canvas = el.querySelector('canvas');
+  const pointers = new Map();
+  let pinch = null;
   const pane = {
     index,
     el,
@@ -4542,9 +4602,70 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
     event.stopPropagation();
     removePane(pane);
   });
-  canvas.addEventListener('pointerdown', (event) => onPointerDown(pane, event));
-  canvas.addEventListener('pointermove', (event) => onPointerMove(pane, event));
-  canvas.addEventListener('pointerup', () => onPointerUp(pane));
+  canvas.addEventListener('pointerdown', (event) => {
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (event.pointerType === 'touch') {
+      setActive(pane);
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinch = { distance: Math.hypot(a.x - b.x, a.y - b.y), midX: (a.x + b.x) / 2 };
+        drag = null;
+      } else {
+        drag = { kind: 'touchpan', pane, lastX: event.clientX };
+      }
+      return;
+    }
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinch = { distance: Math.hypot(a.x - b.x, a.y - b.y), midX: (a.x + b.x) / 2 };
+      pane.chart.pending = null;
+      drag = null;
+      return;
+    }
+    onPointerDown(pane, event);
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    const previous = pointers.get(event.pointerId);
+    if (previous && pointers.size === 1 && event.pointerType !== 'mouse') {
+      // One finger drags the chart; two fingers zoom it.
+      const layout = pane.chart.layout();
+      const bars = Math.round((previous.x - event.clientX) / layout.barW);
+      if (bars !== 0) {
+        pane.chart.panBy(bars);
+        scheduleDraw();
+      }
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      return;
+    }
+    if (pointers.has(event.pointerId)) pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinch && pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const distance = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch.distance > 0 && distance > 0) {
+        const factor = pinch.distance / distance;
+        if (Math.abs(factor - 1) > 0.015) {
+          const rect = canvas.getBoundingClientRect();
+          pane.chart.zoomAt(pinch.midX - rect.left, factor);
+          pinch.distance = distance;
+          scheduleDraw();
+        }
+      }
+      return;
+    }
+    onPointerMove(pane, event);
+  });
+  canvas.addEventListener('pointerup', (event) => {
+    pointers.delete(event.pointerId);
+    if (pointers.size < 2) pinch = null;
+    onPointerUp(pane);
+  });
+  canvas.addEventListener('pointercancel', (event) => {
+    pointers.delete(event.pointerId);
+    pinch = null;
+  });
+
+
+
   canvas.addEventListener('pointerleave', () => {
     pane.chart.crosshair = null;
     scheduleDraw();
@@ -4849,6 +4970,8 @@ function persistSettings() {
   writeJSON(STORAGE.settings, {
     layout: state.panes.length,
     chartType: state.chartType,
+    sessions: state.sessions,
+    timeZone: state.timeZone,
     indicatorConfig: state.indicatorConfig,
     panes: state.panes.map((p) => ({ symbol: p.symbol, interval: p.interval, compares: p.compares.map((c) => ({ symbol: c.symbol, color: c.color })) })),
   });
@@ -4863,6 +4986,8 @@ function loadSettings() {
     }
   }
   if (saved.chartType) state.chartType = saved.chartType;
+  if (typeof saved.sessions === 'boolean') state.sessions = saved.sessions;
+  if (saved.timeZone) state.timeZone = saved.timeZone;
   const first = (Array.isArray(saved.panes) && saved.panes[0]) || {};
   return {
     symbol: first.symbol || saved.symbol || 'BTCUSDT',
@@ -6278,6 +6403,57 @@ $('#chart-type').addEventListener('change', (event) => {
   scheduleDraw();
 });
 
+$('#sessions-toggle').addEventListener('click', () => {
+  state.sessions = !state.sessions;
+  $('#sessions-toggle').classList.toggle('active', state.sessions);
+  for (const pane of state.panes) pane.chart.showSessions = state.sessions;
+  persistSettings();
+  scheduleDraw();
+});
+
+$('#tz-select').addEventListener('change', (event) => {
+  state.timeZone = event.target.value;
+  for (const pane of state.panes) {
+    pane.chart.timeZone = state.timeZone === 'local' ? null : state.timeZone;
+  }
+  persistSettings();
+  scheduleDraw();
+});
+
+$('#replay-speed').addEventListener('change', (event) => {
+  state.replay.speed = Number(event.target.value) || 1;
+  if (state.replay.timer) {
+    clearInterval(state.replay.timer);
+    state.replay.timer = null;
+    $('#replay-play').textContent = '\u25b6 Play';
+    $('#replay-play').click();
+  }
+});
+
+$('#replay-jump').addEventListener('click', () => {
+  const pane = activePane();
+  const value = $('#replay-date').value;
+  if (!value || !pane.candles.length) {
+    setStatus('pick a date to jump to', 'error');
+    return;
+  }
+  const target = new Date(`${value}T00:00:00`).getTime();
+  let index = pane.candles.findIndex((c) => c.t >= target);
+  if (index < 0) {
+    setStatus('that date is past the loaded history', 'error');
+    return;
+  }
+  index = Math.max(30, index);
+  if (!state.replay.active) startReplay();
+  state.replay.index = index;
+  pane.chart.setReplay(index);
+  updateReplayStatus();
+  updateHeaderQuote();
+  updatePaperPanel();
+  scheduleDraw();
+  setStatus(`jumped to ${formatTime(pane.candles[index].t, pane.interval, true)}`);
+});
+
 $('#replay-toggle').addEventListener('click', startReplay);
 $('#replay-exit').addEventListener('click', () => stopReplay());
 $('#replay-step').addEventListener('click', () => stepReplay(1));
@@ -6290,7 +6466,8 @@ $('#replay-play').addEventListener('click', () => {
     return;
   }
   $('#replay-play').textContent = '\u275a\u275a Pause';
-  state.replay.timer = setInterval(() => stepReplay(1), 650);
+  const tickMs = Math.max(60, 650 * (state.replay.speed || 1));
+  state.replay.timer = setInterval(() => stepReplay(1), tickMs);
 });
 
 $('#tick-toggle').addEventListener('click', startTickReplay);
@@ -6396,12 +6573,16 @@ renderAlertLog();
 buildIndicatorUI();
 buildIntervalButtons();
 $('#chart-type').value = state.chartType;
+$('#sessions-toggle').classList.toggle('active', state.sessions);
+$('#tz-select').value = state.timeZone;
 
 const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4) : [{ symbol: saved.symbol, interval: saved.interval }];
 for (const preset of initialPanes) {
   const pane = createPane({ symbol: preset.symbol || 'BTCUSDT', interval: preset.interval || '1h' });
   pane.chart.setChartType(state.chartType);
   pane.compares = Array.isArray(preset.compares) ? preset.compares.filter((c) => c && c.symbol).slice(0, 4) : [];
+  pane.chart.showSessions = state.sessions;
+  pane.chart.timeZone = state.timeZone === 'local' ? null : state.timeZone;
   loadPane(pane);
 }
 state.layout = state.panes.length;

@@ -168,6 +168,8 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
   $('#chart-wrap').appendChild(el);
 
   const canvas = el.querySelector('canvas');
+  const pointers = new Map();
+  let pinch = null;
   const pane = {
     index,
     el,
@@ -193,9 +195,70 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
     event.stopPropagation();
     removePane(pane);
   });
-  canvas.addEventListener('pointerdown', (event) => onPointerDown(pane, event));
-  canvas.addEventListener('pointermove', (event) => onPointerMove(pane, event));
-  canvas.addEventListener('pointerup', () => onPointerUp(pane));
+  canvas.addEventListener('pointerdown', (event) => {
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (event.pointerType === 'touch') {
+      setActive(pane);
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinch = { distance: Math.hypot(a.x - b.x, a.y - b.y), midX: (a.x + b.x) / 2 };
+        drag = null;
+      } else {
+        drag = { kind: 'touchpan', pane, lastX: event.clientX };
+      }
+      return;
+    }
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      pinch = { distance: Math.hypot(a.x - b.x, a.y - b.y), midX: (a.x + b.x) / 2 };
+      pane.chart.pending = null;
+      drag = null;
+      return;
+    }
+    onPointerDown(pane, event);
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    const previous = pointers.get(event.pointerId);
+    if (previous && pointers.size === 1 && event.pointerType !== 'mouse') {
+      // One finger drags the chart; two fingers zoom it.
+      const layout = pane.chart.layout();
+      const bars = Math.round((previous.x - event.clientX) / layout.barW);
+      if (bars !== 0) {
+        pane.chart.panBy(bars);
+        scheduleDraw();
+      }
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      return;
+    }
+    if (pointers.has(event.pointerId)) pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinch && pointers.size === 2) {
+      const [a, b] = [...pointers.values()];
+      const distance = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch.distance > 0 && distance > 0) {
+        const factor = pinch.distance / distance;
+        if (Math.abs(factor - 1) > 0.015) {
+          const rect = canvas.getBoundingClientRect();
+          pane.chart.zoomAt(pinch.midX - rect.left, factor);
+          pinch.distance = distance;
+          scheduleDraw();
+        }
+      }
+      return;
+    }
+    onPointerMove(pane, event);
+  });
+  canvas.addEventListener('pointerup', (event) => {
+    pointers.delete(event.pointerId);
+    if (pointers.size < 2) pinch = null;
+    onPointerUp(pane);
+  });
+  canvas.addEventListener('pointercancel', (event) => {
+    pointers.delete(event.pointerId);
+    pinch = null;
+  });
+
+
+
   canvas.addEventListener('pointerleave', () => {
     pane.chart.crosshair = null;
     scheduleDraw();
