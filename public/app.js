@@ -1709,7 +1709,7 @@ function renderSecurity(report) {
       token
         ? `<div class="sec-token"><b>${token.name || report.symbol}</b> on ${token.chain}${
             token.dex ? ` \u00b7 ${token.dex}` : ''
-          }<br /><code>${token.address}</code></div>`
+          }${token.bridgedNote ? `<br /><em>${token.bridgedNote}</em>` : ''}<br /><code>${token.address}</code></div>`
         : '<div class="sec-token">The token behind this symbol was not identified, so the contract checks below have nothing to read.</div>'
     }
     <div class="sec-checks">${checks}</div>
@@ -1763,7 +1763,13 @@ function saveShareCard() {
 
   const top = 96;
   const chartHeight = 400;
-  ctx.drawImage(source, 0, 0, source.width, source.height, 0, top, card.width, chartHeight);
+  // The chart draws its own legend and security badge in the first few pixels.
+  // On the card they collide with the title and get clipped at the edge, so
+  // skip that band and keep the image's own aspect instead of squashing it.
+  const srcTop = Math.round(source.height * 0.035);
+  const scale = card.width / source.width;
+  const cropH = Math.min(source.height - srcTop, Math.round(chartHeight / scale));
+  ctx.drawImage(source, 0, srcTop, source.width, cropH, 0, top, card.width, Math.round(cropH * scale));
 
   ctx.fillStyle = '#e5e7eb';
   ctx.font = '600 26px ui-sans-serif, system-ui, -apple-system, sans-serif';
@@ -1784,7 +1790,11 @@ function saveShareCard() {
   ctx.fillStyle = '#94a3b8';
   ctx.font = '13px ui-sans-serif, system-ui, -apple-system, sans-serif';
   ctx.fillText(
-    token ? `${token.name || report.symbol} \u00b7 ${token.chain} \u00b7 ${token.address}` : 'token not identified',
+    token
+      ? `${token.name || report.symbol} \u00b7 ${token.chain} \u00b7 ${token.address}${
+          token.bridgedNote ? ` \u00b7 ${token.bridgedNote}` : ''
+        }`
+      : 'token not identified',
     40,
     card.height - 62,
   );
