@@ -3080,6 +3080,124 @@ function formatTime(t, interval, withDate = false) {
 return { setChartTheme, drawingPoints, niceTicks, formatPrice, formatTime, Chart };
 })();
 
+__m['public/i18n.js'] = (function () {
+
+// Two languages, left to right and right to left. Keys live on elements as
+// data-i18n="key"; anything without a key stays as written in the markup.
+
+const STRINGS = {
+  en: {
+    load: 'Load',
+    layout: 'Chart panes',
+    candles: 'Candles',
+    line: 'Line',
+    area: 'Area',
+    tab_indicators: 'Indicators',
+    tab_paper: 'Paper',
+    tab_trades: 'Trades',
+    tab_book: 'Book',
+    tab_alerts: 'Alerts',
+    tab_security: 'Security',
+    tab_script: 'Script',
+    paper_account: 'Paper account',
+    equity: 'Equity',
+    cash: 'Cash',
+    position: 'Position',
+    avg_entry: 'Avg entry',
+    unrealised: 'Unrealised',
+    realised: 'Realised',
+    fees_paid: 'Fees paid',
+    net_pnl: 'Net P&L',
+    buy: 'Buy',
+    sell: 'Sell',
+    reset_account: 'Reset account to 10,000',
+    trade_log: 'Trade log',
+    export_trades: 'Export trades (CSV)',
+    order_book: 'Order book',
+    price_alerts: 'Price alerts',
+    add_alert: 'Add alert',
+    token_security: 'Token security',
+    check_again: 'Check again',
+    save_card: 'Save share card',
+    custom_indicators: 'Custom indicators',
+    add_indicator: 'Add indicator',
+    export_drawings: 'Export drawings (JSON)',
+    replay_bars: 'Start bar replay',
+    replay_ticks: 'Start tick replay',
+    replay_hint: 'Replay hides the future so you can trade the past bar by bar.',
+    theme: 'Theme',
+    language: 'Language',
+    shortcuts: 'Keyboard',
+    brand_tag: 'paper only',
+  },
+  ar: {
+    load: 'تحميل',
+    layout: 'عدد اللوحات',
+    candles: 'شموع',
+    line: 'خط',
+    area: 'مساحة',
+    tab_indicators: 'المؤشرات',
+    tab_paper: 'الحساب',
+    tab_trades: 'العمليات',
+    tab_book: 'العمق',
+    tab_alerts: 'التنبيهات',
+    tab_security: 'الأمان',
+    tab_script: 'سكربت',
+    paper_account: 'حساب تجريبي',
+    equity: 'القيمة',
+    cash: 'النقد',
+    position: 'المركز',
+    avg_entry: 'متوسط الدخول',
+    unrealised: 'غير محقق',
+    realised: 'محقق',
+    fees_paid: 'العمولات',
+    net_pnl: 'صافي الربح',
+    buy: 'شراء',
+    sell: 'بيع',
+    reset_account: 'تصفير الحساب إلى 10,000',
+    trade_log: 'سجل العمليات',
+    export_trades: 'تصدير العمليات (CSV)',
+    order_book: 'دفتر الأوامر',
+    price_alerts: 'تنبيهات السعر',
+    add_alert: 'إضافة تنبيه',
+    token_security: 'أمان العملة',
+    check_again: 'إعادة الفحص',
+    save_card: 'حفظ بطاقة المشاركة',
+    custom_indicators: 'مؤشرات مخصصة',
+    add_indicator: 'إضافة مؤشر',
+    export_drawings: 'تصدير الرسومات (JSON)',
+    replay_bars: 'إعادة الشموع',
+    replay_ticks: 'إعادة الصفقات',
+    replay_hint: 'الإعادة تخفي المستقبل لتربح أو تخسر شمعة بشمعة.',
+    theme: 'المظهر',
+    language: 'اللغة',
+    shortcuts: 'لوحة المفاتيح',
+    brand_tag: 'تجريبي فقط',
+  },
+};
+
+function t(lang, key) {
+  const dict = STRINGS[lang] || STRINGS.en;
+  return dict[key] ?? STRINGS.en[key] ?? key;
+}
+
+function applyLanguage(lang) {
+  const chosen = STRINGS[lang] ? lang : 'en';
+  document.documentElement.lang = chosen;
+  document.documentElement.dir = chosen === 'ar' ? 'rtl' : 'ltr';
+  document.body.dataset.lang = chosen;
+  for (const el of document.querySelectorAll('[data-i18n]')) {
+    const text = t(chosen, el.dataset.i18n);
+    if (el.dataset.i18nAttr === 'title') el.title = text;
+    else if (el.dataset.i18nAttr === 'placeholder') el.placeholder = text;
+    else el.textContent = text;
+  }
+  return chosen;
+}
+
+return { t, applyLanguage, STRINGS };
+})();
+
 __m['public/data.js'] = (function () {
 
 // One data interface, two backends.
@@ -3162,50 +3280,16 @@ const directBackend = {
     const s = await Promise.resolve(__m['lib/security.js']);
     return s.getSecurity({ symbol: params.symbol, referencePrice: params.price || null, force: Boolean(params.force) });
   },
-  async stream({ symbol, interval }, handlers) {
-    const p = await providers();
-    const sym = p.normalizeSymbol(symbol);
+  stream({ symbol, interval }, handlers) {
+    // Returns a handle straight away; the socket and the poller attach when the
+    // module import resolves, so callers can always call close().
     let closed = false;
     let socket = null;
     let pollTimer = null;
-
-    const poll = async () => {
-      if (closed) return;
-      try {
-        const result = await p.getCandles({ symbol, interval, limit: 2 });
-        const last = result.candles[result.candles.length - 1];
-        if (last) handlers.onCandle(last);
-      } catch {
-        /* transient */
-      }
-    };
-
-    if (sym) {
-      handlers.onReady && handlers.onReady({ provider: 'binance', label: 'Binance', symbol: sym.pair, interval });
-      try {
-        socket = new WebSocket(`wss://data-stream.binance.vision/ws/${(sym.base + sym.quote).toLowerCase()}@kline_${interval}`);
-        socket.addEventListener('open', () => handlers.onStatus && handlers.onStatus('websocket'));
-        socket.addEventListener('message', (event) => {
-          try {
-            const parsed = JSON.parse(event.data);
-            const k = parsed && parsed.k;
-            if (k) handlers.onCandle({ t: Number(k.t), o: Number(k.o), h: Number(k.h), l: Number(k.l), c: Number(k.c), v: Number(k.v) });
-          } catch {
-            /* ignore malformed frame */
-          }
-        });
-        const fallback = () => handlers.onStatus && handlers.onStatus('polling');
-        socket.addEventListener('error', fallback);
-        socket.addEventListener('close', fallback);
-      } catch {
-        handlers.onStatus && handlers.onStatus('polling');
-      }
-    }
-    pollTimer = setInterval(poll, 6000);
-    return {
+    const handle = {
       close() {
         closed = true;
-        clearInterval(pollTimer);
+        if (pollTimer) clearInterval(pollTimer);
         try {
           if (socket) socket.close();
         } catch {
@@ -3213,6 +3297,44 @@ const directBackend = {
         }
       },
     };
+    (async () => {
+      const p = await providers();
+      if (closed) return;
+      const sym = p.normalizeSymbol(symbol);
+      const poll = async () => {
+        if (closed) return;
+        try {
+          const result = await p.getCandles({ symbol, interval, limit: 2 });
+          const last = result.candles[result.candles.length - 1];
+          if (last) handlers.onCandle(last);
+        } catch {
+          /* transient */
+        }
+      };
+      if (sym) {
+        handlers.onReady && handlers.onReady({ provider: 'binance', label: 'Binance', symbol: sym.pair, interval });
+        try {
+          socket = new WebSocket(`wss://data-stream.binance.vision/ws/${(sym.base + sym.quote).toLowerCase()}@kline_${interval}`);
+          socket.addEventListener('open', () => handlers.onStatus && handlers.onStatus('websocket'));
+          socket.addEventListener('message', (event) => {
+            try {
+              const parsed = JSON.parse(event.data);
+              const k = parsed && parsed.k;
+              if (k) handlers.onCandle({ t: Number(k.t), o: Number(k.o), h: Number(k.h), l: Number(k.l), c: Number(k.c), v: Number(k.v) });
+            } catch {
+              /* ignore malformed frame */
+            }
+          });
+          const fallback = () => handlers.onStatus && handlers.onStatus('polling');
+          socket.addEventListener('error', fallback);
+          socket.addEventListener('close', fallback);
+        } catch {
+          handlers.onStatus && handlers.onStatus('polling');
+        }
+      }
+      pollTimer = setInterval(poll, 6000);
+    })();
+    return handle;
   },
 };
 

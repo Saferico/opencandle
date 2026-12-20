@@ -99,6 +99,10 @@ The verdict is one of four words. **Danger** means a check came back bad (a hone
 
 Two details worth knowing. The token is matched to the chart by price, not only by ticker, so a lookalike contract with the same symbol does not get checked by accident; when the prices disagree the row says so. Results are cached for five minutes, and if a source rate-limits or times out, the panel says which one went quiet.
 
+**Share card.** "Save share card" writes a PNG you can post: the chart as it stands, the verdict, the token and its address.
+
+![A share card: PEPEUSDT 1h, a CAUTION verdict, the chart, and the token address](docs/card.png)
+
 This is not an audit. Free APIs miss things, a clean report does not prove a token is safe, and a token with no pair on DexScreener cannot be checked at all.
 
 ## Custom indicators

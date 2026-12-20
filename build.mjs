@@ -14,6 +14,7 @@ const MODULES = [
   'public/paper.js',
   'public/scripts.js',
   'public/chart.js',
+  'public/i18n.js',
   'public/data.js',
   'public/app.js',
 ];

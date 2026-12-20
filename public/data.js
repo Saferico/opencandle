@@ -78,50 +78,16 @@ const directBackend = {
     const s = await import('../lib/security.js');
     return s.getSecurity({ symbol: params.symbol, referencePrice: params.price || null, force: Boolean(params.force) });
   },
-  async stream({ symbol, interval }, handlers) {
-    const p = await providers();
-    const sym = p.normalizeSymbol(symbol);
+  stream({ symbol, interval }, handlers) {
+    // Returns a handle straight away; the socket and the poller attach when the
+    // module import resolves, so callers can always call close().
     let closed = false;
     let socket = null;
     let pollTimer = null;
-
-    const poll = async () => {
-      if (closed) return;
-      try {
-        const result = await p.getCandles({ symbol, interval, limit: 2 });
-        const last = result.candles[result.candles.length - 1];
-        if (last) handlers.onCandle(last);
-      } catch {
-        /* transient */
-      }
-    };
-
-    if (sym) {
-      handlers.onReady && handlers.onReady({ provider: 'binance', label: 'Binance', symbol: sym.pair, interval });
-      try {
-        socket = new WebSocket(`wss://data-stream.binance.vision/ws/${(sym.base + sym.quote).toLowerCase()}@kline_${interval}`);
-        socket.addEventListener('open', () => handlers.onStatus && handlers.onStatus('websocket'));
-        socket.addEventListener('message', (event) => {
-          try {
-            const parsed = JSON.parse(event.data);
-            const k = parsed && parsed.k;
-            if (k) handlers.onCandle({ t: Number(k.t), o: Number(k.o), h: Number(k.h), l: Number(k.l), c: Number(k.c), v: Number(k.v) });
-          } catch {
-            /* ignore malformed frame */
-          }
-        });
-        const fallback = () => handlers.onStatus && handlers.onStatus('polling');
-        socket.addEventListener('error', fallback);
-        socket.addEventListener('close', fallback);
-      } catch {
-        handlers.onStatus && handlers.onStatus('polling');
-      }
-    }
-    pollTimer = setInterval(poll, 6000);
-    return {
+    const handle = {
       close() {
         closed = true;
-        clearInterval(pollTimer);
+        if (pollTimer) clearInterval(pollTimer);
         try {
           if (socket) socket.close();
         } catch {
@@ -129,6 +95,44 @@ const directBackend = {
         }
       },
     };
+    (async () => {
+      const p = await providers();
+      if (closed) return;
+      const sym = p.normalizeSymbol(symbol);
+      const poll = async () => {
+        if (closed) return;
+        try {
+          const result = await p.getCandles({ symbol, interval, limit: 2 });
+          const last = result.candles[result.candles.length - 1];
+          if (last) handlers.onCandle(last);
+        } catch {
+          /* transient */
+        }
+      };
+      if (sym) {
+        handlers.onReady && handlers.onReady({ provider: 'binance', label: 'Binance', symbol: sym.pair, interval });
+        try {
+          socket = new WebSocket(`wss://data-stream.binance.vision/ws/${(sym.base + sym.quote).toLowerCase()}@kline_${interval}`);
+          socket.addEventListener('open', () => handlers.onStatus && handlers.onStatus('websocket'));
+          socket.addEventListener('message', (event) => {
+            try {
+              const parsed = JSON.parse(event.data);
+              const k = parsed && parsed.k;
+              if (k) handlers.onCandle({ t: Number(k.t), o: Number(k.o), h: Number(k.h), l: Number(k.l), c: Number(k.c), v: Number(k.v) });
+            } catch {
+              /* ignore malformed frame */
+            }
+          });
+          const fallback = () => handlers.onStatus && handlers.onStatus('polling');
+          socket.addEventListener('error', fallback);
+          socket.addEventListener('close', fallback);
+        } catch {
+          handlers.onStatus && handlers.onStatus('polling');
+        }
+      }
+      pollTimer = setInterval(poll, 6000);
+    })();
+    return handle;
   },
 };
 
