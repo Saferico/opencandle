@@ -1,7 +1,7 @@
 // Canvas chart engine: candles, volume, indicator overlays and panes, drawing
 // tools, crosshair and axes. No charting library, no CDN, no build step.
 
-const THEME = {
+const DARK_THEME = {
   bg: '#0b0e11',
   grid: '#1a2130',
   gridStrong: '#26303f',
@@ -13,6 +13,25 @@ const THEME = {
   measureUp: 'rgba(38,166,154,0.16)',
   measureDown: 'rgba(239,83,80,0.16)',
 };
+
+const LIGHT_THEME = {
+  bg: '#ffffff',
+  grid: '#e8ecf2',
+  gridStrong: '#d3dae4',
+  text: '#5b6472',
+  up: '#0e9f6e',
+  down: '#e02424',
+  crosshair: '#9aa4b2',
+  selected: '#b45309',
+  measureUp: 'rgba(14,159,110,0.14)',
+  measureDown: 'rgba(224,36,36,0.14)',
+};
+
+const THEME = { ...DARK_THEME };
+
+export function setChartTheme(mode) {
+  Object.assign(THEME, mode === 'light' ? LIGHT_THEME : DARK_THEME);
+}
 
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 

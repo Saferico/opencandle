@@ -1,11 +1,12 @@
 // OpenCandle UI: a grid of chart panes, each with its own symbol and timeframe,
 // wired to public market data, indicators, drawing tools, replay and paper trading.
 
-import { Chart, formatPrice, formatTime } from './chart.js';
+import { Chart, formatPrice, formatTime, setChartTheme } from './chart.js';
 import { INDICATOR_DEFS, computeIndicator, vwap } from './indicators.js';
 import { PaperAccount, DEFAULT_BALANCE } from './paper.js';
 import { runScript, SCRIPT_EXAMPLES } from './scripts.js';
 import { data, dataMode } from './data.js';
+import { applyLanguage, STRINGS } from './i18n.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -722,7 +723,11 @@ function onPointerDown(pane, event) {
   const p = pointerPoint(pane, event);
   const time = candleTimeAt(pane, p.index);
   if (!time) return;
-  pane.canvas.setPointerCapture?.(event.pointerId);
+  try {
+    pane.canvas.setPointerCapture?.(event.pointerId);
+  } catch {
+    /* synthetic pointers have no capture to take */
+  }
 
   if (state.tool !== 'cursor') {
     const tool = TOOLS.find((t) => t.id === state.tool);
@@ -1411,6 +1416,62 @@ function refreshPanels() {
   if (state.bookVisible) refreshBook();
 }
 
+// --- theme, language, export -----------------------------------------------
+
+const PREF_KEYS = { theme: 'opencandle.theme', lang: 'opencandle.lang' };
+
+function applyTheme(mode) {
+  const chosen = mode === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = chosen;
+  setChartTheme(chosen);
+  writeJSON(PREF_KEYS.theme, chosen);
+  for (const pane of state.panes) pane.chart.render();
+  const button = $('#theme-toggle');
+  if (button) button.textContent = chosen === 'light' ? '\u263e' : '\u2600';
+}
+
+function applyLang(lang) {
+  const chosen = applyLanguage(lang);
+  writeJSON(PREF_KEYS.lang, chosen);
+  const button = $('#lang-toggle');
+  if (button) button.textContent = chosen === 'ar' ? 'EN' : 'AR';
+  return chosen;
+}
+
+function downloadFile(name, mime, text) {
+  const blob = new Blob([text], { type: mime });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+}
+
+function exportTrades() {
+  const symbol = activePane().symbol;
+  const trades = currentAccount().trades;
+  if (!trades.length) {
+    setStatus('no trades to export', 'error');
+    return;
+  }
+  const header = 'time,iso,symbol,side,qty,price,fee,cash_after,position_after,realized_pnl,note';
+  const rows = trades.map((t) =>
+    [t.time, new Date(t.time).toISOString(), symbol, t.side, t.qty, t.price, t.fee, t.cashAfter, t.positionAfter, t.realizedPnl || 0, (t.note || '').replace(/,/g, ';')].join(','),
+  );
+  downloadFile(`opencandle-${symbol}-trades.csv`, 'text/csv', [header, ...rows].join('\n'));
+  setStatus(`exported ${trades.length} trades`);
+}
+
+function exportDrawings() {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    panes: state.panes.map((pane) => ({ symbol: pane.symbol, interval: pane.interval, drawings: pane.drawings })),
+  };
+  downloadFile('opencandle-drawings.json', 'application/json', JSON.stringify(payload, null, 2));
+  const count = state.panes.reduce((sum, pane) => sum + pane.drawings.length, 0);
+  setStatus(`exported ${count} drawings`);
+}
+
 // --- wiring ----------------------------------------------------------------
 
 function buildIntervalButtons() {
@@ -1447,6 +1508,18 @@ for (const button of $$('#tabs button')) {
     if (button.dataset.panel === 'security') loadSecurity(activePane());
   });
 }
+
+$('#export-trades').addEventListener('click', exportTrades);
+$('#export-drawings').addEventListener('click', exportDrawings);
+
+$('#theme-toggle').addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+});
+
+$('#lang-toggle').addEventListener('click', () => {
+  const next = (document.body.dataset.lang || 'en') === 'ar' ? 'en' : 'ar';
+  applyLang(next);
+});
 
 $('#sec-refresh').addEventListener('click', () => loadSecurity(activePane(), { force: true }));
 $('#sec-card').addEventListener('click', saveShareCard);
@@ -1568,6 +1641,9 @@ setInterval(() => {
 
 // --- boot ------------------------------------------------------------------
 
+applyTheme(readJSON(PREF_KEYS.theme, 'dark'));
+applyLang(readJSON(PREF_KEYS.lang, 'en'));
+
 const saved = loadSettings();
 state.scripts = readJSON('opencandle.scripts', []).filter((s) => s && s.id && s.name && s.source);
 buildScriptUI();
@@ -1590,6 +1666,11 @@ refreshPanels();
 
 window.opencandle = {
   dataMode,
+  applyTheme,
+  applyLang,
+  exportTrades,
+  exportDrawings,
+  loadSecurity,
   state,
   activePane,
   setLayout,

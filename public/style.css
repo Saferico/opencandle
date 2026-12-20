@@ -378,3 +378,41 @@ main {
 .sec-check[data-status='unknown'] .sec-mark { color: var(--muted); }
 .sec-actions { display: flex; gap: 8px; margin: 10px 0; }
 .sec-actions button { flex: 1; }
+
+/* --- theme toggle --- */
+.mini { padding: 3px 7px; font-size: 11px; color: var(--muted); }
+
+[data-theme='light'] {
+  --bg: #ffffff;
+  --bg-soft: #f6f8fb;
+  --panel: #f2f5f9;
+  --line: #dbe1ea;
+  --text: #1f2733;
+  --muted: #667085;
+  --up: #0e9f6e;
+  --down: #e02424;
+  --accent: #b45309;
+  --accent-soft: #fdf1dc;
+}
+[data-theme='light'] body { background: var(--bg); color: var(--text); }
+[data-theme='light'] .topbar,
+[data-theme='light'] .rail,
+[data-theme='light'] .sidebar,
+[data-theme='light'] footer { background: var(--bg-soft); }
+[data-theme='light'] .pane-bar,
+[data-theme='light'] .tabs { background: var(--panel); }
+[data-theme='light'] input,
+[data-theme='light'] select,
+[data-theme='light'] textarea,
+[data-theme='light'] .script-form textarea,
+[data-theme='light'] .script-actions select { background: #ffffff; color: var(--text); }
+[data-theme='light'] .sec-token code,
+[data-theme='light'] .panel code { background: var(--panel); color: var(--text); }
+[data-theme='light'] .trade,
+[data-theme='light'] .sec-check { border-color: var(--line); }
+
+/* --- right-to-left --- */
+[dir='rtl'] .topbar { flex-direction: row-reverse; }
+[dir='rtl'] .sidebar { border-left: 0; border-right: 1px solid var(--line); }
+[dir='rtl'] .pane-quote { margin-left: 0; margin-right: auto; }
+[dir='rtl'] .sec-check { grid-template-columns: 1fr 18px; grid-template-areas: 'label mark' 'value mark'; }

@@ -388,6 +388,44 @@ main {
 .sec-actions { display: flex; gap: 8px; margin: 10px 0; }
 .sec-actions button { flex: 1; }
 
+/* --- theme toggle --- */
+.mini { padding: 3px 7px; font-size: 11px; color: var(--muted); }
+
+[data-theme='light'] {
+  --bg: #ffffff;
+  --bg-soft: #f6f8fb;
+  --panel: #f2f5f9;
+  --line: #dbe1ea;
+  --text: #1f2733;
+  --muted: #667085;
+  --up: #0e9f6e;
+  --down: #e02424;
+  --accent: #b45309;
+  --accent-soft: #fdf1dc;
+}
+[data-theme='light'] body { background: var(--bg); color: var(--text); }
+[data-theme='light'] .topbar,
+[data-theme='light'] .rail,
+[data-theme='light'] .sidebar,
+[data-theme='light'] footer { background: var(--bg-soft); }
+[data-theme='light'] .pane-bar,
+[data-theme='light'] .tabs { background: var(--panel); }
+[data-theme='light'] input,
+[data-theme='light'] select,
+[data-theme='light'] textarea,
+[data-theme='light'] .script-form textarea,
+[data-theme='light'] .script-actions select { background: #ffffff; color: var(--text); }
+[data-theme='light'] .sec-token code,
+[data-theme='light'] .panel code { background: var(--panel); color: var(--text); }
+[data-theme='light'] .trade,
+[data-theme='light'] .sec-check { border-color: var(--line); }
+
+/* --- right-to-left --- */
+[dir='rtl'] .topbar { flex-direction: row-reverse; }
+[dir='rtl'] .sidebar { border-left: 0; border-right: 1px solid var(--line); }
+[dir='rtl'] .pane-quote { margin-left: 0; margin-right: auto; }
+[dir='rtl'] .sec-check { grid-template-columns: 1fr 18px; grid-template-areas: 'label mark' 'value mark'; }
+
 </style>
   </head>
   <body>
@@ -396,7 +434,7 @@ main {
       <form class="symbol-form" id="symbol-form">
         <input id="symbol-input" list="symbol-list" autocomplete="off" spellcheck="false" value="BTCUSDT" aria-label="Symbol" />
         <datalist id="symbol-list"></datalist>
-        <button type="submit">Load</button>
+        <button type="submit" data-i18n="load">Load</button>
       </form>
       <div class="layout-picker" id="layout" title="Chart panes">
         <button data-layout="1">1</button>
@@ -404,12 +442,14 @@ main {
         <button data-layout="4">4</button>
       </div>
       <select id="chart-type" aria-label="Chart type">
-        <option value="candles">Candles</option>
-        <option value="line">Line</option>
-        <option value="area">Area</option>
+        <option value="candles" data-i18n="candles">Candles</option>
+        <option value="line" data-i18n="line">Line</option>
+        <option value="area" data-i18n="area">Area</option>
       </select>
       <div class="intervals" id="intervals"></div>
       <div class="quote"><span id="last-price">-</span><span class="chg" id="last-change">-</span></div>
+      <button id="lang-toggle" class="mini" title="Language">AR</button>
+      <button id="theme-toggle" class="mini" title="Theme">&#9788;</button>
       <button id="sidebar-toggle" class="sidebar-toggle" title="Panels">&#9776;</button>
       <div class="source">
         <span id="source-badge">-</span>
@@ -424,17 +464,18 @@ main {
 
       <aside class="sidebar" id="sidebar">
         <div class="tabs" id="tabs">
-          <button data-panel="indicators" class="active">Indicators</button>
-          <button data-panel="paper">Paper</button>
-          <button data-panel="trades">Trades</button>
-          <button data-panel="book">Book</button>
-          <button data-panel="security">Security</button>
-          <button data-panel="alerts">Alerts</button>
-          <button data-panel="script">Script</button>
+          <button data-panel="indicators" class="active" data-i18n="tab_indicators">Indicators</button>
+          <button data-panel="paper" data-i18n="tab_paper">Paper</button>
+          <button data-panel="trades" data-i18n="tab_trades">Trades</button>
+          <button data-panel="book" data-i18n="tab_book">Book</button>
+          <button data-panel="security" data-i18n="tab_security">Security</button>
+          <button data-panel="alerts" data-i18n="tab_alerts">Alerts</button>
+          <button data-panel="script" data-i18n="tab_script">Script</button>
         </div>
         <div class="panels">
           <div class="panel" data-panel="indicators">
             <h3>Overlays</h3>
+            <button id="export-drawings" data-i18n="export_drawings">Export drawings (JSON)</button>
             <div id="overlay-list"></div>
             <h3 style="margin-top: 14px">Panes</h3>
             <div id="pane-list"></div>
@@ -442,15 +483,15 @@ main {
           </div>
 
           <div class="panel" data-panel="paper" hidden>
-            <h3>Paper account <span id="paper-symbol" class="panel-tag"></span></h3>
-            <div class="row"><span>Equity</span><b id="p-equity">-</b></div>
-            <div class="row"><span>Cash</span><b id="p-cash">-</b></div>
-            <div class="row"><span>Position</span><b id="p-position">flat</b></div>
-            <div class="row"><span>Avg entry</span><b id="p-entry">-</b></div>
-            <div class="row"><span>Unrealised</span><b id="p-unrealized">-</b></div>
-            <div class="row"><span>Realised</span><b id="p-realized">-</b></div>
-            <div class="row"><span>Fees paid</span><b id="p-fees">-</b></div>
-            <div class="row"><span>Net P&amp;L</span><b id="p-total">-</b></div>
+            <h3><span data-i18n="paper_account">Paper account</span> <span id="paper-symbol" class="panel-tag"></span></h3>
+            <div class="row"><span data-i18n="equity">Equity</span><b id="p-equity">-</b></div>
+            <div class="row"><span data-i18n="cash">Cash</span><b id="p-cash">-</b></div>
+            <div class="row"><span data-i18n="position">Position</span><b id="p-position">flat</b></div>
+            <div class="row"><span data-i18n="avg_entry">Avg entry</span><b id="p-entry">-</b></div>
+            <div class="row"><span data-i18n="unrealised">Unrealised</span><b id="p-unrealized">-</b></div>
+            <div class="row"><span data-i18n="realised">Realised</span><b id="p-realized">-</b></div>
+            <div class="row"><span data-i18n="fees_paid">Fees paid</span><b id="p-fees">-</b></div>
+            <div class="row"><span data-i18n="net_pnl">Net P&amp;L</span><b id="p-total">-</b></div>
             <div class="order">
               <div class="qty"><input id="order-qty" type="number" step="any" min="0" placeholder="quantity in BTC" aria-label="Order quantity" /></div>
               <div class="quick">
@@ -458,32 +499,33 @@ main {
                 <button data-frac="0.5">50%</button>
                 <button data-frac="1">Max</button>
               </div>
-              <button class="buy" id="buy">Buy</button>
-              <button class="sell" id="sell">Sell</button>
+              <button class="buy" id="buy" data-i18n="buy">Buy</button>
+              <button class="sell" id="sell" data-i18n="sell">Sell</button>
             </div>
-            <button class="danger" id="reset-account">Reset account to 10,000</button>
+            <button class="danger" id="reset-account" data-i18n="reset_account">Reset account to 10,000</button>
             <p class="hint">Virtual money only. Fills happen at the last visible close, 0.1% fee per side. No exchange keys are used anywhere in this app.</p>
           </div>
 
           <div class="panel" data-panel="trades" hidden>
-            <h3>Trade log</h3>
+            <h3 data-i18n="trade_log">Trade log</h3>
             <div id="trade-log"></div>
+            <button id="export-trades" data-i18n="export_trades">Export trades (CSV)</button>
           </div>
 
           <div class="panel" data-panel="book" hidden>
-            <h3>Order book</h3>
+            <h3 data-i18n="order_book">Order book</h3>
             <div id="book" class="book"></div>
             <p class="hint" id="book-note">Live depth from the same public source as the candles. Refreshes every 2 seconds while this tab is open.</p>
           </div>
 
           <div class="panel" data-panel="script" hidden>
-            <h3>Custom indicators</h3>
+            <h3 data-i18n="custom_indicators">Custom indicators</h3>
             <div class="script-form">
               <input id="script-name" placeholder="name, e.g. EMA spread" aria-label="Indicator name" />
               <textarea id="script-source" spellcheck="false" rows="9" aria-label="Indicator source"></textarea>
               <label class="inline"><input type="checkbox" id="script-pane" /> draw in its own pane</label>
               <div class="script-actions">
-                <button id="script-add">Add indicator</button>
+                <button id="script-add" data-i18n="add_indicator">Add indicator</button>
                 <select id="script-example" aria-label="Load an example"></select>
               </div>
               <p class="script-error" id="script-error"></p>
@@ -493,20 +535,20 @@ main {
           </div>
 
           <div class="panel" data-panel="security" hidden>
-            <h3>Token security <span id="sec-symbol" class="panel-tag"></span></h3>
+            <h3><span data-i18n="token_security">Token security</span> <span id="sec-symbol" class="panel-tag"></span></h3>
             <div id="sec-body"><p class="hint">Checking the token behind this symbol...</p></div>
             <div class="sec-actions">
-              <button id="sec-refresh">Check again</button>
-              <button id="sec-card">Save share card</button>
+              <button id="sec-refresh" data-i18n="check_again">Check again</button>
+              <button id="sec-card" data-i18n="save_card">Save share card</button>
             </div>
             <p class="hint">Free public checks from DexScreener, GoPlus and honeypot.is, cached for five minutes. Not an audit. "Unknown" means no source answered, and it is never filled in with a guess.</p>
           </div>
 
           <div class="panel" data-panel="alerts" hidden>
-            <h3>Price alerts</h3>
+            <h3 data-i18n="price_alerts">Price alerts</h3>
             <div class="alert-form">
               <input id="alert-price" type="number" step="any" min="0" placeholder="price" aria-label="Alert price" />
-              <button id="add-alert">Add alert</button>
+              <button id="add-alert" data-i18n="add_alert">Add alert</button>
             </div>
             <div id="alert-list"></div>
             <p class="hint">Alerts fire on the last price, live or during replay. They stay in this browser only.</p>
@@ -516,8 +558,8 @@ main {
     </main>
 
     <footer class="replay-bar" id="replay-bar">
-      <button id="replay-toggle">Start bar replay</button>
-      <button id="tick-toggle">Start tick replay</button>
+      <button id="replay-toggle" data-i18n="replay_bars">Start bar replay</button>
+      <button id="tick-toggle" data-i18n="replay_ticks">Start tick replay</button>
       <div class="controls" id="tick-controls" hidden>
         <button id="tick-play">&#9654; Play</button>
         <button id="tick-step" title="Next trade">Tick &#9654;</button>
@@ -541,7 +583,7 @@ main {
     </footer>
 
     <div id="shortcuts" class="shortcuts" hidden>
-      <h4>Keyboard</h4>
+      <h4 data-i18n="shortcuts">Keyboard</h4>
       <div class="keys">
         <span><b>T</b> trendline</span><span><b>R</b> ray</span><span><b>H</b> horizontal level</span>
         <span><b>V</b> vertical line</span><span><b>B</b> rectangle</span><span><b>F</b> Fibonacci</span>
@@ -1955,7 +1997,7 @@ __m['public/chart.js'] = (function () {
 // Canvas chart engine: candles, volume, indicator overlays and panes, drawing
 // tools, crosshair and axes. No charting library, no CDN, no build step.
 
-const THEME = {
+const DARK_THEME = {
   bg: '#0b0e11',
   grid: '#1a2130',
   gridStrong: '#26303f',
@@ -1967,6 +2009,25 @@ const THEME = {
   measureUp: 'rgba(38,166,154,0.16)',
   measureDown: 'rgba(239,83,80,0.16)',
 };
+
+const LIGHT_THEME = {
+  bg: '#ffffff',
+  grid: '#e8ecf2',
+  gridStrong: '#d3dae4',
+  text: '#5b6472',
+  up: '#0e9f6e',
+  down: '#e02424',
+  crosshair: '#9aa4b2',
+  selected: '#b45309',
+  measureUp: 'rgba(14,159,110,0.14)',
+  measureDown: 'rgba(224,36,36,0.14)',
+};
+
+const THEME = { ...DARK_THEME };
+
+function setChartTheme(mode) {
+  Object.assign(THEME, mode === 'light' ? LIGHT_THEME : DARK_THEME);
+}
 
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
@@ -3016,7 +3077,7 @@ function formatTime(t, interval, withDate = false) {
   return withDate ? `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} ${time}` : time;
 }
 
-return { drawingPoints, niceTicks, formatPrice, formatTime, Chart };
+return { setChartTheme, drawingPoints, niceTicks, formatPrice, formatTime, Chart };
 })();
 
 __m['public/data.js'] = (function () {
@@ -3162,13 +3223,15 @@ return { data, dataMode };
 })();
 
 __m['public/app.js'] = (function () {
-const { Chart, formatPrice, formatTime } = __m['public/chart.js'];
+const { Chart, formatPrice, formatTime, setChartTheme } = __m['public/chart.js'];
 const { INDICATOR_DEFS, computeIndicator, vwap } = __m['public/indicators.js'];
 const { PaperAccount, DEFAULT_BALANCE } = __m['public/paper.js'];
 const { runScript, SCRIPT_EXAMPLES } = __m['public/scripts.js'];
 const { data, dataMode } = __m['public/data.js'];
+const { applyLanguage, STRINGS } = __m['public/i18n.js'];
 // OpenCandle UI: a grid of chart panes, each with its own symbol and timeframe,
 // wired to public market data, indicators, drawing tools, replay and paper trading.
+
 
 
 
@@ -3891,7 +3954,11 @@ function onPointerDown(pane, event) {
   const p = pointerPoint(pane, event);
   const time = candleTimeAt(pane, p.index);
   if (!time) return;
-  pane.canvas.setPointerCapture?.(event.pointerId);
+  try {
+    pane.canvas.setPointerCapture?.(event.pointerId);
+  } catch {
+    /* synthetic pointers have no capture to take */
+  }
 
   if (state.tool !== 'cursor') {
     const tool = TOOLS.find((t) => t.id === state.tool);
@@ -4580,6 +4647,62 @@ function refreshPanels() {
   if (state.bookVisible) refreshBook();
 }
 
+// --- theme, language, export -----------------------------------------------
+
+const PREF_KEYS = { theme: 'opencandle.theme', lang: 'opencandle.lang' };
+
+function applyTheme(mode) {
+  const chosen = mode === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = chosen;
+  setChartTheme(chosen);
+  writeJSON(PREF_KEYS.theme, chosen);
+  for (const pane of state.panes) pane.chart.render();
+  const button = $('#theme-toggle');
+  if (button) button.textContent = chosen === 'light' ? '\u263e' : '\u2600';
+}
+
+function applyLang(lang) {
+  const chosen = applyLanguage(lang);
+  writeJSON(PREF_KEYS.lang, chosen);
+  const button = $('#lang-toggle');
+  if (button) button.textContent = chosen === 'ar' ? 'EN' : 'AR';
+  return chosen;
+}
+
+function downloadFile(name, mime, text) {
+  const blob = new Blob([text], { type: mime });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+}
+
+function exportTrades() {
+  const symbol = activePane().symbol;
+  const trades = currentAccount().trades;
+  if (!trades.length) {
+    setStatus('no trades to export', 'error');
+    return;
+  }
+  const header = 'time,iso,symbol,side,qty,price,fee,cash_after,position_after,realized_pnl,note';
+  const rows = trades.map((t) =>
+    [t.time, new Date(t.time).toISOString(), symbol, t.side, t.qty, t.price, t.fee, t.cashAfter, t.positionAfter, t.realizedPnl || 0, (t.note || '').replace(/,/g, ';')].join(','),
+  );
+  downloadFile(`opencandle-${symbol}-trades.csv`, 'text/csv', [header, ...rows].join('\n'));
+  setStatus(`exported ${trades.length} trades`);
+}
+
+function exportDrawings() {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    panes: state.panes.map((pane) => ({ symbol: pane.symbol, interval: pane.interval, drawings: pane.drawings })),
+  };
+  downloadFile('opencandle-drawings.json', 'application/json', JSON.stringify(payload, null, 2));
+  const count = state.panes.reduce((sum, pane) => sum + pane.drawings.length, 0);
+  setStatus(`exported ${count} drawings`);
+}
+
 // --- wiring ----------------------------------------------------------------
 
 function buildIntervalButtons() {
@@ -4616,6 +4739,18 @@ for (const button of $$('#tabs button')) {
     if (button.dataset.panel === 'security') loadSecurity(activePane());
   });
 }
+
+$('#export-trades').addEventListener('click', exportTrades);
+$('#export-drawings').addEventListener('click', exportDrawings);
+
+$('#theme-toggle').addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+});
+
+$('#lang-toggle').addEventListener('click', () => {
+  const next = (document.body.dataset.lang || 'en') === 'ar' ? 'en' : 'ar';
+  applyLang(next);
+});
 
 $('#sec-refresh').addEventListener('click', () => loadSecurity(activePane(), { force: true }));
 $('#sec-card').addEventListener('click', saveShareCard);
@@ -4737,6 +4872,9 @@ setInterval(() => {
 
 // --- boot ------------------------------------------------------------------
 
+applyTheme(readJSON(PREF_KEYS.theme, 'dark'));
+applyLang(readJSON(PREF_KEYS.lang, 'en'));
+
 const saved = loadSettings();
 state.scripts = readJSON('opencandle.scripts', []).filter((s) => s && s.id && s.name && s.source);
 buildScriptUI();
@@ -4759,6 +4897,11 @@ refreshPanels();
 
 window.opencandle = {
   dataMode,
+  applyTheme,
+  applyLang,
+  exportTrades,
+  exportDrawings,
+  loadSecurity,
   state,
   activePane,
   setLayout,
