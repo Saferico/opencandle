@@ -27,7 +27,7 @@ Useful environment variables:
 
 - **Candlestick charts** with pan, zoom, crosshair, price axis, time axis, last-price marker and a volume pane. Type any spot symbol (`BTCUSDT`, `ETHUSDT`, `SOLUSDT`, `btc/usdt`, or just `ETH`) and pick one of eight timeframes: 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w.
 - **Eight indicators**, computed client-side from the loaded candles with no look-ahead: SMA, EMA, Bollinger Bands, VWAP, RSI, MACD, ATR, Stochastic. Each one has editable parameters and can be switched on and off.
-- **Drawing tools**: trendline, horizontal level and measured move. Click to place, drag an endpoint to adjust, drag the body to move it, press Delete to remove it. Drawings are saved per symbol and timeframe in your browser.
+- **Eleven drawing tools**: trendline, ray, horizontal level, vertical line, rectangle zone, Fibonacci retracement, measured move, arrow, ellipse, text note and freehand. Click to place, drag an endpoint or the body to adjust, press Delete to remove, and every drawing is saved per symbol and timeframe in your browser.
 - **Bar replay**: step through history one bar at a time with the future hidden. Play at 650ms per bar, step forward and back, and place paper trades as the bars print.
 - **Paper trading**: a virtual balance of 10,000, market buy and sell at the last visible close, live position, average entry, unrealised and realised P&L, fees, a trade log and a reset that asks twice.
 - **Order book**: live depth from the same public source as the candles, ten levels a side with size bars, best bid, best ask and the spread, refreshed every two seconds while the Book tab is open.
@@ -101,7 +101,7 @@ npm test
 An honest list, because "TradingView alternative" carries more weight than one repository should:
 
 - **A basic order book, not a DOM ladder.** Ten levels a side from the public REST book, no per-level heat map, no tape.
-- **Three drawing tools, not eleven.** Trendline, horizontal level and measured move. No Fibonacci retracements, channels, rectangles or text notes yet.
+- **Eleven drawing tools, no more.** No parallel channels, pitchforks, brush packs or saved template sets.
 - **Eight indicators, not hundreds.** No community scripts, no Pine-like language.
 - **Bar replay, not tick replay.** Replay advances by candle, so you cannot see intrabar fills.
 - **Paper only.** No exchange keys, no signed requests, no real orders. There is no code path that could place one.

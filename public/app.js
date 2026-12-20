@@ -332,9 +332,55 @@ function pointerPoint(event) {
   return { index: Math.round(p.index), price: p.price, x: p.x, y: p.y };
 }
 
+
+// --- drawing tools ---------------------------------------------------------
+
+const TOOLS = [
+  { id: 'cursor', icon: '\u2316', label: 'Cursor', key: 'Escape' },
+  { id: 'trend', icon: '\u2571', label: 'Trendline', key: 'T', points: 2 },
+  { id: 'ray', icon: '\u2197', label: 'Ray', key: 'R', points: 2 },
+  { id: 'hlevel', icon: '\u2500', label: 'Horizontal level', key: 'H', points: 1 },
+  { id: 'vline', icon: '\u2502', label: 'Vertical line', key: 'V', points: 1 },
+  { id: 'rect', icon: '\u25ad', label: 'Rectangle zone', key: 'B', points: 2 },
+  { id: 'fib', icon: '\u2261', label: 'Fibonacci retracement', key: 'F', points: 2 },
+  { id: 'measure', icon: '\u2194', label: 'Measured move', key: 'M', points: 2 },
+  { id: 'arrow', icon: '\u27a4', label: 'Arrow', key: 'A', points: 2 },
+  { id: 'ellipse', icon: '\u25ef', label: 'Ellipse', key: 'E', points: 2 },
+  { id: 'text', icon: 'T', label: 'Text note', key: 'X', points: 1 },
+  { id: 'brush', icon: '\u270e', label: 'Freehand', key: 'P', points: 'free' },
+];
+
+function buildToolRail() {
+  const rail = $('#tool-rail');
+  rail.innerHTML = '';
+  for (const tool of TOOLS) {
+    const button = document.createElement('button');
+    button.dataset.tool = tool.id;
+    button.textContent = tool.icon;
+    button.title = `${tool.label} (${tool.key === 'Escape' ? 'Esc' : tool.key})`;
+    if (tool.id === state.tool) button.classList.add('active');
+    button.addEventListener('click', () => setTool(tool.id));
+    rail.appendChild(button);
+  }
+  const clear = document.createElement('button');
+  clear.id = 'clear-drawings';
+  clear.title = 'Clear all drawings';
+  clear.textContent = '\u232b';
+  clear.addEventListener('click', () => {
+    state.drawings = [];
+    chart.setDrawings(state.drawings);
+    chart.selectedId = null;
+    state.selectedId = null;
+    persistDrawings();
+    scheduleDraw();
+  });
+  rail.appendChild(clear);
+}
+
 function setTool(tool) {
   state.tool = tool;
   chart.pending = null;
+  drag = null;
   for (const button of $$('#tool-rail button[data-tool]')) {
     button.classList.toggle('active', button.dataset.tool === tool);
   }
@@ -369,8 +415,18 @@ canvas.addEventListener('pointerdown', (event) => {
   canvas.setPointerCapture?.(event.pointerId);
 
   if (state.tool !== 'cursor') {
-    if (state.tool === 'hlevel') {
-      addDrawing({ type: 'hlevel', price: p.price });
+    const tool = TOOLS.find((t) => t.id === state.tool);
+    if (!tool) return;
+    if (tool.points === 'free') {
+      chart.pending = { type: 'brush', points: [{ t: time, price: p.price }] };
+      drag = { kind: 'brush' };
+      scheduleDraw();
+      return;
+    }
+    if (tool.points === 1) {
+      if (tool.id === 'hlevel') addDrawing({ type: 'hlevel', price: p.price });
+      else if (tool.id === 'vline') addDrawing({ type: 'vline', p1: { t: time, price: p.price } });
+      else addDrawing({ type: 'text', p1: { t: time, price: p.price }, text: 'Note' });
       setTool('cursor');
       return;
     }
@@ -404,13 +460,28 @@ canvas.addEventListener('pointermove', (event) => {
   chart.crosshair = { x: p.x, y: p.y };
   const time = candleTimeAt(p.index);
 
-  if (chart.pending && time) {
+  if (chart.pending && chart.pending.type === 'brush' && time) {
+    const pts = chart.pending.points;
+    const last = pts[pts.length - 1];
+    if (!last || Math.abs(p.x - (chart.xForIndex(chart.indexOfTime(last.t), chart.layout()))) > 3 || Math.abs(p.price - last.price) > 0) {
+      pts.push({ t: time, price: p.price });
+    }
+  } else if (chart.pending && time) {
     chart.pending.p2 = { t: time, price: p.price };
+  } else if (drag && drag.kind === 'brush' && chart.pending) {
+    chart.pending.points.push({ t: time, price: p.price });
   } else if (drag && drag.kind === 'draw') {
     const d = drag.drawing;
     const deltaPrice = p.price - drag.originPrice;
     if (d.type === 'hlevel') {
       d.price = p.price;
+    } else if (d.type === 'vline') {
+      d.p1 = { t: time, price: d.p1.price };
+    } else if (d.type === 'text') {
+      d.p1 = { t: time, price: p.price };
+    } else if (d.type === 'brush') {
+      const dt = time - drag.start.points[0].t;
+      d.points = drag.start.points.map((pt) => ({ t: pt.t + dt, price: pt.price + deltaPrice }));
     } else if (drag.handle === 0) {
       d.p1 = { t: time, price: p.price };
     } else if (drag.handle === 1) {
@@ -432,6 +503,12 @@ canvas.addEventListener('pointermove', (event) => {
 
 canvas.addEventListener('pointerup', () => {
   if (drag && drag.kind === 'draw') persistDrawings();
+  if (drag && drag.kind === 'brush' && chart.pending) {
+    const pts = chart.pending.points;
+    if (pts.length > 2) addDrawing(chart.pending);
+    chart.pending = null;
+    setTool('cursor');
+  }
   drag = null;
 });
 
@@ -456,10 +533,11 @@ window.addEventListener('keydown', (event) => {
   } else if (key === 'delete' || key === 'backspace') {
     event.preventDefault();
     deleteSelected();
-  } else if (key === 't') setTool('trend');
-  else if (key === 'h') setTool('hlevel');
-  else if (key === 'm') setTool('measure');
-  else if (key === 'arrowleft') {
+  } else {
+    const match = TOOLS.find((t) => t.key && t.key.toLowerCase() === key && t.id !== 'cursor');
+    if (match) setTool(match.id);
+  }
+  if (key === 'arrowleft') {
     chart.panBy(3);
     scheduleDraw();
   } else if (key === 'arrowright') {
@@ -468,16 +546,6 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-for (const button of $$('#tool-rail button[data-tool]')) {
-  button.addEventListener('click', () => setTool(button.dataset.tool));
-}
-$('#clear-drawings').addEventListener('click', () => {
-  state.drawings = [];
-  chart.setDrawings(state.drawings);
-  chart.selectedId = null;
-  persistDrawings();
-  scheduleDraw();
-});
 
 // --- replay ----------------------------------------------------------------
 
@@ -863,6 +931,7 @@ window.addEventListener('resize', () => {
 window.opencandle = { state, chart, loadData, setTool, startReplay, stopReplay, stepReplay, addAlert, refreshBook };
 
 loadSettings();
+buildToolRail();
 buildIntervalButtons();
 buildIndicatorUI();
 loadData();

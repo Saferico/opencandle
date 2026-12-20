@@ -14,6 +14,8 @@ const THEME = {
   measureDown: 'rgba(239,83,80,0.16)',
 };
 
+const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+
 const AXIS_RIGHT = 68;
 const AXIS_BOTTOM = 22;
 const PAD_LEFT = 6;
@@ -216,6 +218,7 @@ export class Chart {
 
   indexOfTime(t) {
     if (!this.candles.length) return 0;
+    if (t == null) return this.candles.length - 1;
     let lo = 0;
     let hi = this.candles.length - 1;
     while (lo <= hi) {
@@ -233,19 +236,70 @@ export class Chart {
     const L = this.layout();
     const range = this.priceRange(L);
     const near = 8;
+    const pt = (p) => ({ x: this.xForIndex(this.indexOfTime(p.t), L), y: this.yForPrice(p.price, L, range) });
     for (const d of [...this.drawings].reverse()) {
       if (d.type === 'hlevel') {
         if (Math.abs(y - this.yForPrice(d.price, L, range)) <= near) return { drawing: d, handle: null };
         continue;
       }
-      const pts = [d.p1, d.p2].map((p) => ({
-        x: this.xForIndex(this.indexOfTime(p.t), L),
-        y: this.yForPrice(p.price, L, range),
-      }));
-      for (let i = 0; i < pts.length; i++) {
-        if (Math.hypot(pts[i].x - x, pts[i].y - y) <= near) return { drawing: d, handle: i };
+      if (d.type === 'vline') {
+        const x1 = this.xForIndex(this.indexOfTime(d.p1.t), L);
+        if (Math.abs(x - x1) <= near) return { drawing: d, handle: null };
+        continue;
       }
-      if (distanceToSegment(x, y, pts[0], pts[1]) <= near) return { drawing: d, handle: null };
+      if (d.type === 'brush') {
+        if (!Array.isArray(d.points) || d.points.length < 2) continue;
+        const pts = d.points.map(pt);
+        for (let i = 1; i < pts.length; i++) {
+          if (distanceToSegment(x, y, pts[i - 1], pts[i]) <= near) return { drawing: d, handle: null };
+        }
+        continue;
+      }
+      const p1 = pt(d.p1);
+      const p2 = pt(d.p2 || d.p1);
+      if (d.type === 'text') {
+        if (Math.abs(x - p1.x) <= 60 && Math.abs(y - p1.y) <= 14) return { drawing: d, handle: null };
+        continue;
+      }
+      if (d.type === 'ellipse') {
+        const cx = (p1.x + p2.x) / 2;
+        const cy = (p1.y + p2.y) / 2;
+        const rx = Math.max(1, Math.abs(p2.x - p1.x) / 2);
+        const ry = Math.max(1, Math.abs(p2.y - p1.y) / 2);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(201,212,227,0.06)';
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        ctx.fillStyle = color;
+      }
+
+      if (d.type === 'rect' || d.type === 'ellipse') {
+        const left = Math.min(p1.x, p2.x);
+        const right = Math.max(p1.x, p2.x);
+        const top = Math.min(p1.y, p2.y);
+        const bottom = Math.max(p1.y, p2.y);
+        const onEdge =
+          (Math.abs(x - left) <= near || Math.abs(x - right) <= near) && y >= top - near && y <= bottom + near;
+        const onTopBottom =
+          (Math.abs(y - top) <= near || Math.abs(y - bottom) <= near) && x >= left - near && x <= right + near;
+        if (onEdge || onTopBottom) return { drawing: d, handle: null };
+        continue;
+      }
+      if (d.type === 'fib') {
+        for (let i = 0; i <= 6; i++) {
+          const price = d.p1.price + (d.p2.price - d.p1.price) * (FIB_LEVELS[i] ?? 0);
+          if (Math.abs(y - this.yForPrice(price, L, range)) <= near) return { drawing: d, handle: null };
+        }
+        if (Math.hypot(p1.x - x, p1.y - y) <= near) return { drawing: d, handle: 0 };
+        if (Math.hypot(p2.x - x, p2.y - y) <= near) return { drawing: d, handle: 1 };
+        continue;
+      }
+      for (const [i, p] of [p1, p2].entries()) {
+        if (Math.hypot(p.x - x, p.y - y) <= near) return { drawing: d, handle: i };
+      }
+      if (distanceToSegment(x, y, p1, p2) <= near) return { drawing: d, handle: null };
     }
     return null;
   }
@@ -500,9 +554,38 @@ export class Chart {
         ctx.stroke();
         continue;
       }
+      if (d.type === 'vline') {
+        const x = this.xForIndex(this.indexOfTime(d.p1.t), L);
+        ctx.beginPath();
+        ctx.moveTo(x, pane.top);
+        ctx.lineTo(x, pane.bottom);
+        ctx.stroke();
+        continue;
+      }
+      if (d.type === 'text') {
+        const p = point(d.p1);
+        ctx.fillStyle = color;
+        ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText(d.text || 'Note', p.x + 6, p.y - 6);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        continue;
+      }
+      if (d.type === 'brush') {
+        const pts = (d.points || []).map(point);
+        if (pts.length > 1) {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y);
+          ctx.stroke();
+        }
+        continue;
+      }
 
       const p1 = point(d.p1);
-      const p2 = point(d.p2);
+      const p2 = point(d.p2 || d.p1);
 
       if (d.type === 'measure') {
         const up = d.p2.price >= d.p1.price;
@@ -519,13 +602,86 @@ export class Chart {
         ctx.setLineDash([]);
       }
 
-      ctx.strokeStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(p1.x, p1.y);
-      ctx.lineTo(p2.x, p2.y);
-      ctx.stroke();
+      if (d.type === 'ellipse') {
+        const cx = (p1.x + p2.x) / 2;
+        const cy = (p1.y + p2.y) / 2;
+        const rx = Math.max(1, Math.abs(p2.x - p1.x) / 2);
+        const ry = Math.max(1, Math.abs(p2.y - p1.y) / 2);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(201,212,227,0.06)';
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        ctx.fillStyle = color;
+      }
 
-      if (selected) {
+      if (d.type === 'rect') {
+        const left = Math.min(p1.x, p2.x);
+        const top = Math.min(p1.y, p2.y);
+        const w = Math.abs(p2.x - p1.x);
+        const h = Math.abs(p2.y - p1.y);
+        ctx.fillStyle = 'rgba(201,212,227,0.08)';
+        ctx.fillRect(left, top, w, h);
+        ctx.strokeRect(left, top, w, h);
+        ctx.fillStyle = color;
+      }
+
+      if (d.type === 'fib') {
+        const levels = FIB_LEVELS;
+        for (const level of levels) {
+          const price = d.p1.price + (d.p2.price - d.p1.price) * level;
+          const y = this.yForPrice(price, L, range);
+          ctx.strokeStyle = level === 0 || level === 1 ? color : 'rgba(201,212,227,0.55)';
+          ctx.beginPath();
+          ctx.moveTo(Math.min(p1.x, p2.x), y);
+          ctx.lineTo(Math.max(p1.x, p2.x), y);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(139,151,168,0.9)';
+          ctx.fillText(`${(level * 100).toFixed(1)}% ${formatPrice(price)}`, Math.min(p1.x, p2.x) + 4, y - 3);
+        }
+        ctx.strokeStyle = 'rgba(201,212,227,0.35)';
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = color;
+      }
+
+      if (d.type === 'ray') {
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const scale = (L.plotX1 - p1.x) / (dx || 0.0001);
+        const ex = p1.x + dx * Math.max(1, scale);
+        const ey = p1.y + dy * Math.max(1, scale);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      } else if (d.type === 'arrow') {
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+        const head = 10;
+        ctx.beginPath();
+        ctx.moveTo(p2.x, p2.y);
+        ctx.lineTo(p2.x - head * Math.cos(angle - 0.4), p2.y - head * Math.sin(angle - 0.4));
+        ctx.lineTo(p2.x - head * Math.cos(angle + 0.4), p2.y - head * Math.sin(angle + 0.4));
+        ctx.closePath();
+        ctx.fill();
+      } else if (d.type !== 'rect' && d.type !== 'fib' && d.type !== 'ellipse') {
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+
+      if (selected && d.type !== 'fib') {
         for (const p of [p1, p2]) {
           ctx.beginPath();
           ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
@@ -539,7 +695,7 @@ export class Chart {
     }
     ctx.restore();
 
-    // labels are drawn outside the clip so they can sit on the axes
+    // labels outside the clip so they can sit on the axes
     for (const d of all) {
       const color = d === this.pending || d.id === this.selectedId ? THEME.selected : '#c9d4e3';
       if (d.type === 'hlevel') {
@@ -551,6 +707,18 @@ export class Chart {
         ctx.fillRect(L.plotX1 + 2, y - 8, w, 16);
         ctx.fillStyle = '#0b0e11';
         ctx.fillText(label, L.plotX1 + 6, y + 4);
+        continue;
+      }
+      if (d.type === 'vline') {
+        const x = this.xForIndex(this.indexOfTime(d.p1.t), L);
+        const bar = this.candles[this.indexOfTime(d.p1.t)];
+        if (!bar || x < L.plotX0 || x > L.plotX1) continue;
+        const label = formatTime(bar.t, this.intervalLabel, true);
+        const w = ctx.measureText(label).width + 10;
+        ctx.fillStyle = color;
+        ctx.fillRect(clamp(x - w / 2, L.plotX0, L.plotX1 - w), this.height - AXIS_BOTTOM + 2, w, 16);
+        ctx.fillStyle = '#0b0e11';
+        ctx.fillText(label, clamp(x - w / 2, L.plotX0, L.plotX1 - w) + 5, this.height - 8);
         continue;
       }
       if (d.type !== 'measure') continue;
