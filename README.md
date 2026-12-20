@@ -97,6 +97,14 @@ Pick a symbol, open the Security tab, and OpenCandle asks three free APIs that n
 | [GoPlus](https://gopluslabs.io) | honeypot flag, taxes, mint authority, owner privileges, holder concentration, LP lock, verified source |
 | [honeypot.is](https://honeypot.is) | a simulated buy and sell with the taxes and flags it hit |
 
+### The local engine
+
+If [saferico-audit-mcp](https://github.com/Saferico/saferico-audit-mcp) is available, the panel also runs it against the same contract address: OpenCandle starts it over stdio (`npx -y github:Saferico/saferico-audit-mcp`), asks `saferico_scan_address` to fetch the verified source from Sourcify and scan it here, and shows the severity counts, the code score and the worst findings in their own block under the public checks.
+
+![The security panel with the local engine block under the public checks](docs/security.png)
+
+That block is static analysis of the source, not a market check, so it is labelled separately and does not change the verdict above it. When the engine is not installed, or the page is the single-file build with no Node to spawn it, the block says so and the public checks carry on exactly as before.
+
 The verdict is one of four words. **Danger** means a check came back bad (a honeypot, a sell tax of 10% or more, an owner who can take the contract back). **Caution** means warnings, or checks that no source answered. **No red flags** means everything asked came back clean. **Unknown** means nothing answered at all. Unknown is never filled in with a guess, and a check no source answered is printed as unknown rather than dropped.
 
 Two details worth knowing. The token is matched to the chart by price, not only by ticker, so a lookalike contract with the same symbol does not get checked by accident; when the prices disagree the row says so. Results are cached for five minutes, and if a source rate-limits or times out, the panel says which one went quiet.

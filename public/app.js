@@ -1276,19 +1276,53 @@ function placeOrder(side) {
 
 // --- alerts ----------------------------------------------------------------
 
-function checkAlerts(pane, price) {
-  if (!Number.isFinite(price)) return;
-  const list = alertsFor(pane.symbol);
-  if (!list.length) return;
-  const fired = list.find(
-    (a) => !a.triggered && ((a.direction === 'above' && price >= a.price) || (a.direction === 'below' && price <= a.price)),
-  );
-  if (!fired) return;
-  fired.triggered = true;
-  fired.triggeredAt = Date.now();
+const ALERT_LOG_KEY = 'opencandle.alertlog';
+
+function alertLog() {
+  if (!state.alertLog) state.alertLog = readJSON(ALERT_LOG_KEY, []);
+  return state.alertLog;
+}
+
+function pushAlertLog(entry) {
+  const log = alertLog();
+  log.unshift(entry);
+  state.alertLog = log.slice(0, 100);
+  writeJSON(ALERT_LOG_KEY, state.alertLog);
+  renderAlertLog();
+}
+
+function renderAlertLog() {
+  const wrap = $('#alert-log');
+  if (!wrap) return;
+  const log = alertLog();
+  if (!log.length) {
+    wrap.innerHTML = '<p class="empty">Nothing has fired yet.</p>';
+    return;
+  }
+  wrap.innerHTML = log
+    .map((entry) => {
+      const when = new Date(entry.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+      return `<div class="alert-log-row"><span class="when">${when}</span><span>${entry.message}</span></div>`;
+    })
+    .join('');
+}
+
+/** Newest value of one configured indicator on a pane, or null. */
+function indicatorValue(pane, id) {
+  const cfg = state.indicatorConfig[id];
+  if (!cfg || !pane.candles.length) return null;
+  const computed = computeIndicator(id, pane.candles.map((c) => c.c), cfg, pane.candles);
+  const line = computed.lines && computed.lines[0];
+  if (!line) return null;
+  for (let i = line.values.length - 1; i >= 0; i--) if (line.values[i] != null) return line.values[i];
+  return null;
+}
+
+function fireAlert(pane, alert, text) {
+  alert.triggered = true;
+  alert.triggeredAt = Date.now();
   persistAlerts(pane.symbol);
-  pane.chart.setAlerts(list);
-  const text = `${pane.symbol} crossed ${formatPrice(fired.price)} (${fired.direction}), now ${formatPrice(price)}`;
+  pane.chart.setAlerts(alertsFor(pane.symbol));
   showToast(`<strong>Alert</strong> ${text}`);
   try {
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -1297,29 +1331,70 @@ function checkAlerts(pane, price) {
   } catch {
     /* notifications are a nicety, not a dependency */
   }
-  setStatus(`alert fired at ${formatPrice(price)}`);
+  pushAlertLog({ at: Date.now(), symbol: pane.symbol, message: text });
+  setStatus('alert fired');
   renderAlerts();
   scheduleDraw();
 }
 
+function checkAlerts(pane, price) {
+  const list = alertsFor(pane.symbol);
+  if (!list.length) return;
+  let fired = false;
+
+  if (Number.isFinite(price)) {
+    const priceAlert = list.find(
+      (a) => !a.triggered && (!a.kind || a.kind === 'price') && ((a.direction === 'above' && price >= a.price) || (a.direction === 'below' && price <= a.price)),
+    );
+    if (priceAlert) {
+      fireAlert(pane, priceAlert, `${pane.symbol} crossed ${formatPrice(priceAlert.price)} (${priceAlert.direction}), now ${formatPrice(price)}`);
+      fired = true;
+    }
+  }
+
+  for (const alert of list) {
+    if (alert.triggered || alert.kind !== 'indicator') continue;
+    const value = indicatorValue(pane, alert.indicator);
+    if (value == null) continue;
+    const hit = alert.direction === 'above' ? value >= alert.level : value <= alert.level;
+    if (!hit) continue;
+    const label = (INDICATOR_DEFS[alert.indicator] && INDICATOR_DEFS[alert.indicator].label) || alert.indicator;
+    fireAlert(pane, alert, `${pane.symbol} ${label} ${alert.direction === 'above' ? 'rose above' : 'fell below'} ${alert.level} (now ${value.toFixed(2)})`);
+    fired = true;
+  }
+  void fired;
+}
+
 function addAlert() {
-  const price = Number($('#alert-price').value);
-  if (!(price > 0)) {
-    setStatus('enter a price for the alert', 'error');
+  const pane = activePane();
+  const kind = $('#alert-kind').value;
+  const level = Number($('#alert-price').value);
+  if (!Number.isFinite(level)) {
+    setStatus('enter a price or a level for the alert', 'error');
     return;
   }
-  const pane = activePane();
-  const mark = currentMark();
-  const direction = mark != null && price < mark ? 'below' : 'above';
   const list = alertsFor(pane.symbol);
-  list.push({ id: `a${Date.now().toString(36)}`, price, direction, triggered: false, createdAt: Date.now() });
+  if (kind === 'indicator') {
+    const indicator = $('#alert-indicator').value;
+    if (!indicator) {
+      setStatus('pick an indicator first', 'error');
+      return;
+    }
+    const direction = $('#alert-direction').value;
+    list.push({ id: `a${Date.now().toString(36)}`, kind: 'indicator', indicator, level, direction, triggered: false, createdAt: Date.now() });
+    setStatus(`alert set: ${indicator} ${direction} ${level}`);
+  } else {
+    const mark = currentMark();
+    const direction = mark != null && level < mark ? 'below' : 'above';
+    list.push({ id: `a${Date.now().toString(36)}`, kind: 'price', price: level, direction, triggered: false, createdAt: Date.now() });
+    setStatus(`alert set ${direction} ${formatPrice(level)}`);
+  }
   $('#alert-price').value = '';
   persistAlerts(pane.symbol);
   pane.chart.setAlerts(list);
   if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
   renderAlerts();
   scheduleDraw();
-  setStatus(`alert set ${direction} ${formatPrice(price)}`);
 }
 
 function renderAlerts() {
@@ -1331,14 +1406,16 @@ function renderAlerts() {
   }
   wrap.innerHTML = [...list]
     .reverse()
-    .map(
-      (a) => `<div class="alert-item ${a.triggered ? 'done' : ''}">
+    .map((a) => {
+      const label = a.kind === 'indicator' ? `${(INDICATOR_DEFS[a.indicator] && INDICATOR_DEFS[a.indicator].label) || a.indicator}` : 'price';
+      const level = a.kind === 'indicator' ? a.level : formatPrice(a.price);
+      return `<div class="alert-item ${a.triggered ? 'done' : ''}">
         <span class="dir">${a.direction}</span>
-        <span class="px">${formatPrice(a.price)}</span>
+        <span class="px">${label} ${level}</span>
         <span class="state">${a.triggered ? 'triggered' : 'watching'}</span>
         <button data-alert="${a.id}">x</button>
-      </div>`,
-    )
+      </div>`;
+    })
     .join('');
   for (const button of $$('#alert-list button[data-alert]')) {
     button.addEventListener('click', () => {
@@ -1481,8 +1558,35 @@ function renderSecurity(report) {
         : '<div class="sec-token">The token behind this symbol was not identified, so the contract checks below have nothing to read.</div>'
     }
     <div class="sec-checks">${checks}</div>
+    ${renderLocalEngine(report.localEngine)}
     <p class="hint">${sources} \u00b7 checked ${when}</p>
     <p class="hint">${report.disclaimer || ''}</p>`;
+}
+
+function renderLocalEngine(engine) {
+  if (!engine) return '';
+  if (engine.status !== 'ok') {
+    const why = engine.error || 'not installed';
+    return `<div class="sec-local" data-status="${engine.status}">
+      <div class="sec-local-head"><b>Local engine</b><span>saferico-audit-mcp</span></div>
+      <p class="hint">${engine.status === 'unavailable' ? 'Not available here' : 'The scan did not finish'}: ${why}. The public checks above still apply.</p>
+    </div>`;
+  }
+  const counts = engine.counts || {};
+  const chips = ['critical', 'high', 'medium', 'low']
+    .filter((severity) => Number(counts[severity]) > 0)
+    .map((severity) => `<span class="sev sev-${severity}">${counts[severity]} ${severity}</span>`)
+    .join('');
+  const findings = (engine.findings || [])
+    .slice(0, 5)
+    .map((finding) => `<li><span class="sev sev-${finding.severity}">${finding.severity}</span> ${finding.title}</li>`)
+    .join('');
+  return `<div class="sec-local" data-status="ok">
+    <div class="sec-local-head"><b>Local engine</b><span>saferico-audit-mcp${engine.score != null ? ` \u00b7 code score ${engine.score}` : ''}</span></div>
+    <div class="sec-chips">${chips || '<span class="sev sev-none">no findings</span>'}</div>
+    ${findings ? `<ul class="sec-findings">${findings}</ul>` : ''}
+    <p class="hint">Static analysis of the verified source, run on this machine. It reads code, not the market, so it does not change the verdict above.</p>
+  </div>`;
 }
 
 // A shareable PNG: the chart as it stands, with the verdict printed on it.
@@ -1885,6 +1989,25 @@ $('#reset-account').addEventListener('click', (event) => {
   }, 4000);
 });
 
+function fillAlertIndicators() {
+  const select = $('#alert-indicator');
+  if (!select) return;
+  const options = Object.entries(INDICATOR_DEFS).filter(([id]) => state.indicatorConfig[id]);
+  select.innerHTML = options.map(([id, def]) => `<option value="${id}">${def.label}</option>`).join('');
+}
+
+$('#alert-kind').addEventListener('change', () => {
+  const indicator = $('#alert-kind').value === 'indicator';
+  $('#alert-indicator-row').hidden = !indicator;
+  $('#alert-price').placeholder = indicator ? 'level' : 'price';
+});
+
+$('#alert-log-clear').addEventListener('click', () => {
+  state.alertLog = [];
+  writeJSON(ALERT_LOG_KEY, []);
+  renderAlertLog();
+});
+
 $('#add-alert').addEventListener('click', addAlert);
 $('#alert-price').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') addAlert();
@@ -1917,6 +2040,8 @@ const saved = loadSettings();
 state.scripts = readJSON('opencandle.scripts', []).filter((s) => s && s.id && s.name && s.source);
 buildScriptUI();
 buildToolRail();
+fillAlertIndicators();
+renderAlertLog();
 buildIndicatorUI();
 buildIntervalButtons();
 $('#chart-type').value = state.chartType;
@@ -1936,6 +2061,8 @@ refreshPanels();
 
 window.opencandle = {
   dataMode,
+  indicatorValue,
+  renderAlertLog,
   renderObjectList,
   applyDrawingStyle,
   addCompare,

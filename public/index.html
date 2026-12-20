@@ -167,13 +167,27 @@
           </div>
 
           <div class="panel" data-panel="alerts" hidden>
-            <h3 data-i18n="price_alerts">Price alerts</h3>
+            <h3 data-i18n="price_alerts">Alerts</h3>
             <div class="alert-form">
-              <input id="alert-price" type="number" step="any" min="0" placeholder="price" aria-label="Alert price" />
+              <select id="alert-kind" aria-label="Alert kind">
+                <option value="price">price</option>
+                <option value="indicator">indicator</option>
+              </select>
+              <input id="alert-price" type="number" step="any" placeholder="price or level" aria-label="Alert price or level" />
               <button id="add-alert" data-i18n="add_alert">Add alert</button>
             </div>
+            <div class="alert-form" id="alert-indicator-row" hidden>
+              <select id="alert-indicator" aria-label="Indicator to watch"></select>
+              <select id="alert-direction" aria-label="Direction">
+                <option value="above">crosses above</option>
+                <option value="below">crosses below</option>
+              </select>
+            </div>
             <div id="alert-list"></div>
-            <p class="hint">Alerts fire on the last price, live or during replay. They stay in this browser only.</p>
+            <h3 style="margin-top: 16px" data-i18n="alert_log">Alert log</h3>
+            <div id="alert-log" class="alert-log"></div>
+            <button id="alert-log-clear">Clear the log</button>
+            <p class="hint">Price alerts fire on the last price; indicator alerts fire on the newest value of the indicator on this pane. Both are checked live and during replay, and both stay in this browser.</p>
           </div>
         </div>
       </aside>

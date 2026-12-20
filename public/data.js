@@ -81,7 +81,15 @@ const directBackend = {
     // Same checks as the server route, run in the page. If a source refuses a
     // cross-origin read, that check comes back "unknown" rather than guessed.
     const s = await import('../lib/security.js');
-    return s.getSecurity({ symbol: params.symbol, referencePrice: params.price || null, force: Boolean(params.force) });
+    const report = await s.getSecurity({ symbol: params.symbol, referencePrice: params.price || null, force: Boolean(params.force) });
+    // The local engine is a Node process; a page opened from disk cannot start it.
+    report.localEngine = {
+      status: 'unavailable',
+      error: 'the local engine needs the Node server (npx saferico-audit-mcp); this single-file build runs without one',
+      findings: [],
+      counts: {},
+    };
+    return report;
   },
   stream({ symbol, interval }, handlers) {
     // Returns a handle straight away; the socket and the poller attach when the

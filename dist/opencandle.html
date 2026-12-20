@@ -178,8 +178,8 @@ main {
   min-height: 0;
 }
 
-.tabs { display: flex; border-bottom: 1px solid var(--line); }
-.tabs button { flex: 1; border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 9px 0; font-size: 12px; }
+.tabs { flex-wrap: wrap; display: flex; border-bottom: 1px solid var(--line); }
+.tabs button { flex: 1 1 auto; min-width: 62px; border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 7px 4px; font-size: 11.5px; }
 .tabs button.active { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
 
 .panels { flex: 1; overflow: auto; padding: 12px; }
@@ -455,6 +455,30 @@ main {
 .watch-remove { border: 0; background: none; color: var(--muted); padding: 0 2px; }
 .watch-remove:hover { color: var(--down); }
 
+/* drawing object list */
+.obj-defaults { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 11px; color: var(--muted); margin-bottom: 10px; }
+.obj-defaults label { display: flex; align-items: center; gap: 4px; }
+.obj-defaults input[type='number'] { width: 48px; padding: 2px 4px; }
+.obj-defaults input[type='color'] { width: 22px; height: 20px; padding: 0; border: 1px solid var(--line); background: none; }
+.object-list { display: flex; flex-direction: column; }
+.object-row { display: grid; grid-template-columns: 10px 1fr 18px; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 12px; cursor: pointer; }
+.object-row.selected { background: var(--bg-soft); outline: 1px solid var(--accent, #f0b90b); }
+.object-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* local audit engine block */
+.sec-local { border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; margin: 10px 0; background: var(--bg-soft); }
+.sec-local-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; margin-bottom: 6px; }
+.sec-local-head b { color: var(--text); }
+.sec-local-head span { color: var(--muted); font-size: 10.5px; letter-spacing: 0.3px; }
+.sec-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+.sev { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; }
+.sev-critical { background: #7f1d1d; color: #fecaca; }
+.sev-high { background: #7c2d12; color: #fed7aa; }
+.sev-medium { background: #78350f; color: #fde68a; }
+.sev-low { background: #1e3a5f; color: #bfdbfe; }
+.sev-none { background: #14532d; color: #bbf7d0; }
+.sec-findings { margin: 0; padding-left: 14px; font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+
 </style>
   </head>
   <body>
@@ -502,6 +526,7 @@ main {
           <button data-panel="paper" data-i18n="tab_paper">Paper</button>
           <button data-panel="trades" data-i18n="tab_trades">Trades</button>
           <button data-panel="book" data-i18n="tab_book">Book</button>
+          <button data-panel="objects" data-i18n="tab_objects">Objects</button>
           <button data-panel="watch" data-i18n="tab_watch">Watch</button>
           <button data-panel="security" data-i18n="tab_security">Security</button>
           <button data-panel="alerts" data-i18n="tab_alerts">Alerts</button>
@@ -514,6 +539,13 @@ main {
             <div id="overlay-list"></div>
             <h3 style="margin-top: 14px">Panes</h3>
             <div id="pane-list"></div>
+            <h3 style="margin-top: 14px" data-i18n="compare">Compare</h3>
+            <div class="alert-form">
+              <input id="compare-symbol" placeholder="symbol, e.g. ETHUSDT" aria-label="Compare symbol" spellcheck="false" />
+              <button id="compare-add" data-i18n="add">Add</button>
+            </div>
+            <div id="compare-list" class="watch-list"></div>
+            <p class="hint">Compare symbols are drawn as percent change from the first bar in view, dashed, in their own colour.</p>
             <p class="hint">Indicators are computed in your browser from the loaded candles, with no look-ahead.</p>
           </div>
 
@@ -569,6 +601,24 @@ main {
             <p class="hint">A script is plain JavaScript defining <code>function calc(data, helpers)</code> and returning an array of numbers, or <code>{ pane: true, lines: [{ values }] }</code>. It runs in this page against the candles you loaded. <code>data</code> has open, high, low, close, volume and time; <code>helpers</code> has sma, ema, rsi, macd, stdev, bollinger, vwap, atr and stochastic.</p>
           </div>
 
+          <div class="panel" data-panel="objects" hidden>
+            <h3 data-i18n="objects">Drawings on this pane</h3>
+            <div class="obj-defaults">
+              <label>colour <input type="color" id="obj-color" value="#f0b90b" aria-label="Drawing colour" /></label>
+              <label>width <input type="number" id="obj-width" min="1" max="8" step="0.5" value="1.5" aria-label="Drawing width" /></label>
+              <label>style
+                <select id="obj-style" aria-label="Drawing style">
+                  <option value="solid">solid</option>
+                  <option value="dashed">dashed</option>
+                  <option value="dotted">dotted</option>
+                </select>
+              </label>
+            </div>
+            <div id="object-list" class="object-list"></div>
+            <button id="objects-clear" data-i18n="clear_all">Clear all on this pane</button>
+            <p class="hint">New drawings use the colour, width and style above. Select one to restyle it.</p>
+          </div>
+
           <div class="panel" data-panel="watch" hidden>
             <h3 data-i18n="watchlist">Watchlist</h3>
             <div class="alert-form">
@@ -590,13 +640,27 @@ main {
           </div>
 
           <div class="panel" data-panel="alerts" hidden>
-            <h3 data-i18n="price_alerts">Price alerts</h3>
+            <h3 data-i18n="price_alerts">Alerts</h3>
             <div class="alert-form">
-              <input id="alert-price" type="number" step="any" min="0" placeholder="price" aria-label="Alert price" />
+              <select id="alert-kind" aria-label="Alert kind">
+                <option value="price">price</option>
+                <option value="indicator">indicator</option>
+              </select>
+              <input id="alert-price" type="number" step="any" placeholder="price or level" aria-label="Alert price or level" />
               <button id="add-alert" data-i18n="add_alert">Add alert</button>
             </div>
+            <div class="alert-form" id="alert-indicator-row" hidden>
+              <select id="alert-indicator" aria-label="Indicator to watch"></select>
+              <select id="alert-direction" aria-label="Direction">
+                <option value="above">crosses above</option>
+                <option value="below">crosses below</option>
+              </select>
+            </div>
             <div id="alert-list"></div>
-            <p class="hint">Alerts fire on the last price, live or during replay. They stay in this browser only.</p>
+            <h3 style="margin-top: 16px" data-i18n="alert_log">Alert log</h3>
+            <div id="alert-log" class="alert-log"></div>
+            <button id="alert-log-clear">Clear the log</button>
+            <p class="hint">Price alerts fire on the last price; indicator alerts fire on the newest value of the indicator on this pane. Both are checked live and during replay, and both stay in this browser.</p>
           </div>
         </div>
       </aside>
@@ -1558,6 +1622,26 @@ async function getSecurity({ symbol, force = false, referencePrice = null } = {}
   }
 
   const report = composeReport({ symbol: String(symbol).toUpperCase(), dex, goplus, honeypot, errors, referencePrice: ref });
+
+  // The user's own engine, when it is installed, runs alongside the public APIs.
+  // It needs Node to spawn npx, so a browser-only build reports it unavailable.
+  if (!dex || !dex.address) {
+    report.localEngine = { status: 'unavailable', error: 'no contract address to scan', findings: [], counts: {} };
+  } else if (typeof process === 'undefined' || !process.versions || !process.versions.node) {
+    report.localEngine = {
+      status: 'unavailable',
+      error: 'the local engine needs the Node server (npx saferico-audit-mcp); this build runs without one',
+      findings: [],
+      counts: {},
+    };
+  } else {
+    try {
+      const { scanAddress } = await import('./audit-mcp.js');
+      report.localEngine = await scanAddress({ chain: dex.chainId, address: dex.address });
+    } catch (err) {
+      report.localEngine = { status: 'error', error: err.message, findings: [], counts: {} };
+    }
+  }
   cache.set(cacheKey, { at: Date.now(), report });
   return { ...report, cached: false };
 }
@@ -2659,6 +2743,7 @@ class Chart {
     this.offset = 0;
     this.replayIndex = null;
     this.security = null;
+    this.compares = [];
     this.symbolLabel = '';
     this.intervalLabel = '';
     this.resize();
@@ -2973,6 +3058,7 @@ class Chart {
     this.drawVolume(L);
     this.drawCandles(L, range);
     this.drawOverlays(L, range);
+    this.drawCompares(L, range);
     this.drawSubPanes(L);
     this.drawDrawings(L, range);
     this.drawAlerts(L, range);
@@ -2986,6 +3072,47 @@ class Chart {
   setSecurity(report) {
     this.security = report || null;
     this.render();
+  }
+
+  // Compare symbols are drawn as percent change from the first bar in view, so
+  // a $46,000 chart and a $0.50 chart can share one axis honestly.
+  setCompares(list) {
+    this.compares = Array.isArray(list) ? list : [];
+  }
+
+  drawCompares(L, range) {
+    if (!this.compares.length || !this.candles.length) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    const base = this.candles[L.start];
+    if (!base || !base.c) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    for (const compare of this.compares) {
+      const anchor = compare.byTime.get(base.t);
+      const first = anchor ?? [...compare.byTime.values()][0];
+      if (!first) continue;
+      const points = [];
+      for (let i = L.start; i < L.end; i++) {
+        const bar = this.candles[i];
+        if (!bar) continue;
+        const other = compare.byTime.get(bar.t);
+        if (other == null) continue;
+        const pct = (other - first) / first;
+        points.push({ x: this.xForIndex(i, L), y: this.yForPrice(base.c * (1 + pct), L, range) });
+      }
+      if (points.length < 2) continue;
+      ctx.beginPath();
+      points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.strokeStyle = compare.color;
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([5, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
   }
 
   // The verdict rides on the chart itself, so you cannot read the candles
@@ -3377,10 +3504,11 @@ class Chart {
     for (const d of all) {
       const isPending = d === this.pending;
       const selected = d.id === this.selectedId;
-      const color = selected || isPending ? THEME.selected : '#c9d4e3';
+      const color = selected || isPending ? THEME.selected : d.color || '#c9d4e3';
       ctx.strokeStyle = color;
       ctx.fillStyle = color;
-      ctx.lineWidth = selected ? 2 : 1.3;
+      ctx.lineWidth = selected ? Math.max(2, d.width || 1.3) : d.width || 1.3;
+      ctx.setLineDash(d.style === 'dashed' ? [6, 4] : d.style === 'dotted' ? [2, 3] : []);
 
       if (d.type === 'hlevel') {
         const y = this.yForPrice(d.price, L, range);
@@ -3933,7 +4061,10 @@ const STRINGS = {
     tab_trades: 'Trades',
     tab_book: 'Book',
     tab_alerts: 'Alerts',
+    tab_objects: 'Objects',
     tab_watch: 'Watch',
+    objects: 'Drawings on this pane',
+    clear_all: 'Clear all on this pane',
     tab_security: 'Security',
     tab_script: 'Script',
     paper_account: 'Paper account',
@@ -3951,9 +4082,11 @@ const STRINGS = {
     trade_log: 'Trade log',
     export_trades: 'Export trades (CSV)',
     order_book: 'Order book',
-    price_alerts: 'Price alerts',
+    price_alerts: 'Alerts',
+    alert_log: 'Alert log',
     add_alert: 'Add alert',
     add: 'Add',
+    compare: 'Compare',
     watchlist: 'Watchlist',
     token_security: 'Token security',
     check_again: 'Check again',
@@ -3985,7 +4118,10 @@ const STRINGS = {
     tab_trades: 'العمليات',
     tab_book: 'العمق',
     tab_alerts: 'التنبيهات',
+    tab_objects: 'العناصر',
     tab_watch: 'المتابعة',
+    objects: 'رسومات هذه اللوحة',
+    clear_all: 'حذف الكل في هذه اللوحة',
     tab_security: 'الأمان',
     tab_script: 'سكربت',
     paper_account: 'حساب تجريبي',
@@ -4003,9 +4139,11 @@ const STRINGS = {
     trade_log: 'سجل العمليات',
     export_trades: 'تصدير العمليات (CSV)',
     order_book: 'دفتر الأوامر',
-    price_alerts: 'تنبيهات السعر',
+    price_alerts: 'التنبيهات',
+    alert_log: 'سجل التنبيهات',
     add_alert: 'إضافة تنبيه',
     add: 'إضافة',
+    compare: 'مقارنة',
     watchlist: 'قائمة المتابعة',
     token_security: 'أمان العملة',
     check_again: 'إعادة الفحص',
@@ -4130,7 +4268,15 @@ const directBackend = {
     // Same checks as the server route, run in the page. If a source refuses a
     // cross-origin read, that check comes back "unknown" rather than guessed.
     const s = await Promise.resolve(__m['lib/security.js']);
-    return s.getSecurity({ symbol: params.symbol, referencePrice: params.price || null, force: Boolean(params.force) });
+    const report = await s.getSecurity({ symbol: params.symbol, referencePrice: params.price || null, force: Boolean(params.force) });
+    // The local engine is a Node process; a page opened from disk cannot start it.
+    report.localEngine = {
+      status: 'unavailable',
+      error: 'the local engine needs the Node server (npx saferico-audit-mcp); this single-file build runs without one',
+      findings: [],
+      counts: {},
+    };
+    return report;
   },
   stream({ symbol, interval }, handlers) {
     // Returns a handle straight away; the socket and the poller attach when the
@@ -4381,6 +4527,7 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
     candles: [],
     indicators: [],
     drawings: [],
+    compares: [],
     stream: null,
     els: {
       symbol: el.querySelector('.pane-symbol'),
@@ -4472,6 +4619,7 @@ function setLayout(count) {
 }
 
 function setActive(pane) {
+  if (pane && pane !== activePane() && $('#object-list')) setTimeout(() => renderObjectList(pane), 0);
   if (!pane || state.active === pane.index) {
     syncHeader();
     return;
@@ -4702,7 +4850,7 @@ function persistSettings() {
     layout: state.panes.length,
     chartType: state.chartType,
     indicatorConfig: state.indicatorConfig,
-    panes: state.panes.map((p) => ({ symbol: p.symbol, interval: p.interval })),
+    panes: state.panes.map((p) => ({ symbol: p.symbol, interval: p.interval, compares: p.compares.map((c) => ({ symbol: c.symbol, color: c.color })) })),
   });
 }
 
@@ -4727,6 +4875,68 @@ function loadDrawings(pane) {
   pane.drawings = readJSON(STORAGE.drawings(pane.symbol, pane.interval), []);
   pane.chart.setDrawings(pane.drawings);
   pane.chart.selectedId = null;
+}
+
+const COMPARE_COLORS = ['#f472b6', '#22d3ee', '#facc15', '#a3e635'];
+
+async function loadCompares(pane) {
+  const list = [];
+  for (const compare of pane.compares) {
+    try {
+      const body = await data.candles({ symbol: compare.symbol, interval: pane.interval, limit: 800 });
+      const byTime = new Map(body.candles.map((c) => [c.t, c.c]));
+      list.push({ symbol: compare.symbol, color: compare.color, byTime });
+    } catch {
+      /* a compare that will not load is simply not drawn */
+    }
+  }
+  pane.chart.setCompares(list);
+  scheduleDraw();
+}
+
+function renderCompareList(pane = activePane()) {
+  const wrap = $('#compare-list');
+  if (!wrap) return;
+  if (!pane.compares.length) {
+    wrap.innerHTML = '<p class="empty">No comparison symbols on this pane.</p>';
+    return;
+  }
+  wrap.innerHTML = pane.compares
+    .map(
+      (compare) => `<div class="watch-row" data-compare="${compare.symbol}">
+        <span class="watch-symbol"><span class="swatch" style="background:${compare.color}"></span> ${compare.symbol}</span>
+        <span></span>
+        <span></span>
+        <button class="watch-remove" data-remove-compare="${compare.symbol}" title="Remove">x</button>
+      </div>`,
+    )
+    .join('');
+  for (const button of wrap.querySelectorAll('[data-remove-compare]')) {
+    button.addEventListener('click', () => {
+      const pane = activePane();
+      pane.compares = pane.compares.filter((c) => c.symbol !== button.dataset.removeCompare);
+      renderCompareList(pane);
+      persistSettings();
+      loadCompares(pane);
+    });
+  }
+}
+
+function addCompare() {
+  const input = $('#compare-symbol');
+  const symbol = (input.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!symbol) return;
+  const pane = activePane();
+  if (symbol === pane.symbol || pane.compares.some((c) => c.symbol === symbol)) {
+    input.value = '';
+    return;
+  }
+  pane.compares.push({ symbol, color: COMPARE_COLORS[pane.compares.length % COMPARE_COLORS.length] });
+  input.value = '';
+  renderCompareList(pane);
+  persistSettings();
+  loadCompares(pane);
+  setStatus(`comparing with ${symbol}`);
 }
 
 function persistDrawings(pane) {
@@ -4771,6 +4981,7 @@ async function loadPane(pane) {
     pane.els.symbol.textContent = `${body.symbol} ${pane.interval}`;
     loadDrawings(pane);
     recomputeIndicators(pane);
+    loadCompares(pane);
     pane.chart.setAlerts(alertsFor(pane.symbol));
     syncPosition(pane);
     updatePaneQuote(pane);
@@ -4904,8 +5115,89 @@ function setTool(tool) {
   scheduleDraw();
 }
 
+const drawingStyle = { color: '#f0b90b', width: 1.5, style: 'solid' };
+
+const DRAWING_LABELS = {
+  trend: 'Trendline',
+  ray: 'Ray',
+  hlevel: 'Horizontal level',
+  vline: 'Vertical line',
+  rect: 'Rectangle',
+  fib: 'Fibonacci',
+  measure: 'Measured move',
+  arrow: 'Arrow',
+  ellipse: 'Ellipse',
+  text: 'Text note',
+  brush: 'Freehand',
+};
+
+function renderObjectList(pane = activePane()) {
+  const wrap = $('#object-list');
+  if (!wrap) return;
+  if (!pane.drawings.length) {
+    wrap.innerHTML = '<p class="empty">No drawings on this pane.</p>';
+    return;
+  }
+  wrap.innerHTML = pane.drawings
+    .map(
+      (d) => `<div class="object-row ${d.id === pane.chart.selectedId ? 'selected' : ''}" data-object="${d.id}">
+        <span class="swatch" style="background:${d.color || '#c9d4e3'}"></span>
+        <span class="object-name">${DRAWING_LABELS[d.type] || d.type}${d.text ? `: ${d.text}` : ''}</span>
+        <button class="watch-remove" data-delete-object="${d.id}" title="Delete">x</button>
+      </div>`,
+    )
+    .join('');
+  for (const row of wrap.querySelectorAll('.object-row')) {
+    row.addEventListener('click', (event) => {
+      if (event.target.closest('[data-delete-object]')) return;
+      pane.chart.selectedId = row.dataset.object;
+      const drawing = pane.drawings.find((d) => d.id === row.dataset.object);
+      if (drawing) {
+        drawingStyle.color = drawing.color || drawingStyle.color;
+        drawingStyle.width = drawing.width || drawingStyle.width;
+        drawingStyle.style = drawing.style || 'solid';
+        $('#obj-color').value = drawingStyle.color;
+        $('#obj-width').value = drawingStyle.width;
+        $('#obj-style').value = drawingStyle.style;
+      }
+      renderObjectList(pane);
+      scheduleDraw();
+    });
+  }
+  for (const button of wrap.querySelectorAll('[data-delete-object]')) {
+    button.addEventListener('click', () => {
+      pane.drawings = pane.drawings.filter((d) => d.id !== button.dataset.deleteObject);
+      pane.chart.setDrawings(pane.drawings);
+      if (pane.chart.selectedId === button.dataset.deleteObject) pane.chart.selectedId = null;
+      persistDrawings(pane);
+      renderObjectList(pane);
+      scheduleDraw();
+    });
+  }
+}
+
+function applyDrawingStyle() {
+  const pane = activePane();
+  const selected = pane.drawings.find((d) => d.id === pane.chart.selectedId);
+  if (selected) {
+    selected.color = drawingStyle.color;
+    selected.width = drawingStyle.width;
+    selected.style = drawingStyle.style;
+    pane.chart.setDrawings(pane.drawings);
+    persistDrawings(pane);
+    scheduleDraw();
+  }
+  renderObjectList(pane);
+}
+
 function addDrawing(pane, drawing) {
-  const d = { id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...drawing };
+  const d = {
+    id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    color: drawingStyle.color,
+    width: drawingStyle.width,
+    style: drawingStyle.style,
+    ...drawing,
+  };
   pane.drawings.push(d);
   pane.chart.setDrawings(pane.drawings);
   pane.chart.selectedId = d.id;
@@ -5335,19 +5627,53 @@ function placeOrder(side) {
 
 // --- alerts ----------------------------------------------------------------
 
-function checkAlerts(pane, price) {
-  if (!Number.isFinite(price)) return;
-  const list = alertsFor(pane.symbol);
-  if (!list.length) return;
-  const fired = list.find(
-    (a) => !a.triggered && ((a.direction === 'above' && price >= a.price) || (a.direction === 'below' && price <= a.price)),
-  );
-  if (!fired) return;
-  fired.triggered = true;
-  fired.triggeredAt = Date.now();
+const ALERT_LOG_KEY = 'opencandle.alertlog';
+
+function alertLog() {
+  if (!state.alertLog) state.alertLog = readJSON(ALERT_LOG_KEY, []);
+  return state.alertLog;
+}
+
+function pushAlertLog(entry) {
+  const log = alertLog();
+  log.unshift(entry);
+  state.alertLog = log.slice(0, 100);
+  writeJSON(ALERT_LOG_KEY, state.alertLog);
+  renderAlertLog();
+}
+
+function renderAlertLog() {
+  const wrap = $('#alert-log');
+  if (!wrap) return;
+  const log = alertLog();
+  if (!log.length) {
+    wrap.innerHTML = '<p class="empty">Nothing has fired yet.</p>';
+    return;
+  }
+  wrap.innerHTML = log
+    .map((entry) => {
+      const when = new Date(entry.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+      return `<div class="alert-log-row"><span class="when">${when}</span><span>${entry.message}</span></div>`;
+    })
+    .join('');
+}
+
+/** Newest value of one configured indicator on a pane, or null. */
+function indicatorValue(pane, id) {
+  const cfg = state.indicatorConfig[id];
+  if (!cfg || !pane.candles.length) return null;
+  const computed = computeIndicator(id, pane.candles.map((c) => c.c), cfg, pane.candles);
+  const line = computed.lines && computed.lines[0];
+  if (!line) return null;
+  for (let i = line.values.length - 1; i >= 0; i--) if (line.values[i] != null) return line.values[i];
+  return null;
+}
+
+function fireAlert(pane, alert, text) {
+  alert.triggered = true;
+  alert.triggeredAt = Date.now();
   persistAlerts(pane.symbol);
-  pane.chart.setAlerts(list);
-  const text = `${pane.symbol} crossed ${formatPrice(fired.price)} (${fired.direction}), now ${formatPrice(price)}`;
+  pane.chart.setAlerts(alertsFor(pane.symbol));
   showToast(`<strong>Alert</strong> ${text}`);
   try {
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -5356,29 +5682,70 @@ function checkAlerts(pane, price) {
   } catch {
     /* notifications are a nicety, not a dependency */
   }
-  setStatus(`alert fired at ${formatPrice(price)}`);
+  pushAlertLog({ at: Date.now(), symbol: pane.symbol, message: text });
+  setStatus('alert fired');
   renderAlerts();
   scheduleDraw();
 }
 
+function checkAlerts(pane, price) {
+  const list = alertsFor(pane.symbol);
+  if (!list.length) return;
+  let fired = false;
+
+  if (Number.isFinite(price)) {
+    const priceAlert = list.find(
+      (a) => !a.triggered && (!a.kind || a.kind === 'price') && ((a.direction === 'above' && price >= a.price) || (a.direction === 'below' && price <= a.price)),
+    );
+    if (priceAlert) {
+      fireAlert(pane, priceAlert, `${pane.symbol} crossed ${formatPrice(priceAlert.price)} (${priceAlert.direction}), now ${formatPrice(price)}`);
+      fired = true;
+    }
+  }
+
+  for (const alert of list) {
+    if (alert.triggered || alert.kind !== 'indicator') continue;
+    const value = indicatorValue(pane, alert.indicator);
+    if (value == null) continue;
+    const hit = alert.direction === 'above' ? value >= alert.level : value <= alert.level;
+    if (!hit) continue;
+    const label = (INDICATOR_DEFS[alert.indicator] && INDICATOR_DEFS[alert.indicator].label) || alert.indicator;
+    fireAlert(pane, alert, `${pane.symbol} ${label} ${alert.direction === 'above' ? 'rose above' : 'fell below'} ${alert.level} (now ${value.toFixed(2)})`);
+    fired = true;
+  }
+  void fired;
+}
+
 function addAlert() {
-  const price = Number($('#alert-price').value);
-  if (!(price > 0)) {
-    setStatus('enter a price for the alert', 'error');
+  const pane = activePane();
+  const kind = $('#alert-kind').value;
+  const level = Number($('#alert-price').value);
+  if (!Number.isFinite(level)) {
+    setStatus('enter a price or a level for the alert', 'error');
     return;
   }
-  const pane = activePane();
-  const mark = currentMark();
-  const direction = mark != null && price < mark ? 'below' : 'above';
   const list = alertsFor(pane.symbol);
-  list.push({ id: `a${Date.now().toString(36)}`, price, direction, triggered: false, createdAt: Date.now() });
+  if (kind === 'indicator') {
+    const indicator = $('#alert-indicator').value;
+    if (!indicator) {
+      setStatus('pick an indicator first', 'error');
+      return;
+    }
+    const direction = $('#alert-direction').value;
+    list.push({ id: `a${Date.now().toString(36)}`, kind: 'indicator', indicator, level, direction, triggered: false, createdAt: Date.now() });
+    setStatus(`alert set: ${indicator} ${direction} ${level}`);
+  } else {
+    const mark = currentMark();
+    const direction = mark != null && level < mark ? 'below' : 'above';
+    list.push({ id: `a${Date.now().toString(36)}`, kind: 'price', price: level, direction, triggered: false, createdAt: Date.now() });
+    setStatus(`alert set ${direction} ${formatPrice(level)}`);
+  }
   $('#alert-price').value = '';
   persistAlerts(pane.symbol);
   pane.chart.setAlerts(list);
   if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
   renderAlerts();
   scheduleDraw();
-  setStatus(`alert set ${direction} ${formatPrice(price)}`);
 }
 
 function renderAlerts() {
@@ -5390,14 +5757,16 @@ function renderAlerts() {
   }
   wrap.innerHTML = [...list]
     .reverse()
-    .map(
-      (a) => `<div class="alert-item ${a.triggered ? 'done' : ''}">
+    .map((a) => {
+      const label = a.kind === 'indicator' ? `${(INDICATOR_DEFS[a.indicator] && INDICATOR_DEFS[a.indicator].label) || a.indicator}` : 'price';
+      const level = a.kind === 'indicator' ? a.level : formatPrice(a.price);
+      return `<div class="alert-item ${a.triggered ? 'done' : ''}">
         <span class="dir">${a.direction}</span>
-        <span class="px">${formatPrice(a.price)}</span>
+        <span class="px">${label} ${level}</span>
         <span class="state">${a.triggered ? 'triggered' : 'watching'}</span>
         <button data-alert="${a.id}">x</button>
-      </div>`,
-    )
+      </div>`;
+    })
     .join('');
   for (const button of $$('#alert-list button[data-alert]')) {
     button.addEventListener('click', () => {
@@ -5540,8 +5909,35 @@ function renderSecurity(report) {
         : '<div class="sec-token">The token behind this symbol was not identified, so the contract checks below have nothing to read.</div>'
     }
     <div class="sec-checks">${checks}</div>
+    ${renderLocalEngine(report.localEngine)}
     <p class="hint">${sources} \u00b7 checked ${when}</p>
     <p class="hint">${report.disclaimer || ''}</p>`;
+}
+
+function renderLocalEngine(engine) {
+  if (!engine) return '';
+  if (engine.status !== 'ok') {
+    const why = engine.error || 'not installed';
+    return `<div class="sec-local" data-status="${engine.status}">
+      <div class="sec-local-head"><b>Local engine</b><span>saferico-audit-mcp</span></div>
+      <p class="hint">${engine.status === 'unavailable' ? 'Not available here' : 'The scan did not finish'}: ${why}. The public checks above still apply.</p>
+    </div>`;
+  }
+  const counts = engine.counts || {};
+  const chips = ['critical', 'high', 'medium', 'low']
+    .filter((severity) => Number(counts[severity]) > 0)
+    .map((severity) => `<span class="sev sev-${severity}">${counts[severity]} ${severity}</span>`)
+    .join('');
+  const findings = (engine.findings || [])
+    .slice(0, 5)
+    .map((finding) => `<li><span class="sev sev-${finding.severity}">${finding.severity}</span> ${finding.title}</li>`)
+    .join('');
+  return `<div class="sec-local" data-status="ok">
+    <div class="sec-local-head"><b>Local engine</b><span>saferico-audit-mcp${engine.score != null ? ` \u00b7 code score ${engine.score}` : ''}</span></div>
+    <div class="sec-chips">${chips || '<span class="sev sev-none">no findings</span>'}</div>
+    ${findings ? `<ul class="sec-findings">${findings}</ul>` : ''}
+    <p class="hint">Static analysis of the verified source, run on this machine. It reads code, not the market, so it does not change the verdict above.</p>
+  </div>`;
 }
 
 // A shareable PNG: the chart as it stands, with the verdict printed on it.
@@ -5804,9 +6200,33 @@ for (const button of $$('#tabs button')) {
     for (const panel of $$('.panel')) panel.hidden = panel.dataset.panel !== button.dataset.panel;
     setBookVisible(button.dataset.panel === 'book');
     setWatchVisible(button.dataset.panel === 'watch');
+    if (button.dataset.panel === 'indicators') renderCompareList();
+    if (button.dataset.panel === 'objects') renderObjectList();
     if (button.dataset.panel === 'security') loadSecurity(activePane());
   });
 }
+
+for (const [id, key] of [['#obj-color', 'color'], ['#obj-width', 'width'], ['#obj-style', 'style']]) {
+  $(id).addEventListener('change', (event) => {
+    drawingStyle[key] = key === 'width' ? Number(event.target.value) || 1.5 : event.target.value;
+    applyDrawingStyle();
+  });
+}
+
+$('#objects-clear').addEventListener('click', () => {
+  const pane = activePane();
+  pane.drawings = [];
+  pane.chart.setDrawings(pane.drawings);
+  pane.chart.selectedId = null;
+  persistDrawings(pane);
+  renderObjectList(pane);
+  scheduleDraw();
+});
+
+$('#compare-add').addEventListener('click', addCompare);
+$('#compare-symbol').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') addCompare();
+});
 
 $('#watch-add').addEventListener('click', addToWatchlist);
 $('#watch-symbol').addEventListener('keydown', (event) => {
@@ -5920,6 +6340,25 @@ $('#reset-account').addEventListener('click', (event) => {
   }, 4000);
 });
 
+function fillAlertIndicators() {
+  const select = $('#alert-indicator');
+  if (!select) return;
+  const options = Object.entries(INDICATOR_DEFS).filter(([id]) => state.indicatorConfig[id]);
+  select.innerHTML = options.map(([id, def]) => `<option value="${id}">${def.label}</option>`).join('');
+}
+
+$('#alert-kind').addEventListener('change', () => {
+  const indicator = $('#alert-kind').value === 'indicator';
+  $('#alert-indicator-row').hidden = !indicator;
+  $('#alert-price').placeholder = indicator ? 'level' : 'price';
+});
+
+$('#alert-log-clear').addEventListener('click', () => {
+  state.alertLog = [];
+  writeJSON(ALERT_LOG_KEY, []);
+  renderAlertLog();
+});
+
 $('#add-alert').addEventListener('click', addAlert);
 $('#alert-price').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') addAlert();
@@ -5952,6 +6391,8 @@ const saved = loadSettings();
 state.scripts = readJSON('opencandle.scripts', []).filter((s) => s && s.id && s.name && s.source);
 buildScriptUI();
 buildToolRail();
+fillAlertIndicators();
+renderAlertLog();
 buildIndicatorUI();
 buildIntervalButtons();
 $('#chart-type').value = state.chartType;
@@ -5960,6 +6401,7 @@ const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4)
 for (const preset of initialPanes) {
   const pane = createPane({ symbol: preset.symbol || 'BTCUSDT', interval: preset.interval || '1h' });
   pane.chart.setChartType(state.chartType);
+  pane.compares = Array.isArray(preset.compares) ? preset.compares.filter((c) => c && c.symbol).slice(0, 4) : [];
   loadPane(pane);
 }
 state.layout = state.panes.length;
@@ -5970,6 +6412,12 @@ refreshPanels();
 
 window.opencandle = {
   dataMode,
+  indicatorValue,
+  renderAlertLog,
+  renderObjectList,
+  applyDrawingStyle,
+  addCompare,
+  loadCompares,
   refreshWatchlist,
   addToWatchlist,
   applyTheme,
