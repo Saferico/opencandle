@@ -204,15 +204,43 @@ export class Chart {
     return L.start + (x - L.plotX0) / L.barW - 0.5;
   }
 
+  // With a comparison symbol on, every series is plotted as percent change from
+  // the first bar in view, the way TradingView does it: the axis becomes a
+  // percent axis instead of a price axis with a line floating on it.
+  percentMode() {
+    return Boolean(this.compares && this.compares.length && this.candles.length);
+  }
+
+  percentBase(L = this.layout()) {
+    const bar = this.candles[L.start];
+    return bar && bar.c ? bar.c : null;
+  }
+
+  /** Price -> what the axis actually plots (percent in compare mode). */
+  toDisplay(price, L = this.layout()) {
+    const base = this.percentMode() ? this.percentBase(L) : null;
+    return base ? ((price - base) / base) * 100 : price;
+  }
+
+  /** What the axis plots -> price. */
+  fromDisplay(value, L = this.layout()) {
+    const base = this.percentMode() ? this.percentBase(L) : null;
+    return base ? base * (1 + value / 100) : value;
+  }
+
   priceRange(L = this.layout()) {
     const drawn = this.series();
+    const base = this.percentMode() ? this.percentBase(L) : null;
+    const asDisplay = (price) => (base ? ((price - base) / base) * 100 : price);
     let min = Infinity;
     let max = -Infinity;
     for (let i = L.start; i < L.end; i++) {
       const b = drawn[i];
       if (!b) continue;
-      if (b.l < min) min = b.l;
-      if (b.h > max) max = b.h;
+      const low = asDisplay(b.l);
+      const high = asDisplay(b.h);
+      if (low < min) min = low;
+      if (high > max) max = high;
     }
     if (!Number.isFinite(min)) {
       for (const b of this.candles.slice(L.start, L.end)) {
@@ -226,8 +254,23 @@ export class Chart {
         for (let i = L.start; i < L.end; i++) {
           const v = line.values[i];
           if (v == null) continue;
-          if (v < min) min = v;
-          if (v > max) max = v;
+          const value = asDisplay(v);
+          if (value < min) min = value;
+          if (value > max) max = value;
+        }
+      }
+    }
+    if (base) {
+      for (const compare of this.compares) {
+        const anchor = compare.byTime.get(this.candles[L.start].t) ?? [...compare.byTime.values()][0];
+        if (!anchor) continue;
+        for (let i = L.start; i < L.end; i++) {
+          const bar = this.candles[i];
+          const other = bar ? compare.byTime.get(bar.t) : null;
+          if (other == null) continue;
+          const pct = ((other - anchor) / anchor) * 100;
+          if (pct < min) min = pct;
+          if (pct > max) max = pct;
         }
       }
     }
@@ -240,16 +283,21 @@ export class Chart {
     return { min: min - pad, max: max + pad };
   }
 
-  yForPrice(price, L = this.layout(), range = this.priceRange(L)) {
+  /** y for a value already in axis units (percent in compare mode). */
+  yForDisplay(value, L = this.layout(), range = this.priceRange(L)) {
     const pane = L.panes[0];
     const h = pane.bottom - pane.top;
-    return pane.bottom - ((price - range.min) / (range.max - range.min)) * h;
+    return pane.bottom - ((value - range.min) / (range.max - range.min)) * h;
+  }
+
+  yForPrice(price, L = this.layout(), range = this.priceRange(L)) {
+    return this.yForDisplay(this.toDisplay(price, L), L, range);
   }
 
   priceForY(y, L = this.layout(), range = this.priceRange(L)) {
     const pane = L.panes[0];
     const h = pane.bottom - pane.top;
-    return range.min + ((pane.bottom - y) / h) * (range.max - range.min);
+    return this.fromDisplay(range.min + ((pane.bottom - y) / h) * (range.max - range.min), L);
   }
 
   pointFor(event) {
@@ -458,8 +506,8 @@ export class Chart {
         if (!bar) continue;
         const other = compare.byTime.get(bar.t);
         if (other == null) continue;
-        const pct = (other - first) / first;
-        points.push({ x: this.xForIndex(i, L), y: this.yForPrice(base.c * (1 + pct), L, range) });
+        const pct = ((other - first) / first) * 100;
+        points.push({ x: this.xForIndex(i, L), y: this.yForDisplay(pct, L, range) });
       }
       if (points.length < 2) continue;
       ctx.beginPath();
@@ -529,7 +577,7 @@ export class Chart {
     ctx.strokeStyle = THEME.grid;
     ctx.lineWidth = 1;
     for (const value of niceTicks(range.min, range.max, 6)) {
-      const y = Math.round(this.yForPrice(value, L, range)) + 0.5;
+      const y = Math.round(this.yForDisplay(value, L, range)) + 0.5;
       if (y < pricePane.top || y > pricePane.bottom) continue;
       ctx.beginPath();
       ctx.moveTo(L.plotX0, y);
@@ -1179,11 +1227,13 @@ export class Chart {
     // underneath it reads as two numbers in one place, so skip that one.
     const lastBar = this.lastVisible();
     const tagY = lastBar ? this.yForPrice(lastBar.c, L, range) : null;
+    const percentAxis = this.percentMode();
+    const axisLabel = (value) => (percentAxis ? `${value >= 0 ? '+' : ''}${value.toFixed(1)}%` : formatPrice(value));
     for (const value of niceTicks(range.min, range.max, 6)) {
-      const y = this.yForPrice(value, L, range);
+      const y = this.yForDisplay(value, L, range);
       if (y < pricePane.top + 6 || y > pricePane.bottom - 2) continue;
       if (tagY != null && Math.abs(y - tagY) < 9) continue;
-      ctx.fillText(formatPrice(value), L.plotX1 + 6, y + 3.5);
+      ctx.fillText(axisLabel(value), L.plotX1 + 6, y + 3.5);
     }
     const stride = Math.max(1, Math.round((L.end - L.start) / 7));
     ctx.textAlign = 'center';
@@ -1208,7 +1258,7 @@ export class Chart {
       ctx.fillRect(L.plotX1 + 1, y - 8, AXIS_RIGHT - 2, 16);
       ctx.fillStyle = '#06100e';
       ctx.font = 'bold 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillText(formatPrice(last.c), L.plotX1 + 6, y + 4);
+      ctx.fillText(percentAxis ? axisLabel(this.toDisplay(last.c, L)) : formatPrice(last.c), L.plotX1 + 6, y + 4);
       ctx.strokeStyle = up ? 'rgba(38,166,154,0.5)' : 'rgba(239,83,80,0.5)';
       ctx.setLineDash([2, 3]);
       ctx.beginPath();
