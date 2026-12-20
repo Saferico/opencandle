@@ -52,6 +52,8 @@ const state = {
   bookVisible: false,
   streamMode: 'websocket',
   scripts: [],
+  watchlist: [],
+  watchTimer: null,
 };
 
 // One config entry per indicator, seeded from its defaults. The first few are on
@@ -1414,6 +1416,99 @@ function refreshPanels() {
   if (state.bookVisible) refreshBook();
 }
 
+
+// --- watchlist -------------------------------------------------------------
+
+const WATCH_KEY = 'opencandle.watchlist';
+const DEFAULT_WATCH = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT'];
+
+function loadWatchlist() {
+  const saved = readJSON(WATCH_KEY, null);
+  state.watchlist = Array.isArray(saved) && saved.length ? saved.filter((s) => typeof s === 'string' && s) : [...DEFAULT_WATCH];
+}
+
+function persistWatchlist() {
+  writeJSON(WATCH_KEY, state.watchlist);
+}
+
+function renderWatchlist(quotes = new Map()) {
+  const wrap = $('#watch-list');
+  if (!wrap) return;
+  if (!state.watchlist.length) {
+    wrap.innerHTML = '<p class="empty">Nothing on the list yet.</p>';
+    return;
+  }
+  wrap.innerHTML = state.watchlist
+    .map((symbol) => {
+      const quote = quotes.get(symbol);
+      const change = quote && Number.isFinite(quote.changePct) ? quote.changePct : null;
+      const price = quote && Number.isFinite(quote.price) ? formatPrice(quote.price) : '-';
+      return `<div class="watch-row" data-symbol="${symbol}">
+        <span class="watch-symbol">${symbol}</span>
+        <span class="watch-price">${price}</span>
+        <span class="watch-change ${change == null ? '' : change >= 0 ? 'up' : 'down'}">${change == null ? '-' : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`}</span>
+        <button class="watch-remove" data-remove="${symbol}" title="Remove ${symbol}">x</button>
+      </div>`;
+    })
+    .join('');
+  for (const row of wrap.querySelectorAll('.watch-row')) {
+    row.addEventListener('click', (event) => {
+      if (event.target.closest('.watch-remove')) return;
+      const pane = activePane();
+      pane.symbol = row.dataset.symbol;
+      syncHeader();
+      persistSettings();
+      loadPane(pane);
+    });
+  }
+  for (const button of wrap.querySelectorAll('.watch-remove')) {
+    button.addEventListener('click', () => {
+      state.watchlist = state.watchlist.filter((s) => s !== button.dataset.remove);
+      persistWatchlist();
+      renderWatchlist(quotes);
+    });
+  }
+}
+
+async function refreshWatchlist() {
+  if (!state.watchlist.length) {
+    renderWatchlist();
+    return;
+  }
+  try {
+    const body = await data.quotes(state.watchlist);
+    const quotes = new Map((body.quotes || []).map((q) => [q.symbol, q]));
+    state.watchQuotes = quotes;
+    renderWatchlist(quotes);
+  } catch (err) {
+    const wrap = $('#watch-list');
+    if (wrap && !wrap.querySelector('.watch-row')) wrap.innerHTML = `<p class="empty">${err.message}</p>`;
+  }
+}
+
+function setWatchVisible(visible) {
+  if (visible) {
+    renderWatchlist(state.watchQuotes || new Map());
+    refreshWatchlist();
+    if (!state.watchTimer) state.watchTimer = setInterval(refreshWatchlist, 10000);
+  } else if (state.watchTimer) {
+    clearInterval(state.watchTimer);
+    state.watchTimer = null;
+  }
+}
+
+function addToWatchlist() {
+  const input = $('#watch-symbol');
+  const symbol = (input.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!symbol) return;
+  if (!state.watchlist.includes(symbol)) {
+    state.watchlist.push(symbol);
+    persistWatchlist();
+  }
+  input.value = '';
+  refreshWatchlist();
+}
+
 // --- theme, language, export -----------------------------------------------
 
 const PREF_KEYS = { theme: 'opencandle.theme', lang: 'opencandle.lang' };
@@ -1503,10 +1598,15 @@ for (const button of $$('#tabs button')) {
     for (const other of $$('#tabs button')) other.classList.toggle('active', other === button);
     for (const panel of $$('.panel')) panel.hidden = panel.dataset.panel !== button.dataset.panel;
     setBookVisible(button.dataset.panel === 'book');
+    setWatchVisible(button.dataset.panel === 'watch');
     if (button.dataset.panel === 'security') loadSecurity(activePane());
   });
 }
 
+$('#watch-add').addEventListener('click', addToWatchlist);
+$('#watch-symbol').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') addToWatchlist();
+});
 $('#export-trades').addEventListener('click', exportTrades);
 $('#export-drawings').addEventListener('click', exportDrawings);
 
@@ -1639,6 +1739,7 @@ setInterval(() => {
 
 // --- boot ------------------------------------------------------------------
 
+loadWatchlist();
 applyTheme(readJSON(PREF_KEYS.theme, 'dark'));
 applyLang(readJSON(PREF_KEYS.lang, 'en'));
 
@@ -1664,6 +1765,8 @@ refreshPanels();
 
 window.opencandle = {
   dataMode,
+  refreshWatchlist,
+  addToWatchlist,
   applyTheme,
   applyLang,
   exportTrades,

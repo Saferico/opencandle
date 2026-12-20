@@ -53,6 +53,7 @@
           <button data-panel="paper" data-i18n="tab_paper">Paper</button>
           <button data-panel="trades" data-i18n="tab_trades">Trades</button>
           <button data-panel="book" data-i18n="tab_book">Book</button>
+          <button data-panel="watch" data-i18n="tab_watch">Watch</button>
           <button data-panel="security" data-i18n="tab_security">Security</button>
           <button data-panel="alerts" data-i18n="tab_alerts">Alerts</button>
           <button data-panel="script" data-i18n="tab_script">Script</button>
@@ -117,6 +118,16 @@
             </div>
             <div id="script-list"></div>
             <p class="hint">A script is plain JavaScript defining <code>function calc(data, helpers)</code> and returning an array of numbers, or <code>{ pane: true, lines: [{ values }] }</code>. It runs in this page against the candles you loaded. <code>data</code> has open, high, low, close, volume and time; <code>helpers</code> has sma, ema, rsi, macd, stdev, bollinger, vwap, atr and stochastic.</p>
+          </div>
+
+          <div class="panel" data-panel="watch" hidden>
+            <h3 data-i18n="watchlist">Watchlist</h3>
+            <div class="alert-form">
+              <input id="watch-symbol" placeholder="symbol, e.g. SOLUSDT" aria-label="Symbol to watch" spellcheck="false" />
+              <button id="watch-add" data-i18n="add">Add</button>
+            </div>
+            <div id="watch-list" class="watch-list"></div>
+            <p class="hint">Prices refresh every ten seconds while this tab is open. Click a row to load it in the focused pane.</p>
           </div>
 
           <div class="panel" data-panel="security" hidden>

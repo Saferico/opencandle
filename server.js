@@ -15,6 +15,7 @@ import {
   PROVIDER_ORDER,
   getCandles,
   getAggTrades,
+  getQuotes,
   getDepth,
   normalizeSymbol,
   resolveProvider,
@@ -202,6 +203,15 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/candles') return await handleCandles(url, res);
     if (url.pathname === '/api/stream') return await handleStream(req, res, url);
     if (url.pathname === '/api/symbols') return await handleSymbols(url, res);
+    if (url.pathname === '/api/quotes') {
+      try {
+        const symbols = (url.searchParams.get('symbols') || '').split(',').map((s) => s.trim()).filter(Boolean);
+        const result = await getQuotes(symbols);
+        return json(res, 200, result);
+      } catch (err) {
+        return json(res, 502, { error: err.message });
+      }
+    }
     if (url.pathname === '/api/security') {
       try {
         const report = await getSecurity({

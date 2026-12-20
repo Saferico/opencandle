@@ -434,6 +434,27 @@ main {
 .ind .params input { width: 46px; padding: 2px 4px; font-size: 11px; }
 .ind-color { width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
 
+/* watchlist */
+.watch-list { display: flex; flex-direction: column; gap: 1px; }
+.watch-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto 18px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  cursor: pointer;
+}
+.watch-row:hover { background: var(--bg-soft); }
+.watch-symbol { font-weight: 600; letter-spacing: 0.3px; }
+.watch-price { font-variant-numeric: tabular-nums; color: var(--text); }
+.watch-change { font-variant-numeric: tabular-nums; font-size: 11px; }
+.watch-change.up { color: var(--up); }
+.watch-change.down { color: var(--down); }
+.watch-remove { border: 0; background: none; color: var(--muted); padding: 0 2px; }
+.watch-remove:hover { color: var(--down); }
+
 </style>
   </head>
   <body>
@@ -451,8 +472,13 @@ main {
       </div>
       <select id="chart-type" aria-label="Chart type">
         <option value="candles" data-i18n="candles">Candles</option>
+        <option value="heikin" data-i18n="heikin">Heikin Ashi</option>
+        <option value="bars" data-i18n="bars">OHLC bars</option>
+        <option value="renko" data-i18n="renko">Renko</option>
+        <option value="pnf" data-i18n="pnf">Point &amp; Figure</option>
         <option value="line" data-i18n="line">Line</option>
         <option value="area" data-i18n="area">Area</option>
+        <option value="baseline" data-i18n="baseline">Baseline</option>
       </select>
       <div class="intervals" id="intervals"></div>
       <div class="quote"><span id="last-price">-</span><span class="chg" id="last-change">-</span></div>
@@ -476,6 +502,7 @@ main {
           <button data-panel="paper" data-i18n="tab_paper">Paper</button>
           <button data-panel="trades" data-i18n="tab_trades">Trades</button>
           <button data-panel="book" data-i18n="tab_book">Book</button>
+          <button data-panel="watch" data-i18n="tab_watch">Watch</button>
           <button data-panel="security" data-i18n="tab_security">Security</button>
           <button data-panel="alerts" data-i18n="tab_alerts">Alerts</button>
           <button data-panel="script" data-i18n="tab_script">Script</button>
@@ -540,6 +567,16 @@ main {
             </div>
             <div id="script-list"></div>
             <p class="hint">A script is plain JavaScript defining <code>function calc(data, helpers)</code> and returning an array of numbers, or <code>{ pane: true, lines: [{ values }] }</code>. It runs in this page against the candles you loaded. <code>data</code> has open, high, low, close, volume and time; <code>helpers</code> has sma, ema, rsi, macd, stdev, bollinger, vwap, atr and stochastic.</p>
+          </div>
+
+          <div class="panel" data-panel="watch" hidden>
+            <h3 data-i18n="watchlist">Watchlist</h3>
+            <div class="alert-form">
+              <input id="watch-symbol" placeholder="symbol, e.g. SOLUSDT" aria-label="Symbol to watch" spellcheck="false" />
+              <button id="watch-add" data-i18n="add">Add</button>
+            </div>
+            <div id="watch-list" class="watch-list"></div>
+            <p class="hint">Prices refresh every ten seconds while this tab is open. Click a row to load it in the focused pane.</p>
           </div>
 
           <div class="panel" data-panel="security" hidden>
@@ -925,6 +962,55 @@ async function getAggTrades({ symbol, pages = 6 } = {}) {
   return { provider: 'binance', label: binance.label, symbol: sym.pair, ticks };
 }
 
+/**
+ * Last price and 24 hour change for a list of symbols, from the exchange ticker
+ * (with a candle fallback when the ticker is unavailable).
+ */
+async function getQuotes(symbols = []) {
+  const list = [...new Set((symbols || []).map((s) => normalizeSymbol(s)).filter(Boolean).map((s) => s.base + s.quote))].slice(0, 40);
+  if (!list.length) return { provider: 'binance', label: binance.label, quotes: [] };
+  const encoded = encodeURIComponent(JSON.stringify(list));
+  for (const host of BINANCE_HOSTS) {
+    try {
+      const res = await fetch(`${host}/api/v3/ticker/24hr?symbols=${encoded}`, {
+        headers: { 'user-agent': USER_AGENT },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (!res.ok) continue;
+      const rows = await res.json();
+      if (!Array.isArray(rows)) continue;
+      const quotes = rows.map((row) => ({
+        symbol: row.symbol,
+        price: num(row.lastPrice),
+        changePct: num(row.priceChangePercent),
+        volume: num(row.quoteVolume),
+      }));
+      if (quotes.length) return { provider: 'binance', label: binance.label, quotes };
+    } catch {
+      /* try the next host */
+    }
+  }
+  // Fallback: derive the same numbers from the daily candles we already know how to read.
+  const quotes = [];
+  for (const symbol of list) {
+    try {
+      const { candles } = await getCandles({ symbol, interval: '1d', limit: 2 });
+      if (!candles.length) continue;
+      const last = candles[candles.length - 1];
+      const prev = candles.length > 1 ? candles[candles.length - 2] : null;
+      quotes.push({
+        symbol,
+        price: last.c,
+        changePct: prev && prev.c ? ((last.c - prev.c) / prev.c) * 100 : null,
+        volume: last.v || null,
+      });
+    } catch {
+      /* skip a symbol that will not answer */
+    }
+  }
+  return { provider: 'binance', label: binance.label, quotes };
+}
+
 const PROVIDERS = { binance, okx, kraken, coinbase };
 const PROVIDER_ORDER = ['binance', 'okx', 'kraken', 'coinbase'];
 
@@ -1052,7 +1138,7 @@ async function searchSymbols(query = '', limit = 12) {
 
 const _internals = { sortAndTrim, candle, usable };
 
-return { normalizeSymbol, parseBinanceKlines, parseOkx, parseKraken, parseCoinbase, parseBook, parseAggTrades, getAggTrades, getCandles, getDepth, resolveProvider, searchSymbols, INTERVALS, PROVIDERS, PROVIDER_ORDER, _internals };
+return { normalizeSymbol, parseBinanceKlines, parseOkx, parseKraken, parseCoinbase, parseBook, parseAggTrades, getAggTrades, getQuotes, getCandles, getDepth, resolveProvider, searchSymbols, INTERVALS, PROVIDERS, PROVIDER_ORDER, _internals };
 })();
 
 __m['lib/security.js'] = (function () {
@@ -2635,6 +2721,18 @@ class Chart {
 
   setChartType(type) {
     this.chartType = type || 'candles';
+    this.seriesCache = null;
+  }
+
+  // What actually gets drawn. Heikin Ashi, Renko and Point & Figure reshape the
+  // candles into a same-length series so time, drawings, alerts and the
+  // crosshair all keep pointing at the same bar.
+  series() {
+    const key = `${this.chartType}|${this.candles.length}|${this.candles[this.candles.length - 1]?.t ?? ''}|${this.candles[this.candles.length - 1]?.c ?? ''}`;
+    if (this.seriesCache && this.seriesCache.key === key) return this.seriesCache.value;
+    const value = buildSeries(this.chartType, this.candles);
+    this.seriesCache = { key, value };
+    return value;
   }
 
   setReplay(index) {
@@ -2698,12 +2796,20 @@ class Chart {
   }
 
   priceRange(L = this.layout()) {
-    const bars = this.candles.slice(L.start, L.end);
+    const drawn = this.series();
     let min = Infinity;
     let max = -Infinity;
-    for (const b of bars) {
+    for (let i = L.start; i < L.end; i++) {
+      const b = drawn[i];
+      if (!b) continue;
       if (b.l < min) min = b.l;
       if (b.h > max) max = b.h;
+    }
+    if (!Number.isFinite(min)) {
+      for (const b of this.candles.slice(L.start, L.end)) {
+        if (b.l < min) min = b.l;
+        if (b.h > max) max = b.h;
+      }
     }
     for (const ind of this.indicators) {
       if (ind.kind !== 'overlay') continue;
@@ -2859,6 +2965,10 @@ class Chart {
     ctx.fillStyle = THEME.bg;
     ctx.fillRect(0, 0, this.width, this.height);
     const range = this.priceRange(L);
+    if (this.chartType === 'baseline') {
+      const first = this.series().slice(L.start, L.end).find((b) => b);
+      this.baseline = first ? this.yForPrice(first.c, L, range) : null;
+    }
     this.drawGrid(L, range);
     this.drawVolume(L);
     this.drawCandles(L, range);
@@ -2955,12 +3065,17 @@ class Chart {
 
   drawCandles(L, range) {
     const ctx = this.ctx;
-    const bars = this.candles.slice(L.start, L.end);
-    if (this.chartType === 'line' || this.chartType === 'area') {
-      const points = bars.map((b, i) => ({ x: this.xForIndex(L.start + i, L), y: this.yForPrice(b.c, L, range) }));
+    const bars = this.series().slice(L.start, L.end);
+    const type = this.chartType;
+
+    if (type === 'line' || type === 'area' || type === 'baseline') {
+      const points = [];
+      bars.forEach((b, i) => {
+        if (b) points.push({ x: this.xForIndex(L.start + i, L), y: this.yForPrice(b.c, L, range) });
+      });
       if (!points.length) return;
       const pane = L.panes[0];
-      if (this.chartType === 'area') {
+      if (type === 'area') {
         ctx.beginPath();
         ctx.moveTo(points[0].x, pane.bottom);
         for (const p of points) ctx.lineTo(p.x, p.y);
@@ -2972,6 +3087,33 @@ class Chart {
         ctx.fillStyle = grad;
         ctx.fill();
       }
+      if (type === 'baseline') {
+        // A baseline splits the fill: above it reads as strength, below as weakness.
+        const baseline = this.baseline ?? points[0].y;
+        const lineY = (p) => p.y;
+        const baselinePrice = this.priceForY(baseline, L, range);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, baseline - pane.top);
+        ctx.clip();
+        this.fillBaseline(points, pane, '#26a69a', 0.16);
+        ctx.restore();
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(L.plotX0, baseline, L.plotX1 - L.plotX0, pane.bottom - baseline);
+        ctx.clip();
+        this.fillBaseline(points, pane, '#ef5350', 0.16);
+        ctx.restore();
+        ctx.beginPath();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = THEME.gridStrong;
+        ctx.moveTo(L.plotX0, baseline);
+        ctx.lineTo(L.plotX1, baseline);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        void lineY;
+        void baselinePrice;
+      }
       ctx.beginPath();
       points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
       ctx.strokeStyle = '#4d9fff';
@@ -2979,8 +3121,67 @@ class Chart {
       ctx.stroke();
       return;
     }
-    const w = Math.max(1, Math.min(18, L.barW * 0.68));
+
+    if (type === 'bars') {
+      // OHLC bars: one vertical line, a tick for the open and one for the close.
+      const w = Math.max(2, Math.min(9, L.barW * 0.4));
+      bars.forEach((b, i) => {
+        if (!b) return;
+        const x = Math.round(this.xForIndex(L.start + i, L)) + 0.5;
+        const up = b.c >= b.o;
+        ctx.strokeStyle = up ? THEME.up : THEME.down;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, this.yForPrice(b.h, L, range));
+        ctx.lineTo(x, this.yForPrice(b.l, L, range));
+        ctx.moveTo(x - w, this.yForPrice(b.o, L, range));
+        ctx.lineTo(x, this.yForPrice(b.o, L, range));
+        ctx.moveTo(x, this.yForPrice(b.c, L, range));
+        ctx.lineTo(x + w, this.yForPrice(b.c, L, range));
+        ctx.stroke();
+      });
+      return;
+    }
+
+    if (type === 'pnf') {
+      // Point & Figure: X for a rising column, O for a falling one.
+      const box = this.boxSize || Math.max(1e-8, (range.max - range.min) / 40);
+      const radius = Math.max(2, Math.min(L.barW * 0.45, 7));
+      bars.forEach((b, i) => {
+        if (!b) return;
+        const x = this.xForIndex(L.start + i, L);
+        const rising = b.c >= b.o;
+        const from = Math.min(b.o, b.c);
+        const to = Math.max(b.o, b.c);
+        const steps = Math.max(1, Math.round((to - from) / box));
+        for (let k = 0; k <= steps; k++) {
+          const price = from + k * box;
+          const y = this.yForPrice(price, L, range);
+          ctx.strokeStyle = rising ? THEME.up : THEME.down;
+          ctx.lineWidth = 1.4;
+          if (rising) {
+            ctx.beginPath();
+            ctx.moveTo(x - radius, y - radius);
+            ctx.lineTo(x + radius, y + radius);
+            ctx.moveTo(x + radius, y - radius);
+            ctx.lineTo(x - radius, y + radius);
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      });
+      return;
+    }
+
+    const renko = type === 'renko';
+    // Bricks only land on the bars where a box completed, so they are drawn
+    // wider than a candle to keep the classic stepped wall.
+    const w = renko ? Math.max(3, Math.min(26, L.barW * 1.7)) : Math.max(1, Math.min(18, L.barW * 0.68));
     bars.forEach((b, i) => {
+      if (!b) return;
       const x = this.xForIndex(L.start + i, L);
       const up = b.c >= b.o;
       ctx.strokeStyle = up ? THEME.up : THEME.down;
@@ -2989,6 +3190,15 @@ class Chart {
       const yC = this.yForPrice(b.c, L, range);
       const yH = this.yForPrice(b.h, L, range);
       const yL = this.yForPrice(b.l, L, range);
+      if (renko) {
+        // A brick has no wick: it is the move, drawn as a box.
+        const height = Math.abs(yC - yO);
+        ctx.fillRect(x - w / 2, Math.min(yO, yC), w, Math.max(1, height));
+        ctx.strokeStyle = THEME.bg;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x - w / 2, Math.min(yO, yC), w, Math.max(1, height));
+        return;
+      }
       ctx.beginPath();
       ctx.moveTo(Math.round(x) + 0.5, yH);
       ctx.lineTo(Math.round(x) + 0.5, yL);
@@ -2996,6 +3206,19 @@ class Chart {
       ctx.stroke();
       ctx.fillRect(x - w / 2, Math.min(yO, yC), w, Math.max(1, Math.abs(yC - yO)));
     });
+  }
+
+  fillBaseline(points, pane, color, alpha) {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, pane.top);
+    for (const p of points) ctx.lineTo(p.x, p.y);
+    ctx.lineTo(points[points.length - 1].x, pane.top);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.fill();
+    ctx.globalAlpha = 1;
   }
 
   drawOverlays(L, range) {
@@ -3562,6 +3785,85 @@ class Chart {
   }
 }
 
+// --- chart types ------------------------------------------------------------
+
+function median(values) {
+  const list = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  return list.length ? list[Math.floor(list.length / 2)] : 0;
+}
+
+function brickSizeOf(candles) {
+  const ranges = [];
+  for (let i = 1; i < candles.length; i++) {
+    ranges.push(Math.max(candles[i].h - candles[i].l, Math.abs(candles[i].h - candles[i - 1].c), Math.abs(candles[i].l - candles[i - 1].c)));
+  }
+  const typical = median(ranges);
+  const last = candles.length ? candles[candles.length - 1].c : 1;
+  return Math.max(typical * 1.5, Math.abs(last) * 0.0008, 1e-9);
+}
+
+function buildSeries(type, candles) {
+  if (!Array.isArray(candles) || !candles.length) return [];
+  if (type === 'heikin') {
+    const out = [];
+    let prevOpen = candles[0].o;
+    let prevClose = candles[0].c;
+    for (const c of candles) {
+      const close = (c.o + c.h + c.l + c.c) / 4;
+      const open = out.length ? (prevOpen + prevClose) / 2 : (c.o + c.c) / 2;
+      out.push({
+        t: c.t,
+        o: open,
+        h: Math.max(c.h, open, close),
+        l: Math.min(c.l, open, close),
+        c: close,
+        v: c.v,
+      });
+      prevOpen = open;
+      prevClose = close;
+    }
+    return out;
+  }
+  if (type === 'renko') {
+    const brick = brickSizeOf(candles);
+    const out = new Array(candles.length).fill(null);
+    let level = candles[0].c;
+    for (let i = 0; i < candles.length; i++) {
+      const c = candles[i];
+      let moved = false;
+      const from = level;
+      while (c.h >= level + brick) {
+        level += brick;
+        moved = true;
+      }
+      while (c.l <= level - brick) {
+        level -= brick;
+        moved = true;
+      }
+      if (moved) {
+        out[i] = { t: c.t, o: from, c: level, h: Math.max(from, level), l: Math.min(from, level), v: c.v };
+      }
+    }
+    return out;
+  }
+  if (type === 'pnf') {
+    const box = brickSizeOf(candles);
+    const out = new Array(candles.length).fill(null);
+    let level = candles[0].c;
+    for (let i = 0; i < candles.length; i++) {
+      const price = candles[i].c;
+      const boxes = Math.round((price - level) / box);
+      if (Math.abs(boxes) >= 1) {
+        const next = level + boxes * box;
+        out[i] = { t: candles[i].t, o: level, c: next, h: Math.max(level, next), l: Math.min(level, next), v: candles[i].v };
+        level = next;
+      }
+    }
+    return out;
+  }
+  return candles;
+}
+
 function drawingPoints(d) {
   if (d.type === 'hlevel') return [{ t: null, price: d.price }];
   return [d.p1, d.p2];
@@ -3606,7 +3908,7 @@ function formatTime(t, interval, withDate = false) {
   return withDate ? `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} ${time}` : time;
 }
 
-return { setChartTheme, drawingPoints, niceTicks, formatPrice, formatTime, Chart };
+return { setChartTheme, buildSeries, drawingPoints, niceTicks, formatPrice, formatTime, Chart };
 })();
 
 __m['public/i18n.js'] = (function () {
@@ -3619,13 +3921,19 @@ const STRINGS = {
     load: 'Load',
     layout: 'Chart panes',
     candles: 'Candles',
+    heikin: 'Heikin Ashi',
+    bars: 'OHLC bars',
+    renko: 'Renko',
+    pnf: 'Point & Figure',
     line: 'Line',
     area: 'Area',
+    baseline: 'Baseline',
     tab_indicators: 'Indicators',
     tab_paper: 'Paper',
     tab_trades: 'Trades',
     tab_book: 'Book',
     tab_alerts: 'Alerts',
+    tab_watch: 'Watch',
     tab_security: 'Security',
     tab_script: 'Script',
     paper_account: 'Paper account',
@@ -3645,6 +3953,8 @@ const STRINGS = {
     order_book: 'Order book',
     price_alerts: 'Price alerts',
     add_alert: 'Add alert',
+    add: 'Add',
+    watchlist: 'Watchlist',
     token_security: 'Token security',
     check_again: 'Check again',
     save_card: 'Save share card',
@@ -3663,13 +3973,19 @@ const STRINGS = {
     load: 'تحميل',
     layout: 'عدد اللوحات',
     candles: 'شموع',
+    heikin: 'هيكين آشي',
+    bars: 'أعمدة OHLC',
+    renko: 'رينكو',
+    pnf: 'نقطة وشكل',
     line: 'خط',
     area: 'مساحة',
+    baseline: 'خط أساس',
     tab_indicators: 'المؤشرات',
     tab_paper: 'الحساب',
     tab_trades: 'العمليات',
     tab_book: 'العمق',
     tab_alerts: 'التنبيهات',
+    tab_watch: 'المتابعة',
     tab_security: 'الأمان',
     tab_script: 'سكربت',
     paper_account: 'حساب تجريبي',
@@ -3689,6 +4005,8 @@ const STRINGS = {
     order_book: 'دفتر الأوامر',
     price_alerts: 'تنبيهات السعر',
     add_alert: 'إضافة تنبيه',
+    add: 'إضافة',
+    watchlist: 'قائمة المتابعة',
     token_security: 'أمان العملة',
     check_again: 'إعادة الفحص',
     save_card: 'حفظ بطاقة المشاركة',
@@ -3757,6 +4075,7 @@ const serverBackend = {
   depth: (params) => getJSON(`/api/depth?${new URLSearchParams({ symbol: params.symbol, limit: String(params.limit || 20) })}`),
   ticks: (params) => getJSON(`/api/ticks?${new URLSearchParams({ symbol: params.symbol, pages: String(params.pages || 8) })}`),
   symbols: (query) => getJSON(`/api/symbols?q=${encodeURIComponent(query || '')}`),
+  quotes: (symbols) => getJSON(`/api/quotes?symbols=${encodeURIComponent(symbols.join(','))}`),
   security: (params) =>
     getJSON(
       `/api/security?${new URLSearchParams({
@@ -3802,6 +4121,10 @@ const directBackend = {
     const p = await providers();
     const symbols = await p.searchSymbols(query, 12);
     return { symbols };
+  },
+  async quotes(symbols) {
+    const p = await providers();
+    return p.getQuotes(symbols);
   },
   async security(params) {
     // Same checks as the server route, run in the page. If a source refuses a
@@ -3934,6 +4257,8 @@ const state = {
   bookVisible: false,
   streamMode: 'websocket',
   scripts: [],
+  watchlist: [],
+  watchTimer: null,
 };
 
 // One config entry per indicator, seeded from its defaults. The first few are on
@@ -5296,6 +5621,99 @@ function refreshPanels() {
   if (state.bookVisible) refreshBook();
 }
 
+
+// --- watchlist -------------------------------------------------------------
+
+const WATCH_KEY = 'opencandle.watchlist';
+const DEFAULT_WATCH = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT'];
+
+function loadWatchlist() {
+  const saved = readJSON(WATCH_KEY, null);
+  state.watchlist = Array.isArray(saved) && saved.length ? saved.filter((s) => typeof s === 'string' && s) : [...DEFAULT_WATCH];
+}
+
+function persistWatchlist() {
+  writeJSON(WATCH_KEY, state.watchlist);
+}
+
+function renderWatchlist(quotes = new Map()) {
+  const wrap = $('#watch-list');
+  if (!wrap) return;
+  if (!state.watchlist.length) {
+    wrap.innerHTML = '<p class="empty">Nothing on the list yet.</p>';
+    return;
+  }
+  wrap.innerHTML = state.watchlist
+    .map((symbol) => {
+      const quote = quotes.get(symbol);
+      const change = quote && Number.isFinite(quote.changePct) ? quote.changePct : null;
+      const price = quote && Number.isFinite(quote.price) ? formatPrice(quote.price) : '-';
+      return `<div class="watch-row" data-symbol="${symbol}">
+        <span class="watch-symbol">${symbol}</span>
+        <span class="watch-price">${price}</span>
+        <span class="watch-change ${change == null ? '' : change >= 0 ? 'up' : 'down'}">${change == null ? '-' : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`}</span>
+        <button class="watch-remove" data-remove="${symbol}" title="Remove ${symbol}">x</button>
+      </div>`;
+    })
+    .join('');
+  for (const row of wrap.querySelectorAll('.watch-row')) {
+    row.addEventListener('click', (event) => {
+      if (event.target.closest('.watch-remove')) return;
+      const pane = activePane();
+      pane.symbol = row.dataset.symbol;
+      syncHeader();
+      persistSettings();
+      loadPane(pane);
+    });
+  }
+  for (const button of wrap.querySelectorAll('.watch-remove')) {
+    button.addEventListener('click', () => {
+      state.watchlist = state.watchlist.filter((s) => s !== button.dataset.remove);
+      persistWatchlist();
+      renderWatchlist(quotes);
+    });
+  }
+}
+
+async function refreshWatchlist() {
+  if (!state.watchlist.length) {
+    renderWatchlist();
+    return;
+  }
+  try {
+    const body = await data.quotes(state.watchlist);
+    const quotes = new Map((body.quotes || []).map((q) => [q.symbol, q]));
+    state.watchQuotes = quotes;
+    renderWatchlist(quotes);
+  } catch (err) {
+    const wrap = $('#watch-list');
+    if (wrap && !wrap.querySelector('.watch-row')) wrap.innerHTML = `<p class="empty">${err.message}</p>`;
+  }
+}
+
+function setWatchVisible(visible) {
+  if (visible) {
+    renderWatchlist(state.watchQuotes || new Map());
+    refreshWatchlist();
+    if (!state.watchTimer) state.watchTimer = setInterval(refreshWatchlist, 10000);
+  } else if (state.watchTimer) {
+    clearInterval(state.watchTimer);
+    state.watchTimer = null;
+  }
+}
+
+function addToWatchlist() {
+  const input = $('#watch-symbol');
+  const symbol = (input.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!symbol) return;
+  if (!state.watchlist.includes(symbol)) {
+    state.watchlist.push(symbol);
+    persistWatchlist();
+  }
+  input.value = '';
+  refreshWatchlist();
+}
+
 // --- theme, language, export -----------------------------------------------
 
 const PREF_KEYS = { theme: 'opencandle.theme', lang: 'opencandle.lang' };
@@ -5385,10 +5803,15 @@ for (const button of $$('#tabs button')) {
     for (const other of $$('#tabs button')) other.classList.toggle('active', other === button);
     for (const panel of $$('.panel')) panel.hidden = panel.dataset.panel !== button.dataset.panel;
     setBookVisible(button.dataset.panel === 'book');
+    setWatchVisible(button.dataset.panel === 'watch');
     if (button.dataset.panel === 'security') loadSecurity(activePane());
   });
 }
 
+$('#watch-add').addEventListener('click', addToWatchlist);
+$('#watch-symbol').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') addToWatchlist();
+});
 $('#export-trades').addEventListener('click', exportTrades);
 $('#export-drawings').addEventListener('click', exportDrawings);
 
@@ -5521,6 +5944,7 @@ setInterval(() => {
 
 // --- boot ------------------------------------------------------------------
 
+loadWatchlist();
 applyTheme(readJSON(PREF_KEYS.theme, 'dark'));
 applyLang(readJSON(PREF_KEYS.lang, 'en'));
 
@@ -5546,6 +5970,8 @@ refreshPanels();
 
 window.opencandle = {
   dataMode,
+  refreshWatchlist,
+  addToWatchlist,
   applyTheme,
   applyLang,
   exportTrades,

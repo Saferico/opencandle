@@ -424,3 +424,24 @@ main {
 .ind .params { display: flex; align-items: center; gap: 4px; }
 .ind .params input { width: 46px; padding: 2px 4px; font-size: 11px; }
 .ind-color { width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
+
+/* watchlist */
+.watch-list { display: flex; flex-direction: column; gap: 1px; }
+.watch-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto 18px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  cursor: pointer;
+}
+.watch-row:hover { background: var(--bg-soft); }
+.watch-symbol { font-weight: 600; letter-spacing: 0.3px; }
+.watch-price { font-variant-numeric: tabular-nums; color: var(--text); }
+.watch-change { font-variant-numeric: tabular-nums; font-size: 11px; }
+.watch-change.up { color: var(--up); }
+.watch-change.down { color: var(--down); }
+.watch-remove { border: 0; background: none; color: var(--muted); padding: 0 2px; }
+.watch-remove:hover { color: var(--down); }
