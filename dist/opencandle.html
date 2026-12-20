@@ -6713,8 +6713,22 @@ function exportTrades() {
     return;
   }
   const header = 'time,iso,symbol,side,qty,price,fee,cash_after,position_after,realized_pnl,note';
+  // Spreadsheets show 1e-12 as a broken number, so write plain decimals.
+  const num = (value, dp) => (Number.isFinite(value) ? value.toFixed(dp).replace(/\.?0+$/, '') || '0' : '');
   const rows = trades.map((t) =>
-    [t.time, new Date(t.time).toISOString(), symbol, t.side, t.qty, t.price, t.fee, t.cashAfter, t.positionAfter, t.realizedPnl || 0, (t.note || '').replace(/,/g, ';')].join(','),
+    [
+      t.time,
+      new Date(t.time).toISOString(),
+      symbol,
+      t.side,
+      num(t.qty, 8),
+      num(t.price, 8),
+      num(t.fee, 4),
+      num(Math.abs(t.cashAfter) < 1e-6 ? 0 : t.cashAfter, 4),
+      num(t.positionAfter, 8),
+      num(t.realizedPnl || 0, 4),
+      (t.note || '').replace(/,/g, ';'),
+    ].join(','),
   );
   downloadFile(`opencandle-${symbol}-trades.csv`, 'text/csv', [header, ...rows].join('\n'));
   setStatus(`exported ${trades.length} trades`);
