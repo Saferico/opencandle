@@ -1,12 +1,12 @@
 // OpenCandle UI: a grid of chart panes, each with its own symbol and timeframe,
 // wired to public market data, indicators, drawing tools, replay and paper trading.
 
-import { Chart, formatPrice, formatTime, setChartTheme } from './chart.js';
+import { Chart, formatPrice, formatTime, setChartLocale, setChartTheme } from './chart.js';
 import { INDICATOR_DEFS, computeIndicator, vwap } from './indicators.js';
 import { PaperAccount, DEFAULT_BALANCE } from './paper.js';
 import { runScript, SCRIPT_EXAMPLES } from './scripts.js';
 import { data, dataMode } from './data.js';
-import { applyLanguage, STRINGS } from './i18n.js';
+import { applyLanguage, STRINGS, t } from './i18n.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -717,7 +717,8 @@ async function loadPane(pane) {
     pane.chart.setAlerts(alertsFor(pane.symbol));
     syncPosition(pane);
     updatePaneQuote(pane);
-    setStatus(`${body.candles.length} candles`);
+    const candleCount = STRINGS[uiLang()]?.n_candles;
+    setStatus(candleCount ? candleCount(body.candles.length) : `${body.candles.length} candles`);
     pane.loading = false;
     pane.failed = false;
     if (pane === activePane()) {
@@ -1145,7 +1146,7 @@ function startReplay() {
   $('#tick-toggle').hidden = true;
   $('#replay-controls').hidden = false;
   $('#replay-bar').classList.add('armed');
-  $('#replay-note').textContent = 'The future is hidden. Orders fill at the revealed bar close.';
+  $('#replay-note').textContent = t(uiLang(), 'replay_note_hidden');
   setStreamBadge('polling', 'replay');
   updateReplayStatus();
   updatePaneQuote(pane);
@@ -1165,7 +1166,7 @@ function stopReplay(silent = false) {
   $('#replay-controls').hidden = true;
   $('#replay-bar').classList.remove('armed');
   $('#replay-play').textContent = '\u25b6 Play';
-  $('#replay-note').textContent = 'Replay hides the future so you can trade the past bar by bar.';
+  $('#replay-note').textContent = t(uiLang(), 'replay_hint');
   if (!silent) {
     setStreamBadge(state.streamMode === 'websocket' ? 'live' : 'polling', state.streamMode === 'websocket' ? 'live ws' : 'live');
     updateHeaderQuote();
@@ -1227,7 +1228,7 @@ async function startTickReplay() {
     $('#replay-toggle').hidden = true;
     $('#tick-controls').hidden = false;
     $('#replay-bar').classList.add('armed');
-    $('#replay-note').textContent = 'Tick replay: every trade is applied to the forming candle. Orders fill at the trade price.';
+    $('#replay-note').textContent = t(uiLang(), 'replay_note_ticks');
     setStreamBadge('polling', 'tick replay');
     applyTick();
     setStatus(`${ticks.length} trades`);
@@ -1285,7 +1286,7 @@ function stopTickReplay() {
   $('#tick-toggle').hidden = false;
   $('#replay-toggle').hidden = false;
   $('#replay-bar').classList.remove('armed');
-  $('#replay-note').textContent = 'Replay hides the future so you can trade the past bar by bar.';
+  $('#replay-note').textContent = t(uiLang(), 'replay_hint');
   state.replay.active = false;
   state.replay.index = null;
   setStreamBadge(state.streamMode === 'websocket' ? 'live' : 'polling', state.streamMode === 'websocket' ? 'live ws' : 'live');
@@ -1927,11 +1928,16 @@ function applyTheme(mode) {
   if (button) button.textContent = chosen === 'light' ? '\u263e' : '\u2600';
 }
 
+const uiLang = () => document.body.dataset.lang || 'en';
+
 function applyLang(lang) {
   const chosen = applyLanguage(lang);
   writeJSON(PREF_KEYS.lang, chosen);
   const button = $('#lang-toggle');
   if (button) button.textContent = chosen === 'ar' ? 'EN' : 'AR';
+  // Chart axis labels are canvas text, so they need the language handed over.
+  setChartLocale(chosen);
+  for (const pane of state.panes) pane.chart.render();
   return chosen;
 }
 

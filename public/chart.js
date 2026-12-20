@@ -12,6 +12,8 @@ const DARK_THEME = {
   selected: '#f0b90b',
   measureUp: 'rgba(38,166,154,0.16)',
   measureDown: 'rgba(239,83,80,0.16)',
+  plate: 'rgba(9, 12, 18, 0.55)',
+  legendText: '#e6edf5',
 };
 
 const LIGHT_THEME = {
@@ -25,6 +27,8 @@ const LIGHT_THEME = {
   selected: '#b45309',
   measureUp: 'rgba(14,159,110,0.14)',
   measureDown: 'rgba(224,36,36,0.14)',
+  plate: 'rgba(255, 255, 255, 0.72)',
+  legendText: '#1f2733',
 };
 
 const THEME = { ...DARK_THEME };
@@ -1171,9 +1175,14 @@ export class Chart {
     ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillStyle = THEME.text;
     ctx.textAlign = 'left';
+    // The last price gets a filled tag on the axis; a gridline label printed
+    // underneath it reads as two numbers in one place, so skip that one.
+    const lastBar = this.lastVisible();
+    const tagY = lastBar ? this.yForPrice(lastBar.c, L, range) : null;
     for (const value of niceTicks(range.min, range.max, 6)) {
       const y = this.yForPrice(value, L, range);
       if (y < pricePane.top + 6 || y > pricePane.bottom - 2) continue;
+      if (tagY != null && Math.abs(y - tagY) < 9) continue;
       ctx.fillText(formatPrice(value), L.plotX1 + 6, y + 3.5);
     }
     const stride = Math.max(1, Math.round((L.end - L.start) / 7));
@@ -1263,7 +1272,7 @@ export class Chart {
 
     const title = `${this.symbolLabel} ${this.intervalLabel}`;
     ctx.font = font.head;
-    const head = [{ text: title, color: '#e6edf5', font: font.head, gap: 12 }];
+    const head = [{ text: title, color: THEME.legendText, font: font.head, gap: 12 }];
     let x = x0 + ctx.measureText(title).width + 12;
     if (bar) {
       const o = formatPrice(bar.o);
@@ -1313,7 +1322,7 @@ export class Chart {
     const lineH = 16;
     const plateH = rows.length * lineH + 4;
     ctx.save();
-    ctx.fillStyle = 'rgba(9, 12, 18, 0.55)';
+    ctx.fillStyle = THEME.plate;
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x0 - 6, y - 13, plateW + 12, plateH, 4);
     else ctx.rect(x0 - 6, y - 13, plateW + 12, plateH);
@@ -1453,13 +1462,20 @@ export function formatPrice(value) {
   return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+// Axis labels follow the interface language, but keep Western digits: traders
+// read 14 Dec, not ١٤ ديسمبر.
+let dateLocale = 'en-GB';
+
+export function setChartLocale(locale) {
+  dateLocale = locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
+}
+
 export function formatTime(t, interval, withDate = false, timeZone = null) {
   if (!t) return '';
   const d = new Date(t);
   const zone = timeZone && timeZone !== 'local' ? { timeZone } : {};
   const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...zone });
-  if (!withDate && ['1h', '4h', '1d', '1w'].includes(interval)) {
-    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', ...zone });
-  }
-  return withDate ? `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', ...zone })} ${time}` : time;
+  const date = d.toLocaleDateString(dateLocale, { day: '2-digit', month: 'short', ...zone });
+  if (!withDate && ['1h', '4h', '1d', '1w'].includes(interval)) return date;
+  return withDate ? `${date} ${time}` : time;
 }

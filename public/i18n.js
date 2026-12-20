@@ -59,6 +59,12 @@ export const STRINGS = {
     language: 'Language',
     shortcuts: 'Keyboard',
     brand_tag: 'paper only',
+    overlays: 'Overlays',
+    replay_note_hidden: 'The future is hidden. Orders fill at the revealed bar close.',
+    replay_note_ticks: 'Tick replay: every trade is applied to the forming candle. Orders fill at the trade price.',
+    n_candles: (n) => `${n} candles`,
+    panes_heading: 'Panes',
+    exit_replay: 'Exit replay',
   },
   ar: {
     load: 'تحميل',
@@ -117,6 +123,12 @@ export const STRINGS = {
     language: 'اللغة',
     shortcuts: 'لوحة المفاتيح',
     brand_tag: 'تجريبي فقط',
+    overlays: 'المؤشرات على السعر',
+    replay_note_hidden: 'المستقبل مخفي. تنفَّذ الأوامر عند إغلاق الشمعة الظاهرة.',
+    replay_note_ticks: 'إعادة الصفقات: كل صفقة تُطبَّق على الشمعة الجارية. تنفَّذ الأوامر بسعر الصفقة.',
+    n_candles: (n) => `${n} شمعة`,
+    panes_heading: 'لوحات منفصلة',
+    exit_replay: 'إنهاء الإعادة',
   },
 };
 

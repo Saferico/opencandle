@@ -593,10 +593,10 @@ main {
         </div>
         <div class="panels">
           <div class="panel" data-panel="indicators">
-            <h3>Overlays</h3>
+            <h3 data-i18n="overlays">Overlays</h3>
             <button id="export-drawings" data-i18n="export_drawings">Export drawings (JSON)</button>
             <div id="overlay-list"></div>
-            <h3 style="margin-top: 14px">Panes</h3>
+            <h3 style="margin-top: 14px" data-i18n="panes_heading">Panes</h3>
             <div id="pane-list"></div>
             <h3 style="margin-top: 14px" data-i18n="compare">Compare</h3>
             <div class="alert-form">
@@ -759,9 +759,9 @@ main {
           <option value="0.5">2x</option>
           <option value="0.25">4x</option>
         </select>
-        <button id="replay-exit">Exit replay</button>
+        <button id="replay-exit" data-i18n="exit_replay">Exit replay</button>
       </div>
-      <span class="replay-note" id="replay-note">Replay hides the future so you can trade the past bar by bar.</span>
+      <span class="replay-note" id="replay-note" data-i18n="replay_hint">Replay hides the future so you can trade the past bar by bar.</span>
       <div class="right">
         <span id="load-status">-</span>
         <a class="promo" href="https://saferico.com" target="_blank" rel="noreferrer">Before trading a token, check the contract</a>
@@ -2914,6 +2914,8 @@ const DARK_THEME = {
   selected: '#f0b90b',
   measureUp: 'rgba(38,166,154,0.16)',
   measureDown: 'rgba(239,83,80,0.16)',
+  plate: 'rgba(9, 12, 18, 0.55)',
+  legendText: '#e6edf5',
 };
 
 const LIGHT_THEME = {
@@ -2927,6 +2929,8 @@ const LIGHT_THEME = {
   selected: '#b45309',
   measureUp: 'rgba(14,159,110,0.14)',
   measureDown: 'rgba(224,36,36,0.14)',
+  plate: 'rgba(255, 255, 255, 0.72)',
+  legendText: '#1f2733',
 };
 
 const THEME = { ...DARK_THEME };
@@ -4073,9 +4077,14 @@ class Chart {
     ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillStyle = THEME.text;
     ctx.textAlign = 'left';
+    // The last price gets a filled tag on the axis; a gridline label printed
+    // underneath it reads as two numbers in one place, so skip that one.
+    const lastBar = this.lastVisible();
+    const tagY = lastBar ? this.yForPrice(lastBar.c, L, range) : null;
     for (const value of niceTicks(range.min, range.max, 6)) {
       const y = this.yForPrice(value, L, range);
       if (y < pricePane.top + 6 || y > pricePane.bottom - 2) continue;
+      if (tagY != null && Math.abs(y - tagY) < 9) continue;
       ctx.fillText(formatPrice(value), L.plotX1 + 6, y + 3.5);
     }
     const stride = Math.max(1, Math.round((L.end - L.start) / 7));
@@ -4165,7 +4174,7 @@ class Chart {
 
     const title = `${this.symbolLabel} ${this.intervalLabel}`;
     ctx.font = font.head;
-    const head = [{ text: title, color: '#e6edf5', font: font.head, gap: 12 }];
+    const head = [{ text: title, color: THEME.legendText, font: font.head, gap: 12 }];
     let x = x0 + ctx.measureText(title).width + 12;
     if (bar) {
       const o = formatPrice(bar.o);
@@ -4215,7 +4224,7 @@ class Chart {
     const lineH = 16;
     const plateH = rows.length * lineH + 4;
     ctx.save();
-    ctx.fillStyle = 'rgba(9, 12, 18, 0.55)';
+    ctx.fillStyle = THEME.plate;
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x0 - 6, y - 13, plateW + 12, plateH, 4);
     else ctx.rect(x0 - 6, y - 13, plateW + 12, plateH);
@@ -4355,18 +4364,25 @@ function formatPrice(value) {
   return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+// Axis labels follow the interface language, but keep Western digits: traders
+// read 14 Dec, not ١٤ ديسمبر.
+let dateLocale = 'en-GB';
+
+function setChartLocale(locale) {
+  dateLocale = locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
+}
+
 function formatTime(t, interval, withDate = false, timeZone = null) {
   if (!t) return '';
   const d = new Date(t);
   const zone = timeZone && timeZone !== 'local' ? { timeZone } : {};
   const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...zone });
-  if (!withDate && ['1h', '4h', '1d', '1w'].includes(interval)) {
-    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', ...zone });
-  }
-  return withDate ? `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', ...zone })} ${time}` : time;
+  const date = d.toLocaleDateString(dateLocale, { day: '2-digit', month: 'short', ...zone });
+  if (!withDate && ['1h', '4h', '1d', '1w'].includes(interval)) return date;
+  return withDate ? `${date} ${time}` : time;
 }
 
-return { setChartTheme, buildSeries, drawingPoints, niceTicks, formatPrice, formatTime, Chart };
+return { setChartTheme, buildSeries, drawingPoints, niceTicks, formatPrice, setChartLocale, formatTime, Chart };
 })();
 
 __m['public/i18n.js'] = (function () {
@@ -4432,6 +4448,12 @@ const STRINGS = {
     language: 'Language',
     shortcuts: 'Keyboard',
     brand_tag: 'paper only',
+    overlays: 'Overlays',
+    replay_note_hidden: 'The future is hidden. Orders fill at the revealed bar close.',
+    replay_note_ticks: 'Tick replay: every trade is applied to the forming candle. Orders fill at the trade price.',
+    n_candles: (n) => `${n} candles`,
+    panes_heading: 'Panes',
+    exit_replay: 'Exit replay',
   },
   ar: {
     load: 'تحميل',
@@ -4490,6 +4512,12 @@ const STRINGS = {
     language: 'اللغة',
     shortcuts: 'لوحة المفاتيح',
     brand_tag: 'تجريبي فقط',
+    overlays: 'المؤشرات على السعر',
+    replay_note_hidden: 'المستقبل مخفي. تنفَّذ الأوامر عند إغلاق الشمعة الظاهرة.',
+    replay_note_ticks: 'إعادة الصفقات: كل صفقة تُطبَّق على الشمعة الجارية. تنفَّذ الأوامر بسعر الصفقة.',
+    n_candles: (n) => `${n} شمعة`,
+    panes_heading: 'لوحات منفصلة',
+    exit_replay: 'إنهاء الإعادة',
   },
 };
 
@@ -4678,12 +4706,12 @@ return { data, dataMode };
 })();
 
 __m['public/app.js'] = (function () {
-const { Chart, formatPrice, formatTime, setChartTheme } = __m['public/chart.js'];
+const { Chart, formatPrice, formatTime, setChartLocale, setChartTheme } = __m['public/chart.js'];
 const { INDICATOR_DEFS, computeIndicator, vwap } = __m['public/indicators.js'];
 const { PaperAccount, DEFAULT_BALANCE } = __m['public/paper.js'];
 const { runScript, SCRIPT_EXAMPLES } = __m['public/scripts.js'];
 const { data, dataMode } = __m['public/data.js'];
-const { applyLanguage, STRINGS } = __m['public/i18n.js'];
+const { applyLanguage, STRINGS, t } = __m['public/i18n.js'];
 // OpenCandle UI: a grid of chart panes, each with its own symbol and timeframe,
 // wired to public market data, indicators, drawing tools, replay and paper trading.
 
@@ -5403,7 +5431,8 @@ async function loadPane(pane) {
     pane.chart.setAlerts(alertsFor(pane.symbol));
     syncPosition(pane);
     updatePaneQuote(pane);
-    setStatus(`${body.candles.length} candles`);
+    const candleCount = STRINGS[uiLang()]?.n_candles;
+    setStatus(candleCount ? candleCount(body.candles.length) : `${body.candles.length} candles`);
     pane.loading = false;
     pane.failed = false;
     if (pane === activePane()) {
@@ -5831,7 +5860,7 @@ function startReplay() {
   $('#tick-toggle').hidden = true;
   $('#replay-controls').hidden = false;
   $('#replay-bar').classList.add('armed');
-  $('#replay-note').textContent = 'The future is hidden. Orders fill at the revealed bar close.';
+  $('#replay-note').textContent = t(uiLang(), 'replay_note_hidden');
   setStreamBadge('polling', 'replay');
   updateReplayStatus();
   updatePaneQuote(pane);
@@ -5851,7 +5880,7 @@ function stopReplay(silent = false) {
   $('#replay-controls').hidden = true;
   $('#replay-bar').classList.remove('armed');
   $('#replay-play').textContent = '\u25b6 Play';
-  $('#replay-note').textContent = 'Replay hides the future so you can trade the past bar by bar.';
+  $('#replay-note').textContent = t(uiLang(), 'replay_hint');
   if (!silent) {
     setStreamBadge(state.streamMode === 'websocket' ? 'live' : 'polling', state.streamMode === 'websocket' ? 'live ws' : 'live');
     updateHeaderQuote();
@@ -5913,7 +5942,7 @@ async function startTickReplay() {
     $('#replay-toggle').hidden = true;
     $('#tick-controls').hidden = false;
     $('#replay-bar').classList.add('armed');
-    $('#replay-note').textContent = 'Tick replay: every trade is applied to the forming candle. Orders fill at the trade price.';
+    $('#replay-note').textContent = t(uiLang(), 'replay_note_ticks');
     setStreamBadge('polling', 'tick replay');
     applyTick();
     setStatus(`${ticks.length} trades`);
@@ -5971,7 +6000,7 @@ function stopTickReplay() {
   $('#tick-toggle').hidden = false;
   $('#replay-toggle').hidden = false;
   $('#replay-bar').classList.remove('armed');
-  $('#replay-note').textContent = 'Replay hides the future so you can trade the past bar by bar.';
+  $('#replay-note').textContent = t(uiLang(), 'replay_hint');
   state.replay.active = false;
   state.replay.index = null;
   setStreamBadge(state.streamMode === 'websocket' ? 'live' : 'polling', state.streamMode === 'websocket' ? 'live ws' : 'live');
@@ -6613,11 +6642,16 @@ function applyTheme(mode) {
   if (button) button.textContent = chosen === 'light' ? '\u263e' : '\u2600';
 }
 
+const uiLang = () => document.body.dataset.lang || 'en';
+
 function applyLang(lang) {
   const chosen = applyLanguage(lang);
   writeJSON(PREF_KEYS.lang, chosen);
   const button = $('#lang-toggle');
   if (button) button.textContent = chosen === 'ar' ? 'EN' : 'AR';
+  // Chart axis labels are canvas text, so they need the language handed over.
+  setChartLocale(chosen);
+  for (const pane of state.panes) pane.chart.render();
   return chosen;
 }
 
