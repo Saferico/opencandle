@@ -42,16 +42,7 @@ const state = {
   panes: [],
   active: 0,
   layout: 1,
-  indicatorConfig: {
-    sma: { on: true, period: 50 },
-    ema: { on: true, period: 21 },
-    bb: { on: false, period: 20, mult: 2 },
-    rsi: { on: true, period: 14 },
-    macd: { on: false, fast: 12, slow: 26, signal: 9 },
-    vwap: { on: false },
-    atr: { on: false, period: 14 },
-    stoch: { on: false, period: 14, k: 3, d: 3 },
-  },
+  indicatorConfig: {},
   chartType: 'candles',
   tool: 'cursor',
   accounts: new Map(),
@@ -62,6 +53,13 @@ const state = {
   streamMode: 'websocket',
   scripts: [],
 };
+
+// One config entry per indicator, seeded from its defaults. The first few are on
+// so the chart has something to say on first load.
+const DEFAULT_ON = new Set(['sma', 'ema', 'rsi']);
+for (const [id, def] of Object.entries(INDICATOR_DEFS)) {
+  state.indicatorConfig[id] = { on: DEFAULT_ON.has(id), color: def.color, ...def.defaults };
+}
 
 const STORAGE = {
   settings: 'opencandle.settings',
@@ -297,16 +295,10 @@ function buildIndicatorList(candles) {
   for (const [id, cfg] of Object.entries(state.indicatorConfig)) {
     if (!cfg.on || !closes.length) continue;
     const def = INDICATOR_DEFS[id];
+    if (!def) continue;
     const computed = computeIndicator(id, closes, cfg, candles);
-    const period =
-      id === 'macd'
-        ? `${cfg.fast}/${cfg.slow}/${cfg.signal}`
-        : id === 'bb'
-          ? `${cfg.period}x${cfg.mult}`
-          : id === 'vwap'
-            ? ''
-            : cfg.period;
-    list.push({ id, kind: def.kind, label: def.label, color: def.color, period, ...computed });
+    const period = (def.params || []).map((param) => cfg[param.key]).join('/');
+    list.push({ id, kind: def.kind, label: def.label, color: cfg.color || def.color, period, ...computed });
   }
   for (const script of state.scripts) {
     if (!script.on) continue;
@@ -461,28 +453,34 @@ function buildIndicatorUI() {
   const panes = $('#pane-list');
   overlays.innerHTML = '';
   panes.innerHTML = '';
-  const paramField = (id, name, value, extra = '') =>
-    `<input type="number" data-ind="${id}" data-param="${name}" value="${value}" min="1" max="400" ${extra}>`;
-  for (const [id, def] of Object.entries(INDICATOR_DEFS)) {
+  const rows = Object.entries(INDICATOR_DEFS).sort((a, b) => a[1].label.localeCompare(b[1].label));
+  for (const [id, def] of rows) {
     const cfg = state.indicatorConfig[id];
+    if (!cfg) continue;
     const row = document.createElement('div');
     row.className = 'ind';
-    let params = '';
-    if (id === 'sma' || id === 'ema' || id === 'rsi' || id === 'atr') params = paramField(id, 'period', cfg.period);
-    if (id === 'stoch') params = `${paramField(id, 'period', cfg.period)} ${paramField(id, 'd', cfg.d)}`;
-    if (id === 'bb') params = `${paramField(id, 'period', cfg.period)} <span>x</span> ${paramField(id, 'mult', cfg.mult, 'step="0.1"')}`;
-    if (id === 'macd') params = `${paramField(id, 'fast', cfg.fast)} ${paramField(id, 'slow', cfg.slow)} ${paramField(id, 'signal', cfg.signal)}`;
+    const params = (def.params || [])
+      .map(
+        (param) =>
+          `<input type="number" data-ind="${id}" data-param="${param.key}" value="${cfg[param.key]}" min="${param.min ?? 1}" max="${param.max ?? 400}" step="${param.step ?? 1}" title="${param.label}" aria-label="${def.label} ${param.label}">`,
+      )
+      .join('');
     row.innerHTML = `
-      <span class="swatch" style="background:${def.color}"></span>
-      <label><input type="checkbox" data-ind="${id}" data-toggle="1" ${cfg.on ? 'checked' : ''}> ${def.label}</label>
-      <span class="params">${params}</span>`;
+      <label class="ind-name">
+        <input type="checkbox" data-ind="${id}" data-toggle="1" ${cfg.on ? 'checked' : ''}>
+        <span>${def.label}</span>
+      </label>
+      <span class="params">${params}</span>
+      <input type="color" class="ind-color" data-ind="${id}" data-color="1" value="${cfg.color || def.color}" title="${def.label} colour" aria-label="${def.label} colour">`;
     (def.kind === 'overlay' ? overlays : panes).appendChild(row);
   }
   for (const box of $$('input[data-ind]')) {
     box.addEventListener('change', () => {
       const id = box.dataset.ind;
-      if (box.dataset.toggle) state.indicatorConfig[id].on = box.checked;
-      else state.indicatorConfig[id][box.dataset.param] = Number(box.value) || 1;
+      const cfg = state.indicatorConfig[id];
+      if (box.dataset.toggle) cfg.on = box.checked;
+      else if (box.dataset.color) cfg.color = box.value;
+      else cfg[box.dataset.param] = Number(box.value) || 1;
       for (const pane of state.panes) recomputeIndicators(pane);
       persistSettings();
       scheduleDraw();

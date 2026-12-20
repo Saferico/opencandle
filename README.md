@@ -187,10 +187,11 @@ The ledger is [`public/paper.js`](public/paper.js), a plain module with no DOM d
 npm test
 ```
 
-48 tests, run with the Node test runner, no test framework to install:
+57 tests, run with the Node test runner, no test framework to install:
 
 - `test/indicators.test.js`: moving averages, Wilder RSI against the classic worked example, MACD on flat and rising series, Bollinger width and standard deviation, VWAP weighting, ATR, Stochastic, the no-look-ahead property, and the parameter plumbing.
 - `test/paper.test.js`: average entry on adds, partial closes, long-to-short flips, shorts, fees, equity and net P&L, rejected orders that must not mutate state, `maxBuyable`, reset, and a save/restore round trip.
+- `test/indicators-extra.test.js`: every one of the 25 indicators warms up and stays inside its range, with the Ichimoku, Donchian, OBV, ROC and Keltner values checked against their definitions.
 - `test/security.test.js`: the security parsers and verdicts, including a honeypot, a punishing tax, a partial answer, a lookalike token and the all-unknown case.
 - `test/scripts.test.js`: the custom-indicator runner (a returned array, a multi-line pane, helpers, NaN gaps, and every failure mode reported instead of thrown).
 - `test/providers.test.js`: aggregate-trade parsing, symbol normalisation (`btc/usdt`, `ETH-USD`, `sol`, `ethbtc`), each provider's candle parser including its ordering quirks, order-book normalisation (sorted sides, spread, mid, junk rows dropped), and loud failures for a bad symbol or interval.

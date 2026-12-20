@@ -519,6 +519,18 @@ export class Chart {
         }
       }
       for (const line of ind.lines) {
+        if (line.dots) {
+          // Parabolic SAR reads as dots, not a line.
+          ctx.fillStyle = line.color;
+          for (let i = L.start; i < L.end; i++) {
+            const v = line.values[i];
+            if (v == null) continue;
+            ctx.beginPath();
+            ctx.arc(this.xForIndex(i, L), this.yForPrice(v, L, range), 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          continue;
+        }
         ctx.beginPath();
         ctx.strokeStyle = line.color;
         ctx.lineWidth = line.width || 1.5;
