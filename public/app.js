@@ -268,6 +268,7 @@ function setLayout(count) {
 }
 
 function setActive(pane) {
+  if (pane && pane !== activePane() && $('#object-list')) setTimeout(() => renderObjectList(pane), 0);
   if (!pane || state.active === pane.index) {
     syncHeader();
     return;
@@ -763,8 +764,89 @@ function setTool(tool) {
   scheduleDraw();
 }
 
+const drawingStyle = { color: '#f0b90b', width: 1.5, style: 'solid' };
+
+const DRAWING_LABELS = {
+  trend: 'Trendline',
+  ray: 'Ray',
+  hlevel: 'Horizontal level',
+  vline: 'Vertical line',
+  rect: 'Rectangle',
+  fib: 'Fibonacci',
+  measure: 'Measured move',
+  arrow: 'Arrow',
+  ellipse: 'Ellipse',
+  text: 'Text note',
+  brush: 'Freehand',
+};
+
+function renderObjectList(pane = activePane()) {
+  const wrap = $('#object-list');
+  if (!wrap) return;
+  if (!pane.drawings.length) {
+    wrap.innerHTML = '<p class="empty">No drawings on this pane.</p>';
+    return;
+  }
+  wrap.innerHTML = pane.drawings
+    .map(
+      (d) => `<div class="object-row ${d.id === pane.chart.selectedId ? 'selected' : ''}" data-object="${d.id}">
+        <span class="swatch" style="background:${d.color || '#c9d4e3'}"></span>
+        <span class="object-name">${DRAWING_LABELS[d.type] || d.type}${d.text ? `: ${d.text}` : ''}</span>
+        <button class="watch-remove" data-delete-object="${d.id}" title="Delete">x</button>
+      </div>`,
+    )
+    .join('');
+  for (const row of wrap.querySelectorAll('.object-row')) {
+    row.addEventListener('click', (event) => {
+      if (event.target.closest('[data-delete-object]')) return;
+      pane.chart.selectedId = row.dataset.object;
+      const drawing = pane.drawings.find((d) => d.id === row.dataset.object);
+      if (drawing) {
+        drawingStyle.color = drawing.color || drawingStyle.color;
+        drawingStyle.width = drawing.width || drawingStyle.width;
+        drawingStyle.style = drawing.style || 'solid';
+        $('#obj-color').value = drawingStyle.color;
+        $('#obj-width').value = drawingStyle.width;
+        $('#obj-style').value = drawingStyle.style;
+      }
+      renderObjectList(pane);
+      scheduleDraw();
+    });
+  }
+  for (const button of wrap.querySelectorAll('[data-delete-object]')) {
+    button.addEventListener('click', () => {
+      pane.drawings = pane.drawings.filter((d) => d.id !== button.dataset.deleteObject);
+      pane.chart.setDrawings(pane.drawings);
+      if (pane.chart.selectedId === button.dataset.deleteObject) pane.chart.selectedId = null;
+      persistDrawings(pane);
+      renderObjectList(pane);
+      scheduleDraw();
+    });
+  }
+}
+
+function applyDrawingStyle() {
+  const pane = activePane();
+  const selected = pane.drawings.find((d) => d.id === pane.chart.selectedId);
+  if (selected) {
+    selected.color = drawingStyle.color;
+    selected.width = drawingStyle.width;
+    selected.style = drawingStyle.style;
+    pane.chart.setDrawings(pane.drawings);
+    persistDrawings(pane);
+    scheduleDraw();
+  }
+  renderObjectList(pane);
+}
+
 function addDrawing(pane, drawing) {
-  const d = { id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...drawing };
+  const d = {
+    id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    color: drawingStyle.color,
+    width: drawingStyle.width,
+    style: drawingStyle.style,
+    ...drawing,
+  };
   pane.drawings.push(d);
   pane.chart.setDrawings(pane.drawings);
   pane.chart.selectedId = d.id;
@@ -1664,9 +1746,27 @@ for (const button of $$('#tabs button')) {
     setBookVisible(button.dataset.panel === 'book');
     setWatchVisible(button.dataset.panel === 'watch');
     if (button.dataset.panel === 'indicators') renderCompareList();
+    if (button.dataset.panel === 'objects') renderObjectList();
     if (button.dataset.panel === 'security') loadSecurity(activePane());
   });
 }
+
+for (const [id, key] of [['#obj-color', 'color'], ['#obj-width', 'width'], ['#obj-style', 'style']]) {
+  $(id).addEventListener('change', (event) => {
+    drawingStyle[key] = key === 'width' ? Number(event.target.value) || 1.5 : event.target.value;
+    applyDrawingStyle();
+  });
+}
+
+$('#objects-clear').addEventListener('click', () => {
+  const pane = activePane();
+  pane.drawings = [];
+  pane.chart.setDrawings(pane.drawings);
+  pane.chart.selectedId = null;
+  persistDrawings(pane);
+  renderObjectList(pane);
+  scheduleDraw();
+});
 
 $('#compare-add').addEventListener('click', addCompare);
 $('#compare-symbol').addEventListener('keydown', (event) => {
@@ -1836,6 +1936,8 @@ refreshPanels();
 
 window.opencandle = {
   dataMode,
+  renderObjectList,
+  applyDrawingStyle,
   addCompare,
   loadCompares,
   refreshWatchlist,

@@ -821,10 +821,11 @@ export class Chart {
     for (const d of all) {
       const isPending = d === this.pending;
       const selected = d.id === this.selectedId;
-      const color = selected || isPending ? THEME.selected : '#c9d4e3';
+      const color = selected || isPending ? THEME.selected : d.color || '#c9d4e3';
       ctx.strokeStyle = color;
       ctx.fillStyle = color;
-      ctx.lineWidth = selected ? 2 : 1.3;
+      ctx.lineWidth = selected ? Math.max(2, d.width || 1.3) : d.width || 1.3;
+      ctx.setLineDash(d.style === 'dashed' ? [6, 4] : d.style === 'dotted' ? [2, 3] : []);
 
       if (d.type === 'hlevel') {
         const y = this.yForPrice(d.price, L, range);
