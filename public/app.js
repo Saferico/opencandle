@@ -176,6 +176,7 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
     candles: [],
     indicators: [],
     drawings: [],
+    compares: [],
     stream: null,
     els: {
       symbol: el.querySelector('.pane-symbol'),
@@ -497,7 +498,7 @@ function persistSettings() {
     layout: state.panes.length,
     chartType: state.chartType,
     indicatorConfig: state.indicatorConfig,
-    panes: state.panes.map((p) => ({ symbol: p.symbol, interval: p.interval })),
+    panes: state.panes.map((p) => ({ symbol: p.symbol, interval: p.interval, compares: p.compares.map((c) => ({ symbol: c.symbol, color: c.color })) })),
   });
 }
 
@@ -522,6 +523,68 @@ function loadDrawings(pane) {
   pane.drawings = readJSON(STORAGE.drawings(pane.symbol, pane.interval), []);
   pane.chart.setDrawings(pane.drawings);
   pane.chart.selectedId = null;
+}
+
+const COMPARE_COLORS = ['#f472b6', '#22d3ee', '#facc15', '#a3e635'];
+
+async function loadCompares(pane) {
+  const list = [];
+  for (const compare of pane.compares) {
+    try {
+      const body = await data.candles({ symbol: compare.symbol, interval: pane.interval, limit: 800 });
+      const byTime = new Map(body.candles.map((c) => [c.t, c.c]));
+      list.push({ symbol: compare.symbol, color: compare.color, byTime });
+    } catch {
+      /* a compare that will not load is simply not drawn */
+    }
+  }
+  pane.chart.setCompares(list);
+  scheduleDraw();
+}
+
+function renderCompareList(pane = activePane()) {
+  const wrap = $('#compare-list');
+  if (!wrap) return;
+  if (!pane.compares.length) {
+    wrap.innerHTML = '<p class="empty">No comparison symbols on this pane.</p>';
+    return;
+  }
+  wrap.innerHTML = pane.compares
+    .map(
+      (compare) => `<div class="watch-row" data-compare="${compare.symbol}">
+        <span class="watch-symbol"><span class="swatch" style="background:${compare.color}"></span> ${compare.symbol}</span>
+        <span></span>
+        <span></span>
+        <button class="watch-remove" data-remove-compare="${compare.symbol}" title="Remove">x</button>
+      </div>`,
+    )
+    .join('');
+  for (const button of wrap.querySelectorAll('[data-remove-compare]')) {
+    button.addEventListener('click', () => {
+      const pane = activePane();
+      pane.compares = pane.compares.filter((c) => c.symbol !== button.dataset.removeCompare);
+      renderCompareList(pane);
+      persistSettings();
+      loadCompares(pane);
+    });
+  }
+}
+
+function addCompare() {
+  const input = $('#compare-symbol');
+  const symbol = (input.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!symbol) return;
+  const pane = activePane();
+  if (symbol === pane.symbol || pane.compares.some((c) => c.symbol === symbol)) {
+    input.value = '';
+    return;
+  }
+  pane.compares.push({ symbol, color: COMPARE_COLORS[pane.compares.length % COMPARE_COLORS.length] });
+  input.value = '';
+  renderCompareList(pane);
+  persistSettings();
+  loadCompares(pane);
+  setStatus(`comparing with ${symbol}`);
 }
 
 function persistDrawings(pane) {
@@ -566,6 +629,7 @@ async function loadPane(pane) {
     pane.els.symbol.textContent = `${body.symbol} ${pane.interval}`;
     loadDrawings(pane);
     recomputeIndicators(pane);
+    loadCompares(pane);
     pane.chart.setAlerts(alertsFor(pane.symbol));
     syncPosition(pane);
     updatePaneQuote(pane);
@@ -1599,9 +1663,15 @@ for (const button of $$('#tabs button')) {
     for (const panel of $$('.panel')) panel.hidden = panel.dataset.panel !== button.dataset.panel;
     setBookVisible(button.dataset.panel === 'book');
     setWatchVisible(button.dataset.panel === 'watch');
+    if (button.dataset.panel === 'indicators') renderCompareList();
     if (button.dataset.panel === 'security') loadSecurity(activePane());
   });
 }
+
+$('#compare-add').addEventListener('click', addCompare);
+$('#compare-symbol').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') addCompare();
+});
 
 $('#watch-add').addEventListener('click', addToWatchlist);
 $('#watch-symbol').addEventListener('keydown', (event) => {
@@ -1755,6 +1825,7 @@ const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4)
 for (const preset of initialPanes) {
   const pane = createPane({ symbol: preset.symbol || 'BTCUSDT', interval: preset.interval || '1h' });
   pane.chart.setChartType(state.chartType);
+  pane.compares = Array.isArray(preset.compares) ? preset.compares.filter((c) => c && c.symbol).slice(0, 4) : [];
   loadPane(pane);
 }
 state.layout = state.panes.length;
@@ -1765,6 +1836,8 @@ refreshPanels();
 
 window.opencandle = {
   dataMode,
+  addCompare,
+  loadCompares,
   refreshWatchlist,
   addToWatchlist,
   applyTheme,

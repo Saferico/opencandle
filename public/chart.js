@@ -60,6 +60,7 @@ export class Chart {
     this.offset = 0;
     this.replayIndex = null;
     this.security = null;
+    this.compares = [];
     this.symbolLabel = '';
     this.intervalLabel = '';
     this.resize();
@@ -374,6 +375,7 @@ export class Chart {
     this.drawVolume(L);
     this.drawCandles(L, range);
     this.drawOverlays(L, range);
+    this.drawCompares(L, range);
     this.drawSubPanes(L);
     this.drawDrawings(L, range);
     this.drawAlerts(L, range);
@@ -387,6 +389,47 @@ export class Chart {
   setSecurity(report) {
     this.security = report || null;
     this.render();
+  }
+
+  // Compare symbols are drawn as percent change from the first bar in view, so
+  // a $46,000 chart and a $0.50 chart can share one axis honestly.
+  setCompares(list) {
+    this.compares = Array.isArray(list) ? list : [];
+  }
+
+  drawCompares(L, range) {
+    if (!this.compares.length || !this.candles.length) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    const base = this.candles[L.start];
+    if (!base || !base.c) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    for (const compare of this.compares) {
+      const anchor = compare.byTime.get(base.t);
+      const first = anchor ?? [...compare.byTime.values()][0];
+      if (!first) continue;
+      const points = [];
+      for (let i = L.start; i < L.end; i++) {
+        const bar = this.candles[i];
+        if (!bar) continue;
+        const other = compare.byTime.get(bar.t);
+        if (other == null) continue;
+        const pct = (other - first) / first;
+        points.push({ x: this.xForIndex(i, L), y: this.yForPrice(base.c * (1 + pct), L, range) });
+      }
+      if (points.length < 2) continue;
+      ctx.beginPath();
+      points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.strokeStyle = compare.color;
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([5, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
   }
 
   // The verdict rides on the chart itself, so you cannot read the candles
