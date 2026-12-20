@@ -220,7 +220,10 @@ main {
 .replay-bar.armed { background: #1b1508; border-top-color: #4a3a10; }
 [hidden] { display: none !important; }
 
+.sidebar-toggle { display: none; padding: 4px 9px; }
+
 @media (max-width: 900px) {
+  .sidebar-toggle { display: inline-block; }
   main { grid-template-columns: 40px 1fr; }
   .sidebar { position: absolute; right: 0; top: 52px; bottom: 46px; width: 280px; transform: translateX(100%); transition: transform 0.15s; z-index: 5; }
   .sidebar.open { transform: none; }

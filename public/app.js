@@ -945,6 +945,9 @@ $('#chart-type').addEventListener('change', (event) => {
   persistSettings();
   scheduleDraw();
 });
+$('#sidebar-toggle').addEventListener('click', () => {
+  $('#sidebar').classList.toggle('open');
+});
 $('#shortcuts-toggle').addEventListener('click', () => {
   const panel = $('#shortcuts');
   panel.hidden = !panel.hidden;
