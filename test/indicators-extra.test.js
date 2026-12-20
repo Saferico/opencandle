@@ -117,3 +117,23 @@ test('a custom colour reaches the drawn line', () => {
   const result = computeIndicator('sma', closes, { period: 10, color: '#ff0000' }, candles);
   assert.equal(result.lines[0].color, '#ff0000');
 });
+
+test('the chart types reshape candles without losing the timeline', async () => {
+  const { buildSeries } = await import('../public/chart.js');
+  const heikin = buildSeries('heikin', candles);
+  assert.equal(heikin.length, candles.length);
+  // Heikin closes are averages of the four prices, so they stay inside the bar.
+  for (let i = 0; i < candles.length; i++) {
+    assert.ok(heikin[i].c <= heikin[i].h + 1e-9 && heikin[i].c >= heikin[i].l - 1e-9);
+    assert.ok(heikin[i].o <= heikin[i].h + 1e-9 && heikin[i].o >= heikin[i].l - 1e-9);
+  }
+  const renko = buildSeries('renko', candles);
+  assert.equal(renko.length, candles.length);
+  const bricks = renko.filter(Boolean);
+  assert.ok(bricks.length > 5 && bricks.length < candles.length);
+  for (const brick of bricks) assert.notEqual(brick.o, brick.c);
+  const pnf = buildSeries('pnf', candles);
+  assert.equal(pnf.length, candles.length);
+  assert.ok(pnf.filter(Boolean).length > 5);
+  assert.deepEqual(buildSeries('candles', candles), candles);
+});

@@ -122,6 +122,18 @@ export class Chart {
 
   setChartType(type) {
     this.chartType = type || 'candles';
+    this.seriesCache = null;
+  }
+
+  // What actually gets drawn. Heikin Ashi, Renko and Point & Figure reshape the
+  // candles into a same-length series so time, drawings, alerts and the
+  // crosshair all keep pointing at the same bar.
+  series() {
+    const key = `${this.chartType}|${this.candles.length}|${this.candles[this.candles.length - 1]?.t ?? ''}|${this.candles[this.candles.length - 1]?.c ?? ''}`;
+    if (this.seriesCache && this.seriesCache.key === key) return this.seriesCache.value;
+    const value = buildSeries(this.chartType, this.candles);
+    this.seriesCache = { key, value };
+    return value;
   }
 
   setReplay(index) {
@@ -185,12 +197,20 @@ export class Chart {
   }
 
   priceRange(L = this.layout()) {
-    const bars = this.candles.slice(L.start, L.end);
+    const drawn = this.series();
     let min = Infinity;
     let max = -Infinity;
-    for (const b of bars) {
+    for (let i = L.start; i < L.end; i++) {
+      const b = drawn[i];
+      if (!b) continue;
       if (b.l < min) min = b.l;
       if (b.h > max) max = b.h;
+    }
+    if (!Number.isFinite(min)) {
+      for (const b of this.candles.slice(L.start, L.end)) {
+        if (b.l < min) min = b.l;
+        if (b.h > max) max = b.h;
+      }
     }
     for (const ind of this.indicators) {
       if (ind.kind !== 'overlay') continue;
@@ -346,6 +366,10 @@ export class Chart {
     ctx.fillStyle = THEME.bg;
     ctx.fillRect(0, 0, this.width, this.height);
     const range = this.priceRange(L);
+    if (this.chartType === 'baseline') {
+      const first = this.series().slice(L.start, L.end).find((b) => b);
+      this.baseline = first ? this.yForPrice(first.c, L, range) : null;
+    }
     this.drawGrid(L, range);
     this.drawVolume(L);
     this.drawCandles(L, range);
@@ -442,12 +466,17 @@ export class Chart {
 
   drawCandles(L, range) {
     const ctx = this.ctx;
-    const bars = this.candles.slice(L.start, L.end);
-    if (this.chartType === 'line' || this.chartType === 'area') {
-      const points = bars.map((b, i) => ({ x: this.xForIndex(L.start + i, L), y: this.yForPrice(b.c, L, range) }));
+    const bars = this.series().slice(L.start, L.end);
+    const type = this.chartType;
+
+    if (type === 'line' || type === 'area' || type === 'baseline') {
+      const points = [];
+      bars.forEach((b, i) => {
+        if (b) points.push({ x: this.xForIndex(L.start + i, L), y: this.yForPrice(b.c, L, range) });
+      });
       if (!points.length) return;
       const pane = L.panes[0];
-      if (this.chartType === 'area') {
+      if (type === 'area') {
         ctx.beginPath();
         ctx.moveTo(points[0].x, pane.bottom);
         for (const p of points) ctx.lineTo(p.x, p.y);
@@ -459,6 +488,33 @@ export class Chart {
         ctx.fillStyle = grad;
         ctx.fill();
       }
+      if (type === 'baseline') {
+        // A baseline splits the fill: above it reads as strength, below as weakness.
+        const baseline = this.baseline ?? points[0].y;
+        const lineY = (p) => p.y;
+        const baselinePrice = this.priceForY(baseline, L, range);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, baseline - pane.top);
+        ctx.clip();
+        this.fillBaseline(points, pane, '#26a69a', 0.16);
+        ctx.restore();
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(L.plotX0, baseline, L.plotX1 - L.plotX0, pane.bottom - baseline);
+        ctx.clip();
+        this.fillBaseline(points, pane, '#ef5350', 0.16);
+        ctx.restore();
+        ctx.beginPath();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = THEME.gridStrong;
+        ctx.moveTo(L.plotX0, baseline);
+        ctx.lineTo(L.plotX1, baseline);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        void lineY;
+        void baselinePrice;
+      }
       ctx.beginPath();
       points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
       ctx.strokeStyle = '#4d9fff';
@@ -466,8 +522,67 @@ export class Chart {
       ctx.stroke();
       return;
     }
-    const w = Math.max(1, Math.min(18, L.barW * 0.68));
+
+    if (type === 'bars') {
+      // OHLC bars: one vertical line, a tick for the open and one for the close.
+      const w = Math.max(2, Math.min(9, L.barW * 0.4));
+      bars.forEach((b, i) => {
+        if (!b) return;
+        const x = Math.round(this.xForIndex(L.start + i, L)) + 0.5;
+        const up = b.c >= b.o;
+        ctx.strokeStyle = up ? THEME.up : THEME.down;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, this.yForPrice(b.h, L, range));
+        ctx.lineTo(x, this.yForPrice(b.l, L, range));
+        ctx.moveTo(x - w, this.yForPrice(b.o, L, range));
+        ctx.lineTo(x, this.yForPrice(b.o, L, range));
+        ctx.moveTo(x, this.yForPrice(b.c, L, range));
+        ctx.lineTo(x + w, this.yForPrice(b.c, L, range));
+        ctx.stroke();
+      });
+      return;
+    }
+
+    if (type === 'pnf') {
+      // Point & Figure: X for a rising column, O for a falling one.
+      const box = this.boxSize || Math.max(1e-8, (range.max - range.min) / 40);
+      const radius = Math.max(2, Math.min(L.barW * 0.45, 7));
+      bars.forEach((b, i) => {
+        if (!b) return;
+        const x = this.xForIndex(L.start + i, L);
+        const rising = b.c >= b.o;
+        const from = Math.min(b.o, b.c);
+        const to = Math.max(b.o, b.c);
+        const steps = Math.max(1, Math.round((to - from) / box));
+        for (let k = 0; k <= steps; k++) {
+          const price = from + k * box;
+          const y = this.yForPrice(price, L, range);
+          ctx.strokeStyle = rising ? THEME.up : THEME.down;
+          ctx.lineWidth = 1.4;
+          if (rising) {
+            ctx.beginPath();
+            ctx.moveTo(x - radius, y - radius);
+            ctx.lineTo(x + radius, y + radius);
+            ctx.moveTo(x + radius, y - radius);
+            ctx.lineTo(x - radius, y + radius);
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      });
+      return;
+    }
+
+    const renko = type === 'renko';
+    // Bricks only land on the bars where a box completed, so they are drawn
+    // wider than a candle to keep the classic stepped wall.
+    const w = renko ? Math.max(3, Math.min(26, L.barW * 1.7)) : Math.max(1, Math.min(18, L.barW * 0.68));
     bars.forEach((b, i) => {
+      if (!b) return;
       const x = this.xForIndex(L.start + i, L);
       const up = b.c >= b.o;
       ctx.strokeStyle = up ? THEME.up : THEME.down;
@@ -476,6 +591,15 @@ export class Chart {
       const yC = this.yForPrice(b.c, L, range);
       const yH = this.yForPrice(b.h, L, range);
       const yL = this.yForPrice(b.l, L, range);
+      if (renko) {
+        // A brick has no wick: it is the move, drawn as a box.
+        const height = Math.abs(yC - yO);
+        ctx.fillRect(x - w / 2, Math.min(yO, yC), w, Math.max(1, height));
+        ctx.strokeStyle = THEME.bg;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x - w / 2, Math.min(yO, yC), w, Math.max(1, height));
+        return;
+      }
       ctx.beginPath();
       ctx.moveTo(Math.round(x) + 0.5, yH);
       ctx.lineTo(Math.round(x) + 0.5, yL);
@@ -483,6 +607,19 @@ export class Chart {
       ctx.stroke();
       ctx.fillRect(x - w / 2, Math.min(yO, yC), w, Math.max(1, Math.abs(yC - yO)));
     });
+  }
+
+  fillBaseline(points, pane, color, alpha) {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, pane.top);
+    for (const p of points) ctx.lineTo(p.x, p.y);
+    ctx.lineTo(points[points.length - 1].x, pane.top);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.fill();
+    ctx.globalAlpha = 1;
   }
 
   drawOverlays(L, range) {
@@ -1047,6 +1184,85 @@ export class Chart {
     const index = Math.round(this.indexForX(this.crosshair.x, L));
     return this.candles[index] || null;
   }
+}
+
+// --- chart types ------------------------------------------------------------
+
+function median(values) {
+  const list = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  return list.length ? list[Math.floor(list.length / 2)] : 0;
+}
+
+function brickSizeOf(candles) {
+  const ranges = [];
+  for (let i = 1; i < candles.length; i++) {
+    ranges.push(Math.max(candles[i].h - candles[i].l, Math.abs(candles[i].h - candles[i - 1].c), Math.abs(candles[i].l - candles[i - 1].c)));
+  }
+  const typical = median(ranges);
+  const last = candles.length ? candles[candles.length - 1].c : 1;
+  return Math.max(typical * 1.5, Math.abs(last) * 0.0008, 1e-9);
+}
+
+export function buildSeries(type, candles) {
+  if (!Array.isArray(candles) || !candles.length) return [];
+  if (type === 'heikin') {
+    const out = [];
+    let prevOpen = candles[0].o;
+    let prevClose = candles[0].c;
+    for (const c of candles) {
+      const close = (c.o + c.h + c.l + c.c) / 4;
+      const open = out.length ? (prevOpen + prevClose) / 2 : (c.o + c.c) / 2;
+      out.push({
+        t: c.t,
+        o: open,
+        h: Math.max(c.h, open, close),
+        l: Math.min(c.l, open, close),
+        c: close,
+        v: c.v,
+      });
+      prevOpen = open;
+      prevClose = close;
+    }
+    return out;
+  }
+  if (type === 'renko') {
+    const brick = brickSizeOf(candles);
+    const out = new Array(candles.length).fill(null);
+    let level = candles[0].c;
+    for (let i = 0; i < candles.length; i++) {
+      const c = candles[i];
+      let moved = false;
+      const from = level;
+      while (c.h >= level + brick) {
+        level += brick;
+        moved = true;
+      }
+      while (c.l <= level - brick) {
+        level -= brick;
+        moved = true;
+      }
+      if (moved) {
+        out[i] = { t: c.t, o: from, c: level, h: Math.max(from, level), l: Math.min(from, level), v: c.v };
+      }
+    }
+    return out;
+  }
+  if (type === 'pnf') {
+    const box = brickSizeOf(candles);
+    const out = new Array(candles.length).fill(null);
+    let level = candles[0].c;
+    for (let i = 0; i < candles.length; i++) {
+      const price = candles[i].c;
+      const boxes = Math.round((price - level) / box);
+      if (Math.abs(boxes) >= 1) {
+        const next = level + boxes * box;
+        out[i] = { t: candles[i].t, o: level, c: next, h: Math.max(level, next), l: Math.min(level, next), v: candles[i].v };
+        level = next;
+      }
+    }
+    return out;
+  }
+  return candles;
 }
 
 export function drawingPoints(d) {
