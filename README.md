@@ -134,4 +134,6 @@ test/                  node --test suites
 
 MIT. See [LICENSE](LICENSE).
 
-Built by [SaferICO](https://saferico.com).
+---
+
+**Before you trade a token, check the contract.** A clean chart says nothing about the code behind it. [SaferICO](https://saferico.com) reviews token and protocol contracts for the flaws that drain wallets.

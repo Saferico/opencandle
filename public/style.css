@@ -205,6 +205,8 @@ main {
 .replay-bar .right { margin-left: auto; display: flex; gap: 8px; align-items: center; color: var(--muted); }
 .replay-bar .right a { color: var(--muted); text-decoration: none; }
 .replay-bar .right a:hover { color: var(--text); }
+.replay-bar .right a.promo { color: #c9a227; }
+.replay-bar .right a.promo:hover { color: var(--accent); }
 .replay-bar.armed { background: #1b1508; border-top-color: #4a3a10; }
 [hidden] { display: none !important; }
 
