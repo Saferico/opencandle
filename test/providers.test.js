@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  normalizeSymbol,
+  parseBinanceKlines,
+  parseOkx,
+  parseKraken,
+  parseCoinbase,
+  getCandles,
+  INTERVALS,
+} from '../lib/providers.js';
+
+test('symbols are normalised from the ways people actually type them', () => {
+  assert.deepEqual(normalizeSymbol('btc/usdt'), { base: 'BTC', quote: 'USDT', pair: 'BTCUSDT' });
+  assert.deepEqual(normalizeSymbol(' ETH-USD '), { base: 'ETH', quote: 'USD', pair: 'ETHUSD' });
+  assert.deepEqual(normalizeSymbol('sol'), { base: 'SOL', quote: 'USDT', pair: 'SOLUSDT' });
+  assert.deepEqual(normalizeSymbol('ethbtc'), { base: 'ETH', quote: 'BTC', pair: 'ETHBTC' });
+  assert.equal(normalizeSymbol('   '), null);
+  assert.equal(normalizeSymbol(null), null);
+});
+
+test('binance klines parse to numbers, sorted and deduped', () => {
+  const rows = [
+    [2000, '1.5', '2.0', '1.0', '1.8', '10'],
+    [1000, '1.0', '1.6', '0.9', '1.5', '8'],
+    [2000, '1.5', '2.0', '1.0', '1.8', '10'],
+  ];
+  const candles = parseBinanceKlines(rows);
+  assert.equal(candles.length, 2);
+  assert.deepEqual(candles[0], { t: 1000, o: 1, h: 1.6, l: 0.9, c: 1.5, v: 8 });
+  assert.deepEqual(parseBinanceKlines(null), []);
+});
+
+test('okx candles arrive newest first and are flipped to oldest first', () => {
+  const data = [
+    ['2000', '2', '3', '1', '2.5', '4'],
+    ['1000', '1', '2', '0.5', '1.5', '3'],
+  ];
+  const candles = parseOkx(data);
+  assert.deepEqual(candles.map((c) => c.t), [1000, 2000]);
+  assert.equal(candles[1].c, 2.5);
+});
+
+test('kraken seconds become milliseconds and volume is taken from the volume column', () => {
+  const result = {
+    XXBTZUSD: [
+      [1000, '1', '2', '0.5', '1.5', '1.4', '30', 12],
+      [1060, '1.5', '2.5', '1.4', '2.4', '2.0', '40', 15],
+    ],
+    last: 1060,
+  };
+  const candles = parseKraken(result);
+  assert.equal(candles.length, 2);
+  assert.equal(candles[0].t, 1000 * 1000);
+  assert.equal(candles[0].v, 30);
+  assert.equal(candles[1].c, 2.4);
+});
+
+test('coinbase candles parse and sort', () => {
+  const candles = parseCoinbase([
+    { start: '2000', open: '2', high: '3', low: '1', close: '2.5', volume: '4' },
+    { start: '1000', open: '1', high: '2', low: '0.5', close: '1.5', volume: '3' },
+  ]);
+  assert.deepEqual(candles.map((c) => c.t), [2000000, 1000000].sort((a, b) => a - b));
+  assert.equal(candles[0].c, 1.5);
+});
+
+test('bad input never produces a fake candle', () => {
+  assert.deepEqual(parseBinanceKlines([[1, 'x', '2', '3', '4', '5']]), []);
+  assert.deepEqual(parseOkx([['1', null, '2', '3', '4', '5']]), []);
+  assert.deepEqual(parseCoinbase([{ start: '1000' }]), []);
+});
+
+test('intervals are the ones the app advertises', () => {
+  assert.deepEqual(INTERVALS, ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w']);
+});
+
+test('an unsupported interval or empty symbol fails loudly', async () => {
+  await assert.rejects(() => getCandles({ symbol: 'BTCUSDT', interval: '3s' }), /unsupported interval/);
+  await assert.rejects(() => getCandles({ symbol: '', interval: '1h' }), /symbol is required/);
+});

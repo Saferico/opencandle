@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Run the indicator, ledger and provider tests
+        run: npm test
+      - name: Check the server starts
+        run: |
+          node server.js &
+          sleep 2
+          curl -sf http://127.0.0.1:8787/api/meta > /dev/null
+          curl -sf http://127.0.0.1:8787/ > /dev/null
+          kill %1

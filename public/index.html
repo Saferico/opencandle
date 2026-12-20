@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenCandle - self-hosted charting and paper trading</title>
+    <meta name="description" content="Open-source charting workbench: candlesticks, indicators, drawing tools, bar replay and paper trading. Runs locally. No account, no API key." />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand"><span class="logo">&#9639;</span>OpenCandle<span class="tag">paper only</span></div>
+      <form class="symbol-form" id="symbol-form">
+        <input id="symbol-input" list="symbol-list" autocomplete="off" spellcheck="false" value="BTCUSDT" aria-label="Symbol" />
+        <datalist id="symbol-list"></datalist>
+        <button type="submit">Load</button>
+      </form>
+      <div class="intervals" id="intervals"></div>
+      <div class="quote"><span id="last-price">-</span><span class="chg" id="last-change">-</span></div>
+      <div class="source">
+        <span id="source-badge">-</span>
+        <span class="dot" id="stream-badge">connecting</span>
+      </div>
+    </header>
+
+    <main>
+      <aside class="rail" id="tool-rail">
+        <button data-tool="cursor" class="active" title="Cursor (Esc)">&#8982;</button>
+        <button data-tool="trend" title="Trendline (T)">&#9585;</button>
+        <button data-tool="hlevel" title="Horizontal level (H)">&#9472;</button>
+        <button data-tool="measure" title="Measured move (M)">&#8596;</button>
+        <button id="clear-drawings" title="Clear all drawings">&#9003;</button>
+      </aside>
+
+      <section class="chart-wrap"><canvas id="chart"></canvas></section>
+
+      <aside class="sidebar" id="sidebar">
+        <div class="tabs" id="tabs">
+          <button data-panel="indicators" class="active">Indicators</button>
+          <button data-panel="paper">Paper</button>
+          <button data-panel="trades">Trades</button>
+        </div>
+        <div class="panels">
+          <div class="panel" data-panel="indicators">
+            <h3>Overlays</h3>
+            <div id="overlay-list"></div>
+            <h3 style="margin-top: 14px">Panes</h3>
+            <div id="pane-list"></div>
+            <p class="hint">Indicators are computed in your browser from the loaded candles, with no look-ahead.</p>
+          </div>
+
+          <div class="panel" data-panel="paper" hidden>
+            <h3>Paper account</h3>
+            <div class="row"><span>Equity</span><b id="p-equity">-</b></div>
+            <div class="row"><span>Cash</span><b id="p-cash">-</b></div>
+            <div class="row"><span>Position</span><b id="p-position">flat</b></div>
+            <div class="row"><span>Avg entry</span><b id="p-entry">-</b></div>
+            <div class="row"><span>Unrealised</span><b id="p-unrealized">-</b></div>
+            <div class="row"><span>Realised</span><b id="p-realized">-</b></div>
+            <div class="row"><span>Fees paid</span><b id="p-fees">-</b></div>
+            <div class="row"><span>Net P&amp;L</span><b id="p-total">-</b></div>
+            <div class="order">
+              <div class="qty"><input id="order-qty" type="number" step="any" min="0" placeholder="quantity in BTC" aria-label="Order quantity" /></div>
+              <div class="quick">
+                <button data-frac="0.25">25%</button>
+                <button data-frac="0.5">50%</button>
+                <button data-frac="1">Max</button>
+              </div>
+              <button class="buy" id="buy">Buy</button>
+              <button class="sell" id="sell">Sell</button>
+            </div>
+            <button class="danger" id="reset-account">Reset account to 10,000</button>
+            <p class="hint">Virtual money only. Fills happen at the last visible close, 0.1% fee per side. No exchange keys are used anywhere in this app.</p>
+          </div>
+
+          <div class="panel" data-panel="trades" hidden>
+            <h3>Trade log</h3>
+            <div id="trade-log"></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="replay-bar" id="replay-bar">
+      <button id="replay-toggle">Start bar replay</button>
+      <div class="controls" id="replay-controls" hidden>
+        <button id="replay-back" title="Step back">&#9664;</button>
+        <button id="replay-play">&#9654; Play</button>
+        <button id="replay-step" title="Step forward">Step &#9654;</button>
+        <span id="replay-status">-</span>
+        <button id="replay-exit">Exit replay</button>
+      </div>
+      <span class="replay-note" id="replay-note">Replay hides the future so you can trade the past bar by bar.</span>
+      <div class="right">
+        <span id="load-status">-</span>
+        <a href="https://github.com/Saferico/opencandle" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
+    </footer>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

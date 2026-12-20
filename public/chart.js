@@ -1,0 +1,736 @@
+// Canvas chart engine: candles, volume, indicator overlays and panes, drawing
+// tools, crosshair and axes. No charting library, no CDN, no build step.
+
+const THEME = {
+  bg: '#0b0e11',
+  grid: '#1a2130',
+  gridStrong: '#26303f',
+  text: '#8b97a8',
+  up: '#26a69a',
+  down: '#ef5350',
+  crosshair: '#5b6a7d',
+  selected: '#f0b90b',
+  measureUp: 'rgba(38,166,154,0.16)',
+  measureDown: 'rgba(239,83,80,0.16)',
+};
+
+const AXIS_RIGHT = 68;
+const AXIS_BOTTOM = 22;
+const PAD_LEFT = 6;
+const PAD_TOP = 8;
+
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+
+export class Chart {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.candles = [];
+    this.indicators = [];
+    this.drawings = [];
+    this.pending = null;
+    this.selectedId = null;
+    this.crosshair = null;
+    this.count = 180;
+    this.offset = 0;
+    this.replayIndex = null;
+    this.symbolLabel = '';
+    this.intervalLabel = '';
+    this.resize();
+  }
+
+  resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = this.canvas.getBoundingClientRect();
+    this.width = Math.max(320, Math.floor(rect.width));
+    this.height = Math.max(220, Math.floor(rect.height));
+    this.canvas.width = Math.floor(this.width * dpr);
+    this.canvas.height = Math.floor(this.height * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  setData(candles) {
+    this.candles = Array.isArray(candles) ? candles : [];
+    this.offset = 0;
+    this.count = Math.min(Math.max(80, this.count), Math.max(30, this.candles.length));
+  }
+
+  upsertCandle(candle) {
+    if (!candle) return false;
+    const n = this.candles.length;
+    if (!n) {
+      this.candles.push(candle);
+      return true;
+    }
+    const last = this.candles[n - 1];
+    if (candle.t === last.t) {
+      this.candles[n - 1] = candle;
+      return true;
+    }
+    if (candle.t > last.t) {
+      this.candles.push(candle);
+      return true;
+    }
+    return false;
+  }
+
+  setIndicators(list) {
+    this.indicators = list;
+  }
+
+  setDrawings(list) {
+    this.drawings = list;
+  }
+
+  setReplay(index) {
+    this.replayIndex = index;
+    if (index != null) this.offset = 0;
+  }
+
+  setLabel(symbol, interval) {
+    this.symbolLabel = symbol;
+    this.intervalLabel = interval;
+  }
+
+  visibleEnd() {
+    if (this.replayIndex != null) return clamp(this.replayIndex + 1, 0, this.candles.length);
+    return clamp(this.candles.length - this.offset, 0, this.candles.length);
+  }
+
+  visible() {
+    const end = this.visibleEnd();
+    const count = Math.min(this.count, Math.max(1, end));
+    const start = Math.max(0, end - count);
+    return { start, end, bars: this.candles.slice(start, end) };
+  }
+
+  lastVisible() {
+    const end = this.visibleEnd();
+    return end > 0 ? this.candles[end - 1] : null;
+  }
+
+  layout() {
+    const plotX0 = PAD_LEFT;
+    const plotX1 = this.width - AXIS_RIGHT;
+    const plotY0 = PAD_TOP;
+    const plotY1 = this.height - AXIS_BOTTOM;
+    const subPanes = this.indicators.filter((ind) => ind.kind === 'pane');
+    const totalH = Math.max(120, plotY1 - plotY0);
+    const volH = clamp(totalH * 0.13, 34, 70);
+    const subH = subPanes.length ? clamp((totalH - volH - 150) / subPanes.length, 54, 104) : 0;
+    const priceH = Math.max(100, totalH - volH - subH * subPanes.length);
+    const panes = [];
+    let top = plotY0;
+    panes.push({ kind: 'price', top, bottom: top + priceH });
+    top += priceH;
+    panes.push({ kind: 'volume', top, bottom: top + volH });
+    top += volH;
+    for (const ind of subPanes) {
+      panes.push({ kind: 'pane', id: ind.id, top, bottom: top + subH });
+      top += subH;
+    }
+    const { start, end } = this.visible();
+    const barW = (plotX1 - plotX0) / Math.max(1, end - start);
+    return { plotX0, plotX1, plotY0, plotY1, panes, start, end, barW };
+  }
+
+  xForIndex(index, L = this.layout()) {
+    return L.plotX0 + (index - L.start + 0.5) * L.barW;
+  }
+
+  indexForX(x, L = this.layout()) {
+    return L.start + (x - L.plotX0) / L.barW - 0.5;
+  }
+
+  priceRange(L = this.layout()) {
+    const bars = this.candles.slice(L.start, L.end);
+    let min = Infinity;
+    let max = -Infinity;
+    for (const b of bars) {
+      if (b.l < min) min = b.l;
+      if (b.h > max) max = b.h;
+    }
+    for (const ind of this.indicators) {
+      if (ind.kind !== 'overlay') continue;
+      for (const line of ind.lines) {
+        for (let i = L.start; i < L.end; i++) {
+          const v = line.values[i];
+          if (v == null) continue;
+          if (v < min) min = v;
+          if (v > max) max = v;
+        }
+      }
+    }
+    if (!Number.isFinite(min) || !Number.isFinite(max)) return { min: 0, max: 1 };
+    if (min === max) {
+      min -= 1;
+      max += 1;
+    }
+    const pad = (max - min) * 0.06;
+    return { min: min - pad, max: max + pad };
+  }
+
+  yForPrice(price, L = this.layout(), range = this.priceRange(L)) {
+    const pane = L.panes[0];
+    const h = pane.bottom - pane.top;
+    return pane.bottom - ((price - range.min) / (range.max - range.min)) * h;
+  }
+
+  priceForY(y, L = this.layout(), range = this.priceRange(L)) {
+    const pane = L.panes[0];
+    const h = pane.bottom - pane.top;
+    return range.min + ((pane.bottom - y) / h) * (range.max - range.min);
+  }
+
+  pointFor(event) {
+    const rect = this.canvas.getBoundingClientRect();
+    const L = this.layout();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const range = this.priceRange(L);
+    return { x, y, index: this.indexForX(x, L), price: this.priceForY(y, L, range), layout: L, range };
+  }
+
+  zoomAt(x, factor) {
+    const L = this.layout();
+    const anchor = this.indexForX(x, L);
+    const next = clamp(Math.round(this.count * factor), 25, Math.max(25, this.candles.length));
+    if (next === this.count) return;
+    const frac = (anchor - L.start) / Math.max(1, L.end - L.start);
+    this.count = next;
+    if (this.replayIndex == null) {
+      const end = anchor + (1 - frac) * next;
+      this.offset = clamp(Math.round(this.candles.length - end), 0, Math.max(0, this.candles.length - 25));
+    }
+  }
+
+  panBy(bars) {
+    if (this.replayIndex != null) return;
+    this.offset = clamp(this.offset + bars, 0, Math.max(0, this.candles.length - 25));
+  }
+
+  indexOfTime(t) {
+    if (!this.candles.length) return 0;
+    let lo = 0;
+    let hi = this.candles.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const v = this.candles[mid].t;
+      if (v === t) return mid;
+      if (v < t) lo = mid + 1;
+      else hi = mid - 1;
+    }
+    return clamp(lo, 0, this.candles.length - 1);
+  }
+
+  /** Nearest drawing within a few pixels of the pointer, endpoints first. */
+  hitTest(x, y) {
+    const L = this.layout();
+    const range = this.priceRange(L);
+    const near = 8;
+    for (const d of [...this.drawings].reverse()) {
+      if (d.type === 'hlevel') {
+        if (Math.abs(y - this.yForPrice(d.price, L, range)) <= near) return { drawing: d, handle: null };
+        continue;
+      }
+      const pts = [d.p1, d.p2].map((p) => ({
+        x: this.xForIndex(this.indexOfTime(p.t), L),
+        y: this.yForPrice(p.price, L, range),
+      }));
+      for (let i = 0; i < pts.length; i++) {
+        if (Math.hypot(pts[i].x - x, pts[i].y - y) <= near) return { drawing: d, handle: i };
+      }
+      if (distanceToSegment(x, y, pts[0], pts[1]) <= near) return { drawing: d, handle: null };
+    }
+    return null;
+  }
+
+  render() {
+    const ctx = this.ctx;
+    const L = this.layout();
+    ctx.clearRect(0, 0, this.width, this.height);
+    ctx.fillStyle = THEME.bg;
+    ctx.fillRect(0, 0, this.width, this.height);
+    const range = this.priceRange(L);
+    this.drawGrid(L, range);
+    this.drawVolume(L);
+    this.drawCandles(L, range);
+    this.drawOverlays(L, range);
+    this.drawSubPanes(L);
+    this.drawDrawings(L, range);
+    this.drawAxes(L, range);
+    this.drawCrosshair(L, range);
+    this.drawLegend(L);
+  }
+
+  drawGrid(L, range) {
+    const ctx = this.ctx;
+    const pricePane = L.panes[0];
+    ctx.strokeStyle = THEME.grid;
+    ctx.lineWidth = 1;
+    for (const value of niceTicks(range.min, range.max, 6)) {
+      const y = Math.round(this.yForPrice(value, L, range)) + 0.5;
+      if (y < pricePane.top || y > pricePane.bottom) continue;
+      ctx.beginPath();
+      ctx.moveTo(L.plotX0, y);
+      ctx.lineTo(L.plotX1, y);
+      ctx.stroke();
+    }
+    const stride = Math.max(1, Math.round((L.end - L.start) / 8));
+    for (let i = L.start; i < L.end; i += stride) {
+      const x = Math.round(this.xForIndex(i, L)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x, L.plotY0);
+      ctx.lineTo(x, L.panes[L.panes.length - 1].bottom);
+      ctx.stroke();
+    }
+    for (const pane of L.panes.slice(1)) {
+      ctx.strokeStyle = THEME.gridStrong;
+      ctx.beginPath();
+      ctx.moveTo(L.plotX0, Math.round(pane.top) + 0.5);
+      ctx.lineTo(L.plotX1, Math.round(pane.top) + 0.5);
+      ctx.stroke();
+      ctx.strokeStyle = THEME.grid;
+    }
+  }
+
+  drawVolume(L) {
+    const pane = L.panes.find((p) => p.kind === 'volume');
+    if (!pane) return;
+    const bars = this.candles.slice(L.start, L.end);
+    let maxV = 0;
+    for (const b of bars) maxV = Math.max(maxV, b.v || 0);
+    if (maxV <= 0) return;
+    const ctx = this.ctx;
+    const h = pane.bottom - pane.top;
+    const w = Math.max(1, L.barW * 0.62);
+    bars.forEach((b, i) => {
+      const x = this.xForIndex(L.start + i, L);
+      const bh = ((b.v || 0) / maxV) * (h - 6);
+      ctx.fillStyle = b.c >= b.o ? 'rgba(38,166,154,0.45)' : 'rgba(239,83,80,0.45)';
+      ctx.fillRect(x - w / 2, pane.bottom - bh, w, bh);
+    });
+    ctx.fillStyle = THEME.text;
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillText('VOL', L.plotX0 + 4, pane.top + 11);
+  }
+
+  drawCandles(L, range) {
+    const ctx = this.ctx;
+    const bars = this.candles.slice(L.start, L.end);
+    const w = Math.max(1, Math.min(18, L.barW * 0.68));
+    bars.forEach((b, i) => {
+      const x = this.xForIndex(L.start + i, L);
+      const up = b.c >= b.o;
+      ctx.strokeStyle = up ? THEME.up : THEME.down;
+      ctx.fillStyle = up ? THEME.up : THEME.down;
+      const yO = this.yForPrice(b.o, L, range);
+      const yC = this.yForPrice(b.c, L, range);
+      const yH = this.yForPrice(b.h, L, range);
+      const yL = this.yForPrice(b.l, L, range);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(x) + 0.5, yH);
+      ctx.lineTo(Math.round(x) + 0.5, yL);
+      ctx.lineWidth = Math.min(2, Math.max(1, w / 4));
+      ctx.stroke();
+      ctx.fillRect(x - w / 2, Math.min(yO, yC), w, Math.max(1, Math.abs(yC - yO)));
+    });
+  }
+
+  drawOverlays(L, range) {
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    for (const ind of this.indicators) {
+      if (ind.kind !== 'overlay') continue;
+      if (ind.band) {
+        ctx.beginPath();
+        let started = false;
+        for (let i = L.start; i < L.end; i++) {
+          const v = ind.band.upper[i];
+          if (v == null) continue;
+          const x = this.xForIndex(i, L);
+          const y = this.yForPrice(v, L, range);
+          if (!started) {
+            ctx.moveTo(x, y);
+            started = true;
+          } else ctx.lineTo(x, y);
+        }
+        for (let i = L.end - 1; i >= L.start; i--) {
+          const v = ind.band.lower[i];
+          if (v == null) continue;
+          ctx.lineTo(this.xForIndex(i, L), this.yForPrice(v, L, range));
+        }
+        if (started) {
+          ctx.closePath();
+          ctx.fillStyle = ind.band.color;
+          ctx.fill();
+        }
+      }
+      for (const line of ind.lines) {
+        ctx.beginPath();
+        ctx.strokeStyle = line.color;
+        ctx.lineWidth = line.width || 1.5;
+        ctx.setLineDash(line.dash || []);
+        let started = false;
+        for (let i = L.start; i < L.end; i++) {
+          const v = line.values[i];
+          if (v == null) {
+            started = false;
+            continue;
+          }
+          const x = this.xForIndex(i, L);
+          const y = this.yForPrice(v, L, range);
+          if (!started) {
+            ctx.moveTo(x, y);
+            started = true;
+          } else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawSubPanes(L) {
+    const ctx = this.ctx;
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    for (const pane of L.panes) {
+      if (pane.kind !== 'pane') continue;
+      const ind = this.indicators.find((i) => i.kind === 'pane' && i.id === pane.id);
+      if (!ind) continue;
+      const slice = ind.lines.flatMap((l) => l.values.slice(L.start, L.end)).filter((v) => v != null);
+      let min = ind.range ? ind.range[0] : Math.min(...slice);
+      let max = ind.range ? ind.range[1] : Math.max(...slice);
+      if (!Number.isFinite(min) || !Number.isFinite(max) || min === max) {
+        min = (min || 0) - 1;
+        max = (max || 0) + 1;
+      }
+      const pad = (max - min) * 0.08;
+      const lo = ind.range ? min : min - pad;
+      const hi = ind.range ? max : max + pad;
+      const y = (v) => pane.bottom - ((v - lo) / (hi - lo)) * (pane.bottom - pane.top);
+      const x = (i) => this.xForIndex(i, L);
+
+      if (ind.guides) {
+        ctx.strokeStyle = 'rgba(139,151,168,0.35)';
+        ctx.setLineDash([3, 4]);
+        for (const g of ind.guides) {
+          ctx.beginPath();
+          ctx.moveTo(L.plotX0, y(g));
+          ctx.lineTo(L.plotX1, y(g));
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+      if (ind.hist) {
+        const zero = y(clamp(0, lo, hi));
+        const w = Math.max(1, L.barW * 0.5);
+        for (let i = L.start; i < L.end; i++) {
+          const v = ind.hist[i];
+          if (v == null) continue;
+          const yy = y(clamp(v, lo, hi));
+          ctx.fillStyle = v >= 0 ? 'rgba(38,166,154,0.55)' : 'rgba(239,83,80,0.55)';
+          ctx.fillRect(x(i) - w / 2, Math.min(zero, yy), w, Math.max(1, Math.abs(yy - zero)));
+        }
+      }
+      for (const line of ind.lines) {
+        ctx.beginPath();
+        ctx.strokeStyle = line.color;
+        ctx.lineWidth = line.width || 1.2;
+        let started = false;
+        for (let i = L.start; i < L.end; i++) {
+          const v = line.values[i];
+          if (v == null) {
+            started = false;
+            continue;
+          }
+          if (!started) {
+            ctx.moveTo(x(i), y(v));
+            started = true;
+          } else ctx.lineTo(x(i), y(v));
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = THEME.text;
+      ctx.fillText(ind.label.toUpperCase(), L.plotX0 + 4, pane.top + 11);
+      if (ind.guides) for (const g of ind.guides) ctx.fillText(String(g), L.plotX1 + 6, y(g) + 3);
+    }
+  }
+
+  drawDrawings(L, range) {
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    const all = this.pending ? [...this.drawings, this.pending] : this.drawings;
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+
+    const point = (p) => ({
+      x: this.xForIndex(this.indexOfTime(p.t), L),
+      y: this.yForPrice(p.price, L, range),
+    });
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+
+    for (const d of all) {
+      const isPending = d === this.pending;
+      const selected = d.id === this.selectedId;
+      const color = selected || isPending ? THEME.selected : '#c9d4e3';
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = selected ? 2 : 1.3;
+
+      if (d.type === 'hlevel') {
+        const y = this.yForPrice(d.price, L, range);
+        ctx.beginPath();
+        ctx.moveTo(L.plotX0, y);
+        ctx.lineTo(L.plotX1, y);
+        ctx.stroke();
+        continue;
+      }
+
+      const p1 = point(d.p1);
+      const p2 = point(d.p2);
+
+      if (d.type === 'measure') {
+        const up = d.p2.price >= d.p1.price;
+        ctx.fillStyle = up ? THEME.measureUp : THEME.measureDown;
+        ctx.fillRect(Math.min(p1.x, p2.x), Math.min(p1.y, p2.y), Math.abs(p2.x - p1.x), Math.abs(p2.y - p1.y));
+        ctx.strokeStyle = color;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p1.y);
+        ctx.moveTo(p2.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+
+      if (selected) {
+        for (const p of [p1, p2]) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = '#0b0e11';
+          ctx.fill();
+          ctx.strokeStyle = THEME.selected;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+
+    // labels are drawn outside the clip so they can sit on the axes
+    for (const d of all) {
+      const color = d === this.pending || d.id === this.selectedId ? THEME.selected : '#c9d4e3';
+      if (d.type === 'hlevel') {
+        const y = this.yForPrice(d.price, L, range);
+        if (y < pane.top || y > pane.bottom) continue;
+        const label = formatPrice(d.price);
+        const w = ctx.measureText(label).width + 8;
+        ctx.fillStyle = color;
+        ctx.fillRect(L.plotX1 + 2, y - 8, w, 16);
+        ctx.fillStyle = '#0b0e11';
+        ctx.fillText(label, L.plotX1 + 6, y + 4);
+        continue;
+      }
+      if (d.type !== 'measure') continue;
+      const p1 = point(d.p1);
+      const p2 = point(d.p2);
+      const delta = d.p2.price - d.p1.price;
+      const pct = (delta / d.p1.price) * 100;
+      const bars = Math.abs(this.indexOfTime(d.p2.t) - this.indexOfTime(d.p1.t));
+      const text = `${delta >= 0 ? '+' : ''}${formatPrice(delta)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)  ${bars} bars`;
+      const tw = ctx.measureText(text).width + 12;
+      const bx = clamp(Math.max(p1.x, p2.x) + 10, L.plotX0, L.plotX1 - tw);
+      const by = clamp(Math.min(p1.y, p2.y) - 24, pane.top + 2, pane.bottom - 20);
+      ctx.fillStyle = delta >= 0 ? 'rgba(38,166,154,0.92)' : 'rgba(239,83,80,0.92)';
+      ctx.fillRect(bx, by, tw, 18);
+      ctx.fillStyle = '#08110f';
+      ctx.fillText(text, bx + 6, by + 13);
+    }
+  }
+
+  drawAxes(L, range) {
+    const ctx = this.ctx;
+    const pricePane = L.panes[0];
+    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = THEME.text;
+    ctx.textAlign = 'left';
+    for (const value of niceTicks(range.min, range.max, 6)) {
+      const y = this.yForPrice(value, L, range);
+      if (y < pricePane.top + 6 || y > pricePane.bottom - 2) continue;
+      ctx.fillText(formatPrice(value), L.plotX1 + 6, y + 3.5);
+    }
+    const stride = Math.max(1, Math.round((L.end - L.start) / 7));
+    ctx.textAlign = 'center';
+    for (let i = L.start; i < L.end; i += stride) {
+      const x = this.xForIndex(i, L);
+      if (x < L.plotX0 + 18 || x > L.plotX1 - 18) continue;
+      ctx.fillText(formatTime(this.candles[i] && this.candles[i].t, this.intervalLabel), x, this.height - 7);
+    }
+    ctx.textAlign = 'left';
+
+    const last = this.lastVisible();
+    if (last) {
+      const y = this.yForPrice(last.c, L, range);
+      const up = last.c >= last.o;
+      ctx.fillStyle = up ? THEME.up : THEME.down;
+      ctx.fillRect(L.plotX1 + 1, y - 8, AXIS_RIGHT - 2, 16);
+      ctx.fillStyle = '#06100e';
+      ctx.font = 'bold 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText(formatPrice(last.c), L.plotX1 + 6, y + 4);
+      ctx.strokeStyle = up ? 'rgba(38,166,154,0.5)' : 'rgba(239,83,80,0.5)';
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(L.plotX0, Math.round(y) + 0.5);
+      ctx.lineTo(L.plotX1, Math.round(y) + 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  drawCrosshair(L, range) {
+    const ch = this.crosshair;
+    if (!ch) return;
+    const ctx = this.ctx;
+    const { x, y } = ch;
+    if (x < L.plotX0 || x > L.plotX1 || y < L.plotY0 || y > L.panes[L.panes.length - 1].bottom) return;
+    ctx.strokeStyle = THEME.crosshair;
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(x) + 0.5, L.plotY0);
+    ctx.lineTo(Math.round(x) + 0.5, L.panes[L.panes.length - 1].bottom);
+    ctx.moveTo(L.plotX0, Math.round(y) + 0.5);
+    ctx.lineTo(L.plotX1, Math.round(y) + 0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const index = Math.round(this.indexForX(x, L));
+    const bar = this.candles[index];
+    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    if (bar) {
+      const label = formatTime(bar.t, this.intervalLabel, true);
+      const w = ctx.measureText(label).width + 12;
+      ctx.fillStyle = '#33404f';
+      ctx.fillRect(clamp(x - w / 2, L.plotX0, L.plotX1 - w), this.height - AXIS_BOTTOM + 2, w, 17);
+      ctx.fillStyle = THEME.text;
+      ctx.textAlign = 'center';
+      ctx.fillText(label, clamp(x, L.plotX0 + w / 2, L.plotX1 - w / 2), this.height - 8);
+      ctx.textAlign = 'left';
+    }
+    if (y >= L.panes[0].top && y <= L.panes[0].bottom) {
+      const price = this.priceForY(y, L, range);
+      const label = formatPrice(price);
+      const w = ctx.measureText(label).width + 12;
+      ctx.fillStyle = '#33404f';
+      ctx.fillRect(L.plotX1 + 1, y - 9, Math.max(w, AXIS_RIGHT - 2), 18);
+      ctx.fillStyle = '#e6edf5';
+      ctx.fillText(label, L.plotX1 + 6, y + 4);
+    }
+  }
+
+  drawLegend(L) {
+    const ctx = this.ctx;
+    const bar = this.crosshairBar() || this.lastVisible();
+    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left';
+    let x = L.plotX0 + 8;
+    const y = L.plotY0 + 14;
+    ctx.fillStyle = '#e6edf5';
+    const title = `${this.symbolLabel} ${this.intervalLabel}`;
+    ctx.fillText(title, x, y);
+    x += ctx.measureText(title).width + 12;
+    if (bar) {
+      const up = bar.c >= bar.o;
+      ctx.fillStyle = up ? THEME.up : THEME.down;
+      const change = bar.o ? ((bar.c - bar.o) / bar.o) * 100 : 0;
+      const text = `O ${formatPrice(bar.o)}  H ${formatPrice(bar.h)}  L ${formatPrice(bar.l)}  C ${formatPrice(bar.c)}  ${
+        change >= 0 ? '+' : ''
+      }${change.toFixed(2)}%`;
+      ctx.fillText(text, x, y);
+    }
+    // indicator readouts on a second line: one entry per indicator
+    let iy = y + 16;
+    let ix = L.plotX0 + 8;
+    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const index = bar ? this.candles.indexOf(bar) : -1;
+    for (const ind of this.indicators) {
+      if (ind.kind !== 'overlay') continue;
+      const values = ind.lines
+        .map((line) => (index >= 0 ? line.values[index] : null))
+        .filter((v) => v != null)
+        .map((v) => formatPrice(v));
+      if (!values.length) continue;
+      ctx.fillStyle = ind.color;
+      const text = `${ind.label}${ind.period ? `(${ind.period})` : ''} ${values.join('  ')}`;
+      ctx.fillText(text, ix, iy);
+      ix += ctx.measureText(text).width + 14;
+    }
+  }
+
+  crosshairBar() {
+    if (!this.crosshair) return null;
+    const L = this.layout();
+    const index = Math.round(this.indexForX(this.crosshair.x, L));
+    return this.candles[index] || null;
+  }
+}
+
+export function drawingPoints(d) {
+  if (d.type === 'hlevel') return [{ t: null, price: d.price }];
+  return [d.p1, d.p2];
+}
+
+function distanceToSegment(px, py, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(px - a.x, py - a.y);
+  let t = ((px - a.x) * dx + (py - a.y) * dy) / lenSq;
+  t = clamp(t, 0, 1);
+  return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy));
+}
+
+export function niceTicks(min, max, target) {
+  const span = max - min;
+  if (!Number.isFinite(span) || span <= 0) return [];
+  const rough = span / Math.max(1, target);
+  const mag = Math.pow(10, Math.floor(Math.log10(rough)));
+  const norm = rough / mag;
+  const step = (norm >= 7.5 ? 10 : norm >= 3.5 ? 5 : norm >= 1.5 ? 2 : 1) * mag;
+  const out = [];
+  for (let v = Math.ceil(min / step) * step; v <= max; v += step) out.push(Number(v.toFixed(10)));
+  return out;
+}
+
+export function formatPrice(value) {
+  if (!Number.isFinite(value)) return '-';
+  const abs = Math.abs(value);
+  const digits = abs >= 1000 ? 2 : abs >= 100 ? 2 : abs >= 1 ? 3 : abs >= 0.01 ? 5 : 7;
+  return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+export function formatTime(t, interval, withDate = false) {
+  if (!t) return '';
+  const d = new Date(t);
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  if (!withDate && ['1h', '4h', '1d', '1w'].includes(interval)) {
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+  }
+  return withDate ? `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} ${time}` : time;
+}
