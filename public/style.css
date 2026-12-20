@@ -81,6 +81,16 @@ input:focus { outline: 1px solid #3a4a63; }
 .symbol-form { display: flex; gap: 6px; }
 .symbol-form input { width: 132px; text-transform: uppercase; letter-spacing: 0.4px; }
 
+#chart-type {
+  background: #0e131a;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#shortcuts-toggle { padding: 2px 8px; font-size: 11px; color: var(--muted); }
+
 .intervals { display: flex; gap: 2px; }
 .intervals button { padding: 4px 8px; border-radius: 4px; background: transparent; border-color: transparent; color: var(--muted); }
 .intervals button.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
@@ -252,3 +262,21 @@ main {
   z-index: 20;
 }
 .toast strong { color: var(--accent); }
+
+.shortcuts {
+  position: fixed;
+  right: 18px;
+  bottom: 58px;
+  width: 330px;
+  background: #141a23;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+  z-index: 21;
+  font-size: 12px;
+}
+.shortcuts h4 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.7px; text-transform: uppercase; color: var(--muted); }
+.shortcuts .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; }
+.shortcuts .keys span { color: var(--muted); }
+.shortcuts .keys b { color: var(--text); font-weight: 600; margin-right: 4px; }

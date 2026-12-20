@@ -25,8 +25,9 @@ Useful environment variables:
 
 ## What it does
 
-- **Candlestick charts** with pan, zoom, crosshair, price axis, time axis, last-price marker and a volume pane. Type any spot symbol (`BTCUSDT`, `ETHUSDT`, `SOLUSDT`, `btc/usdt`, or just `ETH`) and pick one of eight timeframes: 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w.
+- **Candlestick, line or area charts** with pan, zoom, crosshair, price axis, time axis, last-price marker and a volume pane. Switch the type from the header; it is remembered. Type any spot symbol (`BTCUSDT`, `ETHUSDT`, `SOLUSDT`, `btc/usdt`, or just `ETH`) and pick one of eight timeframes: 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w.
 - **Eight indicators**, computed client-side from the loaded candles with no look-ahead: SMA, EMA, Bollinger Bands, VWAP, RSI, MACD, ATR, Stochastic. Each one has editable parameters and can be switched on and off.
+- **Keyboard-first**: one key per drawing tool (T, R, H, V, B, F, M, A, E, X, P), Delete to remove, Esc to cancel, arrows to pan, wheel to zoom. The `?` button lists them.
 - **Eleven drawing tools**: trendline, ray, horizontal level, vertical line, rectangle zone, Fibonacci retracement, measured move, arrow, ellipse, text note and freehand. Click to place, drag an endpoint or the body to adjust, press Delete to remove, and every drawing is saved per symbol and timeframe in your browser.
 - **Bar replay**: step through history one bar at a time with the future hidden. Play at 650ms per bar, step forward and back, and place paper trades as the bars print.
 - **Paper trading**: a virtual balance of 10,000, market buy and sell at the last visible close, live position, average entry, unrealised and realised P&L, fees, a trade log and a reset that asks twice.

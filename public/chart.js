@@ -33,6 +33,7 @@ export class Chart {
     this.alerts = [];
     this.position = null;
     this.trades = [];
+    this.chartType = 'candles';
     this.pending = null;
     this.selectedId = null;
     this.crosshair = null;
@@ -97,6 +98,10 @@ export class Chart {
 
   setTrades(list) {
     this.trades = Array.isArray(list) ? list : [];
+  }
+
+  setChartType(type) {
+    this.chartType = type || 'candles';
   }
 
   setReplay(index) {
@@ -389,6 +394,29 @@ export class Chart {
   drawCandles(L, range) {
     const ctx = this.ctx;
     const bars = this.candles.slice(L.start, L.end);
+    if (this.chartType === 'line' || this.chartType === 'area') {
+      const points = bars.map((b, i) => ({ x: this.xForIndex(L.start + i, L), y: this.yForPrice(b.c, L, range) }));
+      if (!points.length) return;
+      const pane = L.panes[0];
+      if (this.chartType === 'area') {
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, pane.bottom);
+        for (const p of points) ctx.lineTo(p.x, p.y);
+        ctx.lineTo(points[points.length - 1].x, pane.bottom);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, pane.top, 0, pane.bottom);
+        grad.addColorStop(0, 'rgba(77,159,255,0.30)');
+        grad.addColorStop(1, 'rgba(77,159,255,0.02)');
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
+      ctx.beginPath();
+      points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.strokeStyle = '#4d9fff';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      return;
+    }
     const w = Math.max(1, Math.min(18, L.barW * 0.68));
     bars.forEach((b, i) => {
       const x = this.xForIndex(L.start + i, L);

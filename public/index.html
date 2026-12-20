@@ -16,6 +16,11 @@
         <datalist id="symbol-list"></datalist>
         <button type="submit">Load</button>
       </form>
+      <select id="chart-type" aria-label="Chart type">
+        <option value="candles">Candles</option>
+        <option value="line">Line</option>
+        <option value="area">Area</option>
+      </select>
       <div class="intervals" id="intervals"></div>
       <div class="quote"><span id="last-price">-</span><span class="chg" id="last-change">-</span></div>
       <div class="source">
@@ -107,10 +112,22 @@
       <div class="right">
         <span id="load-status">-</span>
         <a class="promo" href="https://saferico.com" target="_blank" rel="noreferrer">Before trading a token, check the contract</a>
+        <button id="shortcuts-toggle" title="Keyboard shortcuts">?</button>
         <a href="https://github.com/Saferico/opencandle" target="_blank" rel="noreferrer">GitHub</a>
       </div>
     </footer>
 
+    <div id="shortcuts" class="shortcuts" hidden>
+      <h4>Keyboard</h4>
+      <div class="keys">
+        <span><b>T</b> trendline</span><span><b>R</b> ray</span><span><b>H</b> horizontal level</span>
+        <span><b>V</b> vertical line</span><span><b>B</b> rectangle</span><span><b>F</b> Fibonacci</span>
+        <span><b>M</b> measured move</span><span><b>A</b> arrow</span><span><b>E</b> ellipse</span>
+        <span><b>X</b> text note</span><span><b>P</b> freehand</span><span><b>Del</b> delete selected</span>
+        <span><b>Esc</b> cancel</span><span><b>&larr; &rarr;</b> pan</span><span><b>Wheel</b> zoom</span>
+      </div>
+      <p class="hint">Mouse wheel zooms, drag pans, click a drawing to select it.</p>
+    </div>
     <div id="toast" class="toast" hidden></div>
     <script type="module" src="/app.js"></script>
   </body>

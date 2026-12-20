@@ -37,6 +37,7 @@ const state = {
   streamMode: 'websocket',
   alerts: [],
   bookVisible: false,
+  chartType: 'candles',
 };
 
 const STORAGE = {
@@ -180,6 +181,7 @@ function persistSettings() {
   writeJSON(STORAGE.settings, {
     symbol: state.symbol,
     interval: state.interval,
+    chartType: state.chartType,
     indicatorConfig: state.indicatorConfig,
   });
 }
@@ -189,6 +191,7 @@ function loadSettings() {
   if (saved && typeof saved === 'object') {
     if (saved.symbol) state.symbol = saved.symbol;
     if (saved.interval) state.interval = saved.interval;
+    if (saved.chartType) state.chartType = saved.chartType;
     if (saved.indicatorConfig) {
       for (const [id, cfg] of Object.entries(saved.indicatorConfig)) {
         if (state.indicatorConfig[id]) state.indicatorConfig[id] = { ...state.indicatorConfig[id], ...cfg };
@@ -934,6 +937,18 @@ window.addEventListener('resize', () => {
 window.opencandle = { state, chart, loadData, setTool, startReplay, stopReplay, stepReplay, addAlert, refreshBook };
 
 loadSettings();
+chart.setChartType(state.chartType);
+$('#chart-type').value = state.chartType;
+$('#chart-type').addEventListener('change', (event) => {
+  state.chartType = event.target.value;
+  chart.setChartType(state.chartType);
+  persistSettings();
+  scheduleDraw();
+});
+$('#shortcuts-toggle').addEventListener('click', () => {
+  const panel = $('#shortcuts');
+  panel.hidden = !panel.hidden;
+});
 buildToolRail();
 buildIntervalButtons();
 buildIndicatorUI();
