@@ -99,3 +99,15 @@ test('an empty book is not treated as data', async () => {
   const { getDepth } = await import('../lib/providers.js');
   await assert.rejects(() => getDepth({ symbol: '' }), /symbol is required/);
 });
+
+test('aggregate trades parse into ticks with a side', async () => {
+  const { parseAggTrades } = await import('../lib/providers.js');
+  const ticks = parseAggTrades([
+    { a: 1, T: 2000, p: '100.5', q: '0.2', m: false },
+    { a: 2, T: 1000, p: '100.1', q: '0.1', m: true },
+    { a: 3, T: 3000, p: 'bad', q: '0.1', m: true },
+  ]);
+  assert.equal(ticks.length, 2);
+  assert.deepEqual(ticks[0], { id: 2, t: 1000, price: 100.1, qty: 0.1, side: 'sell' });
+  assert.equal(ticks[1].side, 'buy');
+});

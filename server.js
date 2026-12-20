@@ -13,6 +13,7 @@ import {
   PROVIDERS,
   PROVIDER_ORDER,
   getCandles,
+  getAggTrades,
   getDepth,
   normalizeSymbol,
   resolveProvider,
@@ -200,6 +201,17 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/candles') return await handleCandles(url, res);
     if (url.pathname === '/api/stream') return await handleStream(req, res, url);
     if (url.pathname === '/api/symbols') return await handleSymbols(url, res);
+    if (url.pathname === '/api/ticks') {
+      try {
+        const result = await getAggTrades({
+          symbol: url.searchParams.get('symbol') || 'BTCUSDT',
+          pages: Number(url.searchParams.get('pages') || 6),
+        });
+        return json(res, 200, result);
+      } catch (err) {
+        return json(res, 502, { error: err.message });
+      }
+    }
     if (url.pathname === '/api/depth') {
       try {
         const book = await getDepth({

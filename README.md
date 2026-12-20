@@ -30,6 +30,7 @@ Useful environment variables:
 - **Keyboard-first**: one key per drawing tool (T, R, H, V, B, F, M, A, E, X, P), Delete to remove, Esc to cancel, arrows to pan, wheel to zoom. The `?` button lists them.
 - **Eleven drawing tools**: trendline, ray, horizontal level, vertical line, rectangle zone, Fibonacci retracement, measured move, arrow, ellipse, text note and freehand. Click to place, drag an endpoint or the body to adjust, press Delete to remove, and every drawing is saved per symbol and timeframe in your browser.
 - **Bar replay**: step through history one bar at a time with the future hidden. Play at 650ms per bar, step forward and back, and place paper trades as the bars print.
+- **Tick replay**: replay the actual trades Binance still serves for the pair (8,000 aggregate trades per load, roughly 20 minutes on BTCUSDT), one trade at a time, applied to the forming candle. High, low, close and volume move with each trade and paper orders fill at the trade price, not the bar close.
 - **Paper trading**: a virtual balance of 10,000, market buy and sell at the last visible close, live position, average entry, unrealised and realised P&L, fees, a trade log and a reset that asks twice.
 - **Two-pane split view**: a second timeframe of the same symbol underneath the first, with its own timeframe buttons, indicators, alerts and the open paper position. The top pane is where you draw; the bottom one is a reference.
 - **Order book**: live depth from the same public source as the candles, ten levels a side with size bars, best bid, best ask and the spread, refreshed every two seconds while the Book tab is open.
@@ -102,11 +103,11 @@ The ledger is [`public/paper.js`](public/paper.js), a plain module with no DOM d
 npm test
 ```
 
-31 tests, run with the Node test runner, no test framework to install:
+32 tests, run with the Node test runner, no test framework to install:
 
 - `test/indicators.test.js`: moving averages, Wilder RSI against the classic worked example, MACD on flat and rising series, Bollinger width and standard deviation, VWAP weighting, ATR, Stochastic, the no-look-ahead property, and the parameter plumbing.
 - `test/paper.test.js`: average entry on adds, partial closes, long-to-short flips, shorts, fees, equity and net P&L, rejected orders that must not mutate state, `maxBuyable`, reset, and a save/restore round trip.
-- `test/providers.test.js`: symbol normalisation (`btc/usdt`, `ETH-USD`, `sol`, `ethbtc`), each provider's candle parser including its ordering quirks, order-book normalisation (sorted sides, spread, mid, junk rows dropped), and loud failures for a bad symbol or interval.
+- `test/providers.test.js`: aggregate-trade parsing, symbol normalisation (`btc/usdt`, `ETH-USD`, `sol`, `ethbtc`), each provider's candle parser including its ordering quirks, order-book normalisation (sorted sides, spread, mid, junk rows dropped), and loud failures for a bad symbol or interval.
 
 ## What this is not
 
@@ -115,7 +116,7 @@ An honest list, because "TradingView alternative" carries more weight than one r
 - **A basic order book, not a DOM ladder.** Ten levels a side from the public REST book, no per-level heat map, no tape.
 - **Eleven drawing tools, no more.** No parallel channels, pitchforks, brush packs or saved template sets.
 - **Eight indicators, not hundreds.** No community scripts, no Pine-like language.
-- **Bar replay, not tick replay.** Replay advances by candle, so you cannot see intrabar fills.
+- **Tick replay covers only the recent past.** Binance serves 8,000 aggregate trades per load, so a tick replay is minutes to hours depending on the pair, not years.
 - **Paper only.** No exchange keys, no signed requests, no real orders. There is no code path that could place one.
 - **No accounts or cloud sync.** Drawings and paper accounts live in your browser's `localStorage`; clearing site data clears them. Nothing is sent anywhere except the candle requests to public exchange endpoints.
 - **Two panes at most**, stacked, same symbol. The second pane is read-only: no drawing on it, and no independent symbol.

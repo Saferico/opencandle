@@ -703,6 +703,133 @@ $('#replay-play').addEventListener('click', () => {
   state.replay.timer = setInterval(() => stepReplay(1), 650);
 });
 
+// --- tick replay -----------------------------------------------------------
+
+const INTERVAL_MS = {
+  '1m': 60e3,
+  '5m': 300e3,
+  '15m': 900e3,
+  '30m': 1800e3,
+  '1h': 3600e3,
+  '4h': 14400e3,
+  '1d': 86400e3,
+  '1w': 604800e3,
+};
+
+const tickState = { active: false, ticks: [], index: 0, ms: 60e3, timer: null, last: null };
+
+async function startTickReplay() {
+  if (tickState.active) return;
+  setStatus('loading trades...');
+  try {
+    const res = await fetch(`/api/ticks?symbol=${encodeURIComponent(state.symbol)}&pages=8`);
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    const ticks = body.ticks || [];
+    if (ticks.length < 20) throw new Error('not enough trades to replay yet');
+    const ms = INTERVAL_MS[state.interval];
+    const firstBucket = Math.floor(ticks[0].t / ms) * ms;
+    const base = state.candles.filter((c) => c.t < firstBucket);
+    if (base.length < 30) throw new Error('not enough candles before the trades');
+    stopReplay(true);
+
+    tickState.active = true;
+    tickState.ticks = ticks;
+    tickState.index = 0;
+    tickState.ms = ms;
+    tickState.last = null;
+
+    chart.setData(base);
+    state.candles = chart.candles;
+    recomputeIndicators();
+    chart.setReplay(base.length - 1);
+    state.replay.active = true;
+    state.replay.index = base.length - 1;
+
+    $('#tick-toggle').hidden = true;
+    $('#replay-toggle').hidden = true;
+    $('#tick-controls').hidden = false;
+    $('#replay-bar').classList.add('armed');
+    $('#replay-note').textContent = 'Tick replay: every trade is applied to the forming candle. Orders fill at the trade price.';
+    setStreamBadge('polling', 'tick replay');
+    applyTick();
+    setStatus(`${ticks.length} trades`);
+  } catch (err) {
+    setStatus(err.message, 'error');
+  }
+}
+
+function applyTick() {
+  if (!tickState.active) return false;
+  if (tickState.index >= tickState.ticks.length) {
+    stopTickReplay();
+    return false;
+  }
+  const tick = tickState.ticks[tickState.index++];
+  tickState.last = tick;
+  const bucket = Math.floor(tick.t / tickState.ms) * tickState.ms;
+  const candles = chart.candles;
+  const last = candles[candles.length - 1];
+  if (!last || bucket > last.t) {
+    chart.upsertCandle({ t: bucket, o: tick.price, h: tick.price, l: tick.price, c: tick.price, v: tick.qty });
+    state.candles = chart.candles;
+    recomputeIndicators();
+  } else {
+    last.h = Math.max(last.h, tick.price);
+    last.l = Math.min(last.l, tick.price);
+    last.c = tick.price;
+    last.v = (last.v || 0) + tick.qty;
+  }
+  state.replay.index = chart.candles.length - 1;
+  chart.setReplay(state.replay.index);
+  updateQuote();
+  updatePaperPanel();
+  updateTickStatus();
+  scheduleDraw();
+  return true;
+}
+
+function updateTickStatus() {
+  const tick = tickState.last;
+  $('#tick-status').textContent = tick
+    ? `tick ${tickState.index} / ${tickState.ticks.length} \u00b7 ${formatPrice(tick.price)} \u00b7 ${new Date(tick.t).toLocaleTimeString('en-GB')}`
+    : '-';
+}
+
+function stopTickReplay() {
+  if (!tickState.active) return;
+  if (tickState.timer) clearInterval(tickState.timer);
+  tickState.timer = null;
+  tickState.active = false;
+  $('#tick-play').textContent = '\u25b6 Play';
+  $('#tick-controls').hidden = true;
+  $('#tick-toggle').hidden = false;
+  $('#replay-toggle').hidden = false;
+  $('#replay-bar').classList.remove('armed');
+  $('#replay-note').textContent = 'Replay hides the future so you can trade the past bar by bar.';
+  state.replay.active = false;
+  state.replay.index = null;
+  chart.setReplay(null);
+  setStreamBadge(state.streamMode === 'websocket' ? 'live' : 'polling', state.streamMode === 'websocket' ? 'live ws' : 'live');
+  loadData();
+}
+
+$('#tick-toggle').addEventListener('click', startTickReplay);
+$('#tick-step').addEventListener('click', () => applyTick());
+$('#tick-exit').addEventListener('click', () => stopTickReplay());
+$('#tick-play').addEventListener('click', () => {
+  if (tickState.timer) {
+    clearInterval(tickState.timer);
+    tickState.timer = null;
+    $('#tick-play').textContent = '\u25b6 Play';
+    return;
+  }
+  $('#tick-play').textContent = '\u275a\u275a Pause';
+  tickState.timer = setInterval(() => {
+    for (let i = 0; i < 4; i++) if (!applyTick()) break;
+  }, 100);
+});
+
 // --- paper trading ---------------------------------------------------------
 
 const money = (v) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-');
