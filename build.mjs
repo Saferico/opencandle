@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const MODULES = [
   'lib/providers.js',
+  'lib/security.js',
   'public/indicators.js',
   'public/paper.js',
   'public/scripts.js',
@@ -31,7 +32,8 @@ function transform(source) {
       imported.push({ names: names.split(',').map((n) => n.trim()).filter(Boolean), from });
       return '';
     })
-    .replace(/import\('\.\.\/lib\/providers\.js'\)/g, "Promise.resolve(__m['lib/providers.js'])");
+    .replace(/import\('\.\.\/lib\/providers\.js'\)/g, "Promise.resolve(__m['lib/providers.js'])")
+    .replace(/import\('\.\.\/lib\/security\.js'\)/g, "Promise.resolve(__m['lib/security.js'])");
 
   const exported = new Set();
   for (const [pattern, replace] of EXPORT_PATTERNS) {

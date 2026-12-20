@@ -338,6 +338,56 @@ main {
 .script-item button { padding: 2px 6px; font-size: 11px; }
 .panel code { background: #0e131a; border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; font-size: 10.5px; }
 
+/* --- token security panel --- */
+.sec-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+  margin-bottom: 10px;
+}
+.sec-verdict b { font-size: 15px; letter-spacing: 0.2px; }
+.sec-verdict span { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.sec-verdict[data-verdict='ok'] { border-color: #15803d; }
+.sec-verdict[data-verdict='ok'] b { color: #4ade80; }
+.sec-verdict[data-verdict='caution'] { border-color: #b45309; }
+.sec-verdict[data-verdict='caution'] b { color: #fbbf24; }
+.sec-verdict[data-verdict='danger'] { border-color: #b91c1c; }
+.sec-verdict[data-verdict='danger'] b { color: #f87171; }
+.sec-verdict[data-verdict='unknown'] b { color: var(--muted); }
+.sec-token {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin-bottom: 8px;
+  word-break: break-all;
+}
+.sec-token b { color: var(--text); }
+.sec-token code { font-size: 11px; color: var(--muted); }
+.sec-checks { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.sec-check {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  grid-template-areas: 'mark label' 'mark value';
+  column-gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.sec-check:last-child { border-bottom: 0; }
+.sec-mark { grid-area: mark; font-weight: 700; text-align: center; line-height: 1.4; }
+.sec-label { grid-area: label; color: var(--text); }
+.sec-value { grid-area: value; color: var(--muted); font-size: 11px; }
+.sec-check[data-status='ok'] .sec-mark { color: #4ade80; }
+.sec-check[data-status='warn'] .sec-mark { color: #fbbf24; }
+.sec-check[data-status='bad'] .sec-mark { color: #f87171; }
+.sec-check[data-status='unknown'] .sec-mark { color: var(--muted); }
+.sec-actions { display: flex; gap: 8px; margin: 10px 0; }
+.sec-actions button { flex: 1; }
+
 </style>
   </head>
   <body>
@@ -378,6 +428,7 @@ main {
           <button data-panel="paper">Paper</button>
           <button data-panel="trades">Trades</button>
           <button data-panel="book">Book</button>
+          <button data-panel="security">Security</button>
           <button data-panel="alerts">Alerts</button>
           <button data-panel="script">Script</button>
         </div>
@@ -439,6 +490,16 @@ main {
             </div>
             <div id="script-list"></div>
             <p class="hint">A script is plain JavaScript defining <code>function calc(data, helpers)</code> and returning an array of numbers, or <code>{ pane: true, lines: [{ values }] }</code>. It runs in this page against the candles you loaded. <code>data</code> has open, high, low, close, volume and time; <code>helpers</code> has sma, ema, rsi, macd, stdev, bollinger, vwap, atr and stochastic.</p>
+          </div>
+
+          <div class="panel" data-panel="security" hidden>
+            <h3>Token security <span id="sec-symbol" class="panel-tag"></span></h3>
+            <div id="sec-body"><p class="hint">Checking the token behind this symbol...</p></div>
+            <div class="sec-actions">
+              <button id="sec-refresh">Check again</button>
+              <button id="sec-card">Save share card</button>
+            </div>
+            <p class="hint">Free public checks from DexScreener, GoPlus and honeypot.is, cached for five minutes. Not an audit. "Unknown" means no source answered, and it is never filled in with a guess.</p>
           </div>
 
           <div class="panel" data-panel="alerts" hidden>
@@ -942,6 +1003,430 @@ async function searchSymbols(query = '', limit = 12) {
 const _internals = { sortAndTrim, candle, usable };
 
 return { normalizeSymbol, parseBinanceKlines, parseOkx, parseKraken, parseCoinbase, parseBook, parseAggTrades, getAggTrades, getCandles, getDepth, resolveProvider, searchSymbols, INTERVALS, PROVIDERS, PROVIDER_ORDER, _internals };
+})();
+
+__m['lib/security.js'] = (function () {
+
+// Token risk checks from free, keyless public APIs:
+//   DexScreener  - which token is this symbol, on which chain, how liquid, how old
+//   GoPlus       - contract and holder risk (honeypot flags, taxes, mint, LP lock)
+//   honeypot.is  - a buy/sell simulation with taxes and flags
+// Nothing here is a security audit and nothing is invented: a check that no
+// source answered is reported as "unknown".
+
+const TIMEOUT_MS = 12000;
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const RESOLVE_TTL_MS = 10 * 60 * 1000;
+const USER_AGENT = 'opencandle/0.1 (+https://github.com/Saferico/opencandle)';
+
+// DexScreener names chains; GoPlus wants numbers (or the solana endpoint).
+const CHAINS = {
+  ethereum: { id: 1, label: 'Ethereum' },
+  bsc: { id: 56, label: 'BNB Chain' },
+  polygon: { id: 137, label: 'Polygon' },
+  arbitrum: { id: 42161, label: 'Arbitrum' },
+  optimism: { id: 10, label: 'Optimism' },
+  base: { id: 8453, label: 'Base' },
+  avalanche: { id: 43114, label: 'Avalanche' },
+  fantom: { id: 250, label: 'Fantom' },
+  gnosis: { id: 100, label: 'Gnosis' },
+  zksync: { id: 324, label: 'zkSync' },
+  linea: { id: 59144, label: 'Linea' },
+  mantle: { id: 5000, label: 'Mantle' },
+  scroll: { id: 534352, label: 'Scroll' },
+  blast: { id: 81457, label: 'Blast' },
+  cronos: { id: 25, label: 'Cronos' },
+  sonic: { id: 146, label: 'Sonic' },
+  berachain: { id: 80094, label: 'Berachain' },
+  unichain: { id: 130, label: 'Unichain' },
+  worldchain: { id: 480, label: 'World Chain' },
+  solana: { id: null, label: 'Solana' },
+};
+
+function chainInfo(chainId) {
+  return CHAINS[String(chainId || '').toLowerCase()] || { id: null, label: `chain ${chainId}` };
+}
+
+const cache = new Map();
+const resolveCache = new Map();
+
+const BURN_ADDRESSES = [
+  '0x0000000000000000000000000000000000000000',
+  '0x000000000000000000000000000000000000dead',
+  '0xdead000000000000000042069420694206942069',
+];
+
+const num = (v) => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+async function getJSON(url) {
+  const res = await fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (res.status === 429) throw Object.assign(new Error('rate limited'), { rateLimited: true });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+/** Strip a quote asset from an exchange symbol: PEPEUSDT -> PEPE. */
+function baseAsset(symbol) {
+  const raw = String(symbol || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  for (const quote of ['FDUSD', 'USDT', 'USDC', 'BUSD', 'TUSD', 'USD', 'EUR', 'TRY', 'BTC', 'ETH', 'BNB']) {
+    if (raw.length > quote.length && raw.endsWith(quote)) return raw.slice(0, -quote.length);
+  }
+  return raw;
+}
+
+/** Choose the deepest pair whose base token matches the symbol we are charting. */
+function pickPair(pairs, base) {
+  if (!Array.isArray(pairs) || !pairs.length) return null;
+  const matching = pairs.filter((p) => p && p.baseToken && String(p.baseToken.symbol || '').toUpperCase() === String(base).toUpperCase());
+  const pool = matching.length ? matching : pairs;
+  const scored = pool
+    .map((p) => ({ pair: p, liquidity: num(p.liquidity && p.liquidity.usd) || 0 }))
+    .sort((a, b) => b.liquidity - a.liquidity);
+  return scored.length ? scored[0].pair : null;
+}
+
+function parseGoPlus(payload, address) {
+  const result = payload && payload.result;
+  if (!result || typeof result !== 'object') return null;
+  const key = Object.keys(result).find((k) => k.toLowerCase() === String(address).toLowerCase());
+  const data = key ? result[key] : Object.values(result)[0];
+  if (!data || typeof data !== 'object') return null;
+  const holders = Array.isArray(data.holders) ? data.holders : [];
+  const top10 = holders.slice(0, 10).reduce((sum, h) => sum + (num(h.percent) || 0), 0);
+  const lpHolders = Array.isArray(data.lp_holders) ? data.lp_holders : [];
+  const lpTotal = lpHolders.reduce((sum, h) => sum + (num(h.percent) || 0), 0);
+  // LP sent to a burn address is as good as locked: nobody can pull it.
+  const burned = (address) => BURN_ADDRESSES.includes(String(address || '').toLowerCase());
+  const lpLocked = lpHolders
+    .filter((h) => String(h.is_locked) === '1' || burned(h.address) || burned(h.holder))
+    .reduce((sum, h) => sum + (num(h.percent) || 0), 0);
+  return {
+    source: 'GoPlus',
+    isHoneypot: String(data.is_honeypot) === '1',
+    buyTax: num(data.buy_tax),
+    sellTax: num(data.sell_tax),
+    mintable: String(data.is_mintable) === '1',
+    canTakeBackOwnership: String(data.can_take_back_ownership) === '1',
+    ownerChangeBalance: String(data.owner_change_balance) === '1',
+    hiddenOwner: String(data.hidden_owner) === '1',
+    pausable: String(data.transfer_pausable) === '1',
+    proxy: String(data.is_proxy) === '1',
+    openSource: String(data.is_open_source) === '1',
+    holderCount: num(data.holder_count),
+    top10Percent: holders.length ? top10 : null,
+    lpLockedPercent: lpTotal > 0 ? (lpLocked / lpTotal) * 100 : null,
+    creatorPercent: num(data.creator_percent),
+    buyTaxLabel: data.buy_tax == null ? 'unknown' : `${(Number(data.buy_tax) * 100).toFixed(1)}%`,
+  };
+}
+
+function parseHoneypot(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const simulation = payload.simulationResult || {};
+  const honeypotResult = payload.honeypotResult || {};
+  return {
+    source: 'honeypot.is',
+    isHoneypot: honeypotResult.isHoneypot === true,
+    simulationSuccess: payload.simulationSuccess === true,
+    buyTax: num(simulation.buyTax),
+    sellTax: num(simulation.sellTax),
+    risk: (payload.summary && payload.summary.risk) || null,
+    flags: Array.isArray(payload.flags) ? payload.flags.map((f) => String(f)) : [],
+    openSource: payload.contractCode ? payload.contractCode.openSource === true : null,
+    proxy: payload.contractCode ? payload.contractCode.isProxy === true : null,
+    holders: num(payload.token && payload.token.totalHolders),
+  };
+}
+
+function parseDexScreener(payload) {
+  const pair = payload && payload.pair;
+  if (!pair) return null;
+  return {
+    chainId: pair.chainId,
+    dexId: pair.dexId,
+    pairAddress: pair.pairAddress,
+    baseSymbol: pair.baseToken && pair.baseToken.symbol,
+    baseName: pair.baseToken && pair.baseToken.name,
+    address: pair.baseToken && pair.baseToken.address,
+    quoteSymbol: pair.quoteToken && pair.quoteToken.symbol,
+    liquidityUsd: num(pair.liquidity && pair.liquidity.usd),
+    volume24h: num(pair.volume && pair.volume.h24),
+    priceUsd: num(pair.priceUsd),
+    createdAt: num(pair.pairCreatedAt),
+  };
+}
+
+function check(id, label, status, value, source) {
+  return { id, label, status, value, source };
+}
+
+const pct = (v, digits = 1) => (v == null ? 'unknown' : `${(v * 100).toFixed(digits)}%`);
+
+/** Turn the raw sources into one report with a plain verdict. */
+function composeReport({ symbol, dex, goplus, honeypot, errors = [], checkedAt = Date.now(), referencePrice = null }) {
+  const checks = [];
+  const notes = [];
+
+  if (dex) {
+    checks.push(
+      check(
+        'identity',
+        'Same token as the chart',
+        dex.priceMatched === false ? 'warn' : dex.priceMatched === true ? 'ok' : 'unknown',
+        dex.priceMatched === false
+          ? `pair price ${dex.priceUsd ?? 'unknown'} does not match the chart price ${referencePrice ?? 'unknown'}`
+          : dex.priceMatched === true
+            ? `pair price ${dex.priceUsd} matches the chart`
+            : 'no reference price to compare',
+        'DexScreener',
+      ),
+    );
+  }
+
+  const honeypotFlag = (honeypot && honeypot.isHoneypot) || (goplus && goplus.isHoneypot) || false;
+  if (honeypot || goplus) {
+    checks.push(
+      check(
+        'honeypot',
+        'Honeypot (can you sell?)',
+        honeypotFlag ? 'bad' : 'ok',
+        honeypotFlag ? 'simulated sell blocked' : 'a sell went through in simulation',
+        [honeypot && honeypot.source, goplus && goplus.source].filter(Boolean).join(', '),
+      ),
+    );
+  } else {
+    checks.push(check('honeypot', 'Honeypot (can you sell?)', 'unknown', 'no source answered', '-'));
+  }
+
+  const sellTax = honeypot && honeypot.sellTax != null ? honeypot.sellTax / 100 : goplus && goplus.sellTax != null ? goplus.sellTax : null;
+  const buyTax = honeypot && honeypot.buyTax != null ? honeypot.buyTax / 100 : goplus && goplus.buyTax != null ? goplus.buyTax : null;
+  if (sellTax != null || buyTax != null) {
+    const worst = Math.max(sellTax ?? 0, buyTax ?? 0);
+    checks.push(
+      check(
+        'taxes',
+        'Buy / sell tax',
+        worst >= 0.1 ? 'bad' : worst >= 0.03 ? 'warn' : 'ok',
+        `buy ${pct(buyTax)} · sell ${pct(sellTax)}`,
+        honeypot && honeypot.sellTax != null ? honeypot.source : goplus.source,
+      ),
+    );
+  } else {
+    checks.push(check('taxes', 'Buy / sell tax', 'unknown', 'no source answered', '-'));
+  }
+
+  if (goplus) {
+    const dangerous = [
+      goplus.canTakeBackOwnership && 'ownership can be taken back',
+      goplus.ownerChangeBalance && 'owner can change balances',
+      goplus.hiddenOwner && 'hidden owner',
+    ].filter(Boolean);
+    const soft = [goplus.pausable && 'transfers can be paused'].filter(Boolean);
+    checks.push(
+      check(
+        'owner',
+        'Owner privileges',
+        dangerous.length ? 'bad' : soft.length ? 'warn' : 'ok',
+        [...dangerous, ...soft].join(', ') || 'none reported',
+        goplus.source,
+      ),
+    );
+    checks.push(
+      check('mint', 'Mint authority', goplus.mintable ? 'warn' : 'ok', goplus.mintable ? 'owner can mint new tokens' : 'no mint authority', goplus.source),
+    );
+    if (goplus.top10Percent != null) {
+      checks.push(
+        check(
+          'holders',
+          'Top 10 holders',
+          goplus.top10Percent > 0.5 ? 'warn' : 'ok',
+          `${(goplus.top10Percent * 100).toFixed(1)}%${goplus.holderCount ? ` of ${goplus.holderCount.toLocaleString('en-US')} holders` : ''}`,
+          goplus.source,
+        ),
+      );
+    } else {
+      checks.push(check('holders', 'Top 10 holders', 'unknown', 'no holder data', goplus.source));
+    }
+    checks.push(
+      check(
+        'lp',
+        'Liquidity locked',
+        goplus.lpLockedPercent == null ? 'unknown' : goplus.lpLockedPercent >= 50 ? 'ok' : 'warn',
+        goplus.lpLockedPercent == null ? 'no LP holder data' : `${goplus.lpLockedPercent.toFixed(0)}% of LP locked or burned`,
+        goplus.source,
+      ),
+    );
+    checks.push(
+      check('verified', 'Contract verified', goplus.openSource ? 'ok' : 'warn', goplus.openSource ? 'source published' : 'source not published', goplus.source),
+    );
+  } else {
+    for (const id of ['owner', 'mint', 'holders', 'lp', 'verified']) {
+      checks.push(check(id, { owner: 'Owner privileges', mint: 'Mint authority', holders: 'Top 10 holders', lp: 'Liquidity locked', verified: 'Contract verified' }[id], 'unknown', 'GoPlus did not answer', 'GoPlus'));
+    }
+  }
+
+  if (dex) {
+    const ageDays = dex.createdAt ? (checkedAt - dex.createdAt) / 86400000 : null;
+    checks.push(
+      check(
+        'age',
+        'Pair age',
+        ageDays == null ? 'unknown' : ageDays < 2 ? 'warn' : 'ok',
+        ageDays == null ? 'unknown' : ageDays < 1 ? `${(ageDays * 24).toFixed(1)} hours old` : `${ageDays.toFixed(0)} days old`,
+        'DexScreener',
+      ),
+    );
+    checks.push(
+      check(
+        'liquidity',
+        'Liquidity',
+        dex.liquidityUsd == null ? 'unknown' : dex.liquidityUsd < 25000 ? 'warn' : 'ok',
+        dex.liquidityUsd == null ? 'unknown' : `$${Math.round(dex.liquidityUsd).toLocaleString('en-US')}${dex.dexId ? ` on ${dex.dexId}` : ''}`,
+        'DexScreener',
+      ),
+    );
+  } else {
+    checks.push(check('age', 'Pair age', 'unknown', 'DexScreener did not answer', 'DexScreener'));
+    checks.push(check('liquidity', 'Liquidity', 'unknown', 'DexScreener did not answer', 'DexScreener'));
+  }
+
+  const bad = checks.filter((c) => c.status === 'bad');
+  const warn = checks.filter((c) => c.status === 'warn');
+  const unknown = checks.filter((c) => c.status === 'unknown');
+  const answered = checks.length - unknown.length;
+  let verdict = 'unknown';
+  let summary = 'No source answered, so there is no verdict.';
+  if (bad.length) {
+    verdict = 'danger';
+    summary = `${bad.map((c) => c.label.toLowerCase()).join(', ')}: do not trade this without checking it yourself.`;
+  } else if (warn.length) {
+    verdict = 'caution';
+    summary = `${warn.map((c) => c.label.toLowerCase()).join(', ')}. Trade small or not at all.`;
+  } else if (answered === 0) {
+    verdict = 'unknown';
+    summary = 'No source answered, so there is no verdict.';
+  } else if (unknown.length) {
+    verdict = 'caution';
+    summary = `${unknown.length} of ${checks.length} checks could not be answered (${unknown
+      .map((c) => c.label.toLowerCase())
+      .join(', ')}). What did answer looks clean, but read the gaps.`;
+  } else {
+    verdict = 'ok';
+    summary = 'No red flags in the free sources. That is not an audit: it does not prove the token is safe.';
+  }
+
+  return {
+    symbol,
+    token: dex
+      ? {
+          address: dex.address,
+          chainId: dex.chainId,
+          chain: chainInfo(dex.chainId).label,
+          name: dex.baseName,
+          dex: dex.dexId,
+          pairAddress: dex.pairAddress,
+          priceUsd: dex.priceUsd,
+          liquidityUsd: dex.liquidityUsd,
+          createdAt: dex.createdAt,
+        }
+      : null,
+    verdict,
+    summary,
+    checks,
+    sources: [
+      { name: 'DexScreener', ok: Boolean(dex), error: errors.find((e) => e.source === 'DexScreener')?.error },
+      { name: 'GoPlus', ok: Boolean(goplus), error: errors.find((e) => e.source === 'GoPlus')?.error },
+      { name: 'honeypot.is', ok: Boolean(honeypot), error: errors.find((e) => e.source === 'honeypot.is')?.error },
+    ],
+    notes,
+    checkedAt,
+    disclaimer: 'Free public checks, not an audit. Unknown means no source answered.',
+  };
+}
+
+async function resolveToken(symbol, referencePrice) {
+  const base = baseAsset(symbol);
+  const cacheKey = `${base}:${referencePrice ? referencePrice.toPrecision(6) : ''}`;
+  const cached = resolveCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < RESOLVE_TTL_MS) return cached.dex;
+  const payload = await getJSON(`https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(base)}`);
+  const pairs = (payload && payload.pairs) || [];
+  const matching = pairs.filter((p) => p && p.baseToken && String(p.baseToken.symbol || '').toUpperCase() === base);
+  let chosen = pickPair(matching.length ? matching : pairs, base);
+  let priceMatched = null;
+  if (chosen && referencePrice) {
+    // The symbol alone can point at a lookalike. If the pair's USD price is
+    // nowhere near the price on the chart, prefer a pair that agrees.
+    const close = (pair) => {
+      const p = num(pair.priceUsd);
+      return p != null && referencePrice > 0 ? Math.abs(p - referencePrice) / referencePrice : Infinity;
+    };
+    const agreeing = (matching.length ? matching : pairs)
+      .filter((pair) => close(pair) < 0.25)
+      .sort((a, b) => (num(b.liquidity && b.liquidity.usd) || 0) - (num(a.liquidity && a.liquidity.usd) || 0));
+    if (agreeing.length) {
+      chosen = agreeing[0];
+      priceMatched = true;
+    } else {
+      priceMatched = false;
+    }
+  }
+  if (!chosen) throw new Error(`no pair found for ${base}`);
+  const dex = parseDexScreener({ pair: chosen });
+  dex.priceMatched = priceMatched;
+  resolveCache.set(cacheKey, { at: Date.now(), dex });
+  return dex;
+}
+
+/** The whole report, cached for a few minutes, tolerant of a source being down. */
+async function getSecurity({ symbol, force = false, referencePrice = null } = {}) {
+  const base = baseAsset(symbol);
+  if (!base) throw new Error('a symbol is required');
+  const cacheKey = base;
+  const cached = cache.get(cacheKey);
+  if (!force && cached && Date.now() - cached.at < CACHE_TTL_MS) return { ...cached.report, cached: true };
+
+  const errors = [];
+  let dex = null;
+  const ref = Number(referencePrice) > 0 ? Number(referencePrice) : null;
+  try {
+    dex = await resolveToken(symbol, ref);
+  } catch (err) {
+    errors.push({ source: 'DexScreener', error: err.message });
+  }
+
+  let goplus = null;
+  let honeypot = null;
+  if (dex && dex.address && dex.chainId) {
+    const info = chainInfo(dex.chainId);
+    const goPlusUrl = info.id
+      ? `https://api.gopluslabs.io/api/v1/token_security/${info.id}?contract_addresses=${dex.address}`
+      : String(dex.chainId).toLowerCase() === 'solana'
+        ? `https://api.gopluslabs.io/api/v1/solana/token_security?contract_addresses=${dex.address}`
+        : null;
+    const honeypotUrl = info.id
+      ? `https://api.honeypot.is/v2/IsHoneypot?address=${dex.address}&chainID=${info.id}`
+      : null;
+    const [gp, hp] = await Promise.allSettled([
+      goPlusUrl ? getJSON(goPlusUrl) : Promise.reject(new Error(`GoPlus does not cover ${chainInfo(dex.chainId).label}`)),
+      honeypotUrl ? getJSON(honeypotUrl) : Promise.reject(new Error(`honeypot.is does not cover ${chainInfo(dex.chainId).label}`)),
+    ]);
+    if (gp.status === 'fulfilled') goplus = parseGoPlus(gp.value, dex.address);
+    else errors.push({ source: 'GoPlus', error: gp.reason?.message || 'failed' });
+    if (hp.status === 'fulfilled') honeypot = parseHoneypot(hp.value);
+    else errors.push({ source: 'honeypot.is', error: hp.reason?.message || 'failed' });
+  }
+
+  const report = composeReport({ symbol: String(symbol).toUpperCase(), dex, goplus, honeypot, errors, referencePrice: ref });
+  cache.set(cacheKey, { at: Date.now(), report });
+  return { ...report, cached: false };
+}
+
+return { chainInfo, baseAsset, pickPair, parseGoPlus, parseHoneypot, parseDexScreener, composeReport, getSecurity, CHAINS };
 })();
 
 __m['public/indicators.js'] = (function () {
@@ -1509,6 +1994,7 @@ class Chart {
     this.count = 180;
     this.offset = 0;
     this.replayIndex = null;
+    this.security = null;
     this.symbolLabel = '';
     this.intervalLabel = '';
     this.resize();
@@ -1806,6 +2292,35 @@ class Chart {
     this.drawAxes(L, range);
     this.drawCrosshair(L, range);
     this.drawLegend(L);
+    this.drawSecurityBadge();
+  }
+
+  setSecurity(report) {
+    this.security = report || null;
+    this.render();
+  }
+
+  // The verdict rides on the chart itself, so you cannot read the candles
+  // without seeing what the token checks said.
+  drawSecurityBadge() {
+    const report = this.security;
+    if (!report || !report.verdict) return;
+    const ctx = this.ctx;
+    const colors = { ok: '#15803d', caution: '#b45309', danger: '#b91c1c', unknown: '#4b5563' };
+    const words = { ok: 'security ok', caution: 'security caution', danger: 'security danger', unknown: 'security unknown' };
+    const text = (words[report.verdict] || report.verdict).toUpperCase();
+    ctx.save();
+    ctx.font = '600 10px ui-sans-serif, system-ui, -apple-system, sans-serif';
+    const width = Math.ceil(ctx.measureText(text).width) + 14;
+    const x = this.width - width - 10;
+    const y = 8;
+    ctx.fillStyle = colors[report.verdict] || colors.unknown;
+    ctx.fillRect(x, y, width, 17);
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(text, x + 7, y + 9);
+    ctx.restore();
   }
 
   drawGrid(L, range) {
@@ -2534,6 +3049,14 @@ const serverBackend = {
   depth: (params) => getJSON(`/api/depth?${new URLSearchParams({ symbol: params.symbol, limit: String(params.limit || 20) })}`),
   ticks: (params) => getJSON(`/api/ticks?${new URLSearchParams({ symbol: params.symbol, pages: String(params.pages || 8) })}`),
   symbols: (query) => getJSON(`/api/symbols?q=${encodeURIComponent(query || '')}`),
+  security: (params) =>
+    getJSON(
+      `/api/security?${new URLSearchParams({
+        symbol: params.symbol,
+        ...(params.price ? { price: String(params.price) } : {}),
+        ...(params.force ? { force: '1' } : {}),
+      })}`,
+    ),
   stream({ symbol, interval }, handlers) {
     const url = `/api/stream?${new URLSearchParams({ symbol, interval })}`;
     const source = new EventSource(url);
@@ -2571,6 +3094,12 @@ const directBackend = {
     const p = await providers();
     const symbols = await p.searchSymbols(query, 12);
     return { symbols };
+  },
+  async security(params) {
+    // Same checks as the server route, run in the page. If a source refuses a
+    // cross-origin read, that check comes back "unknown" rather than guessed.
+    const s = await Promise.resolve(__m['lib/security.js']);
+    return s.getSecurity({ symbol: params.symbol, referencePrice: params.price || null, force: Boolean(params.force) });
   },
   async stream({ symbol, interval }, handlers) {
     const p = await providers();
@@ -3213,6 +3742,7 @@ async function loadPane(pane) {
     if (pane === activePane()) {
       syncHeader();
       refreshPanels();
+      if (securityTabOpen()) loadSecurity(pane);
     }
     openStream(pane);
     scheduleDraw();
@@ -3885,6 +4415,164 @@ function renderBook(book) {
   $('#book-note').textContent = `${book.label} · ${book.symbol} · refreshes every 2s while this tab is open`;
 }
 
+// --- token security ---------------------------------------------------------
+// The panel answers one question: is the token behind this ticker a trap? It
+// only ever prints what a source said, and prints "unknown" when none answered.
+
+const securityCache = new Map();
+let securityBusy = false;
+
+const securityTabOpen = () => {
+  const panel = document.querySelector('.panel[data-panel="security"]');
+  return Boolean(panel && !panel.hidden);
+};
+
+const VERDICT_TEXT = { ok: 'No red flags', caution: 'Caution', danger: 'Danger', unknown: 'Unknown' };
+const CHECK_MARK = { ok: '\u2713', warn: '!', bad: '\u2715', unknown: '?' };
+
+function lastCloseOf(pane) {
+  const candles = pane && pane.chart ? pane.chart.candles : [];
+  const last = candles[candles.length - 1];
+  return last ? last.c : null;
+}
+
+async function loadSecurity(pane = activePane(), { force = false } = {}) {
+  if (!pane || securityBusy) return;
+  const symbol = pane.symbol;
+  const price = lastCloseOf(pane);
+  const key = `${symbol}:${price || ''}`;
+  const cached = securityCache.get(key);
+  if (!force && cached && Date.now() - cached.at < 5 * 60 * 1000) {
+    applySecurity(pane, cached.report);
+    return;
+  }
+  securityBusy = true;
+  const body = $('#sec-body');
+  if (body) body.innerHTML = '<p class="hint">Asking DexScreener, GoPlus and honeypot.is...</p>';
+  try {
+    const report = await data.security({ symbol, price, force });
+    securityCache.set(key, { at: Date.now(), report });
+    applySecurity(pane, report);
+  } catch (err) {
+    if (body) body.innerHTML = `<p class="sec-summary">Could not check ${symbol}: ${err.message}</p>`;
+  } finally {
+    securityBusy = false;
+  }
+}
+
+function applySecurity(pane, report) {
+  pane.security = report;
+  pane.chart.setSecurity(report);
+  if (pane === activePane()) renderSecurity(report);
+}
+
+function renderSecurity(report) {
+  const body = $('#sec-body');
+  const tag = $('#sec-symbol');
+  if (!body) return;
+  if (!report) {
+    body.innerHTML = '<p class="hint">No report yet.</p>';
+    return;
+  }
+  if (tag) tag.textContent = report.symbol || '';
+  const token = report.token;
+  const checks = (report.checks || [])
+    .map(
+      (check) =>
+        `<div class="sec-check" data-status="${check.status}"><span class="sec-mark">${CHECK_MARK[check.status] || '?'}</span><span class="sec-label">${check.label}</span><span class="sec-value">${check.value}</span></div>`,
+    )
+    .join('');
+  const sources = (report.sources || [])
+    .map((source) => `${source.name}: ${source.ok ? 'answered' : 'no answer'}`)
+    .join(' \u00b7 ');
+  const when = new Date(report.checkedAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  body.innerHTML = `
+    <div class="sec-verdict" data-verdict="${report.verdict}">
+      <b>${VERDICT_TEXT[report.verdict] || report.verdict}</b>
+      <span>${report.summary}</span>
+    </div>
+    ${
+      token
+        ? `<div class="sec-token"><b>${token.name || report.symbol}</b> on ${token.chain}${
+            token.dex ? ` \u00b7 ${token.dex}` : ''
+          }<br /><code>${token.address}</code></div>`
+        : '<div class="sec-token">The token behind this symbol was not identified, so the contract checks below have nothing to read.</div>'
+    }
+    <div class="sec-checks">${checks}</div>
+    <p class="hint">${sources} \u00b7 checked ${when}</p>
+    <p class="hint">${report.disclaimer || ''}</p>`;
+}
+
+// A shareable PNG: the chart as it stands, with the verdict printed on it.
+function saveShareCard() {
+  const pane = activePane();
+  const report = pane && pane.security;
+  if (!report) {
+    setStatus('check the token before making a card', 'error');
+    return;
+  }
+  const source = pane.chart.canvas;
+  const card = document.createElement('canvas');
+  card.width = 1200;
+  card.height = 630;
+  const ctx = card.getContext('2d');
+  const colors = { ok: '#15803d', caution: '#b45309', danger: '#b91c1c', unknown: '#4b5563' };
+  ctx.fillStyle = '#0b0e14';
+  ctx.fillRect(0, 0, card.width, card.height);
+
+  const top = 96;
+  const chartHeight = 400;
+  ctx.drawImage(source, 0, 0, source.width, source.height, 0, top, card.width, chartHeight);
+
+  ctx.fillStyle = '#e5e7eb';
+  ctx.font = '600 26px ui-sans-serif, system-ui, -apple-system, sans-serif';
+  ctx.fillText(`${report.symbol} \u00b7 ${pane.interval}`, 40, 56);
+
+  const verdict = (VERDICT_TEXT[report.verdict] || report.verdict).toUpperCase();
+  ctx.font = '700 18px ui-sans-serif, system-ui, -apple-system, sans-serif';
+  const width = ctx.measureText(verdict).width + 32;
+  ctx.fillStyle = colors[report.verdict] || colors.unknown;
+  ctx.fillRect(card.width - width - 40, 32, width, 40);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(verdict, card.width - width - 24, 59);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '16px ui-sans-serif, system-ui, -apple-system, sans-serif';
+  wrapText(ctx, report.summary, 40, top + chartHeight + 40, card.width - 80, 22);
+  const token = report.token;
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '13px ui-sans-serif, system-ui, -apple-system, sans-serif';
+  ctx.fillText(
+    token ? `${token.name || report.symbol} \u00b7 ${token.chain} \u00b7 ${token.address}` : 'token not identified',
+    40,
+    card.height - 62,
+  );
+  ctx.fillText('opencandle \u00b7 free public checks, not an audit \u00b7 saferico.com', 40, card.height - 38);
+
+  const link = document.createElement('a');
+  link.download = `opencandle-${report.symbol}-security.png`;
+  link.href = card.toDataURL('image/png');
+  link.click();
+  setStatus('share card saved');
+}
+
+function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+  const words = String(text || '').split(/\s+/);
+  let line = '';
+  let cursor = y;
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      ctx.fillText(line, x, cursor);
+      cursor += lineHeight;
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  if (line) ctx.fillText(line, x, cursor);
+}
+
 function refreshPanels() {
   updatePaperPanel();
   renderTradeLog();
@@ -3925,8 +4613,12 @@ for (const button of $$('#tabs button')) {
     for (const other of $$('#tabs button')) other.classList.toggle('active', other === button);
     for (const panel of $$('.panel')) panel.hidden = panel.dataset.panel !== button.dataset.panel;
     setBookVisible(button.dataset.panel === 'book');
+    if (button.dataset.panel === 'security') loadSecurity(activePane());
   });
 }
+
+$('#sec-refresh').addEventListener('click', () => loadSecurity(activePane(), { force: true }));
+$('#sec-card').addEventListener('click', saveShareCard);
 
 $('#symbol-form').addEventListener('submit', (event) => {
   event.preventDefault();

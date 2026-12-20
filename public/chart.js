@@ -40,6 +40,7 @@ export class Chart {
     this.count = 180;
     this.offset = 0;
     this.replayIndex = null;
+    this.security = null;
     this.symbolLabel = '';
     this.intervalLabel = '';
     this.resize();
@@ -337,6 +338,35 @@ export class Chart {
     this.drawAxes(L, range);
     this.drawCrosshair(L, range);
     this.drawLegend(L);
+    this.drawSecurityBadge();
+  }
+
+  setSecurity(report) {
+    this.security = report || null;
+    this.render();
+  }
+
+  // The verdict rides on the chart itself, so you cannot read the candles
+  // without seeing what the token checks said.
+  drawSecurityBadge() {
+    const report = this.security;
+    if (!report || !report.verdict) return;
+    const ctx = this.ctx;
+    const colors = { ok: '#15803d', caution: '#b45309', danger: '#b91c1c', unknown: '#4b5563' };
+    const words = { ok: 'security ok', caution: 'security caution', danger: 'security danger', unknown: 'security unknown' };
+    const text = (words[report.verdict] || report.verdict).toUpperCase();
+    ctx.save();
+    ctx.font = '600 10px ui-sans-serif, system-ui, -apple-system, sans-serif';
+    const width = Math.ceil(ctx.measureText(text).width) + 14;
+    const x = this.width - width - 10;
+    const y = 8;
+    ctx.fillStyle = colors[report.verdict] || colors.unknown;
+    ctx.fillRect(x, y, width, 17);
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(text, x + 7, y + 9);
+    ctx.restore();
   }
 
   drawGrid(L, range) {

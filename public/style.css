@@ -328,3 +328,53 @@ main {
 .script-item .tag { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
 .script-item button { padding: 2px 6px; font-size: 11px; }
 .panel code { background: #0e131a; border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; font-size: 10.5px; }
+
+/* --- token security panel --- */
+.sec-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+  margin-bottom: 10px;
+}
+.sec-verdict b { font-size: 15px; letter-spacing: 0.2px; }
+.sec-verdict span { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.sec-verdict[data-verdict='ok'] { border-color: #15803d; }
+.sec-verdict[data-verdict='ok'] b { color: #4ade80; }
+.sec-verdict[data-verdict='caution'] { border-color: #b45309; }
+.sec-verdict[data-verdict='caution'] b { color: #fbbf24; }
+.sec-verdict[data-verdict='danger'] { border-color: #b91c1c; }
+.sec-verdict[data-verdict='danger'] b { color: #f87171; }
+.sec-verdict[data-verdict='unknown'] b { color: var(--muted); }
+.sec-token {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin-bottom: 8px;
+  word-break: break-all;
+}
+.sec-token b { color: var(--text); }
+.sec-token code { font-size: 11px; color: var(--muted); }
+.sec-checks { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.sec-check {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  grid-template-areas: 'mark label' 'mark value';
+  column-gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.sec-check:last-child { border-bottom: 0; }
+.sec-mark { grid-area: mark; font-weight: 700; text-align: center; line-height: 1.4; }
+.sec-label { grid-area: label; color: var(--text); }
+.sec-value { grid-area: value; color: var(--muted); font-size: 11px; }
+.sec-check[data-status='ok'] .sec-mark { color: #4ade80; }
+.sec-check[data-status='warn'] .sec-mark { color: #fbbf24; }
+.sec-check[data-status='bad'] .sec-mark { color: #f87171; }
+.sec-check[data-status='unknown'] .sec-mark { color: var(--muted); }
+.sec-actions { display: flex; gap: 8px; margin: 10px 0; }
+.sec-actions button { flex: 1; }

@@ -8,6 +8,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getSecurity } from './lib/security.js';
 import {
   INTERVALS,
   PROVIDERS,
@@ -201,6 +202,18 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/candles') return await handleCandles(url, res);
     if (url.pathname === '/api/stream') return await handleStream(req, res, url);
     if (url.pathname === '/api/symbols') return await handleSymbols(url, res);
+    if (url.pathname === '/api/security') {
+      try {
+        const report = await getSecurity({
+          symbol: url.searchParams.get('symbol') || 'BTCUSDT',
+          referencePrice: Number(url.searchParams.get('price')) || null,
+          force: url.searchParams.get('force') === '1',
+        });
+        return json(res, 200, report);
+      } catch (err) {
+        return json(res, 502, { error: err.message });
+      }
+    }
     if (url.pathname === '/api/ticks') {
       try {
         const result = await getAggTrades({

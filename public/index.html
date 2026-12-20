@@ -46,6 +46,7 @@
           <button data-panel="paper">Paper</button>
           <button data-panel="trades">Trades</button>
           <button data-panel="book">Book</button>
+          <button data-panel="security">Security</button>
           <button data-panel="alerts">Alerts</button>
           <button data-panel="script">Script</button>
         </div>
@@ -107,6 +108,16 @@
             </div>
             <div id="script-list"></div>
             <p class="hint">A script is plain JavaScript defining <code>function calc(data, helpers)</code> and returning an array of numbers, or <code>{ pane: true, lines: [{ values }] }</code>. It runs in this page against the candles you loaded. <code>data</code> has open, high, low, close, volume and time; <code>helpers</code> has sma, ema, rsi, macd, stdev, bollinger, vwap, atr and stochastic.</p>
+          </div>
+
+          <div class="panel" data-panel="security" hidden>
+            <h3>Token security <span id="sec-symbol" class="panel-tag"></span></h3>
+            <div id="sec-body"><p class="hint">Checking the token behind this symbol...</p></div>
+            <div class="sec-actions">
+              <button id="sec-refresh">Check again</button>
+              <button id="sec-card">Save share card</button>
+            </div>
+            <p class="hint">Free public checks from DexScreener, GoPlus and honeypot.is, cached for five minutes. Not an audit. "Unknown" means no source answered, and it is never filled in with a guess.</p>
           </div>
 
           <div class="panel" data-panel="alerts" hidden>

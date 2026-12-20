@@ -26,6 +26,14 @@ const serverBackend = {
   depth: (params) => getJSON(`/api/depth?${new URLSearchParams({ symbol: params.symbol, limit: String(params.limit || 20) })}`),
   ticks: (params) => getJSON(`/api/ticks?${new URLSearchParams({ symbol: params.symbol, pages: String(params.pages || 8) })}`),
   symbols: (query) => getJSON(`/api/symbols?q=${encodeURIComponent(query || '')}`),
+  security: (params) =>
+    getJSON(
+      `/api/security?${new URLSearchParams({
+        symbol: params.symbol,
+        ...(params.price ? { price: String(params.price) } : {}),
+        ...(params.force ? { force: '1' } : {}),
+      })}`,
+    ),
   stream({ symbol, interval }, handlers) {
     const url = `/api/stream?${new URLSearchParams({ symbol, interval })}`;
     const source = new EventSource(url);
@@ -63,6 +71,12 @@ const directBackend = {
     const p = await providers();
     const symbols = await p.searchSymbols(query, 12);
     return { symbols };
+  },
+  async security(params) {
+    // Same checks as the server route, run in the page. If a source refuses a
+    // cross-origin read, that check comes back "unknown" rather than guessed.
+    const s = await import('../lib/security.js');
+    return s.getSecurity({ symbol: params.symbol, referencePrice: params.price || null, force: Boolean(params.force) });
   },
   async stream({ symbol, interval }, handlers) {
     const p = await providers();

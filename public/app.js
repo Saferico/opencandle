@@ -573,6 +573,7 @@ async function loadPane(pane) {
     if (pane === activePane()) {
       syncHeader();
       refreshPanels();
+      if (securityTabOpen()) loadSecurity(pane);
     }
     openStream(pane);
     scheduleDraw();
@@ -1245,6 +1246,164 @@ function renderBook(book) {
   $('#book-note').textContent = `${book.label} · ${book.symbol} · refreshes every 2s while this tab is open`;
 }
 
+// --- token security ---------------------------------------------------------
+// The panel answers one question: is the token behind this ticker a trap? It
+// only ever prints what a source said, and prints "unknown" when none answered.
+
+const securityCache = new Map();
+let securityBusy = false;
+
+const securityTabOpen = () => {
+  const panel = document.querySelector('.panel[data-panel="security"]');
+  return Boolean(panel && !panel.hidden);
+};
+
+const VERDICT_TEXT = { ok: 'No red flags', caution: 'Caution', danger: 'Danger', unknown: 'Unknown' };
+const CHECK_MARK = { ok: '\u2713', warn: '!', bad: '\u2715', unknown: '?' };
+
+function lastCloseOf(pane) {
+  const candles = pane && pane.chart ? pane.chart.candles : [];
+  const last = candles[candles.length - 1];
+  return last ? last.c : null;
+}
+
+async function loadSecurity(pane = activePane(), { force = false } = {}) {
+  if (!pane || securityBusy) return;
+  const symbol = pane.symbol;
+  const price = lastCloseOf(pane);
+  const key = `${symbol}:${price || ''}`;
+  const cached = securityCache.get(key);
+  if (!force && cached && Date.now() - cached.at < 5 * 60 * 1000) {
+    applySecurity(pane, cached.report);
+    return;
+  }
+  securityBusy = true;
+  const body = $('#sec-body');
+  if (body) body.innerHTML = '<p class="hint">Asking DexScreener, GoPlus and honeypot.is...</p>';
+  try {
+    const report = await data.security({ symbol, price, force });
+    securityCache.set(key, { at: Date.now(), report });
+    applySecurity(pane, report);
+  } catch (err) {
+    if (body) body.innerHTML = `<p class="sec-summary">Could not check ${symbol}: ${err.message}</p>`;
+  } finally {
+    securityBusy = false;
+  }
+}
+
+function applySecurity(pane, report) {
+  pane.security = report;
+  pane.chart.setSecurity(report);
+  if (pane === activePane()) renderSecurity(report);
+}
+
+function renderSecurity(report) {
+  const body = $('#sec-body');
+  const tag = $('#sec-symbol');
+  if (!body) return;
+  if (!report) {
+    body.innerHTML = '<p class="hint">No report yet.</p>';
+    return;
+  }
+  if (tag) tag.textContent = report.symbol || '';
+  const token = report.token;
+  const checks = (report.checks || [])
+    .map(
+      (check) =>
+        `<div class="sec-check" data-status="${check.status}"><span class="sec-mark">${CHECK_MARK[check.status] || '?'}</span><span class="sec-label">${check.label}</span><span class="sec-value">${check.value}</span></div>`,
+    )
+    .join('');
+  const sources = (report.sources || [])
+    .map((source) => `${source.name}: ${source.ok ? 'answered' : 'no answer'}`)
+    .join(' \u00b7 ');
+  const when = new Date(report.checkedAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  body.innerHTML = `
+    <div class="sec-verdict" data-verdict="${report.verdict}">
+      <b>${VERDICT_TEXT[report.verdict] || report.verdict}</b>
+      <span>${report.summary}</span>
+    </div>
+    ${
+      token
+        ? `<div class="sec-token"><b>${token.name || report.symbol}</b> on ${token.chain}${
+            token.dex ? ` \u00b7 ${token.dex}` : ''
+          }<br /><code>${token.address}</code></div>`
+        : '<div class="sec-token">The token behind this symbol was not identified, so the contract checks below have nothing to read.</div>'
+    }
+    <div class="sec-checks">${checks}</div>
+    <p class="hint">${sources} \u00b7 checked ${when}</p>
+    <p class="hint">${report.disclaimer || ''}</p>`;
+}
+
+// A shareable PNG: the chart as it stands, with the verdict printed on it.
+function saveShareCard() {
+  const pane = activePane();
+  const report = pane && pane.security;
+  if (!report) {
+    setStatus('check the token before making a card', 'error');
+    return;
+  }
+  const source = pane.chart.canvas;
+  const card = document.createElement('canvas');
+  card.width = 1200;
+  card.height = 630;
+  const ctx = card.getContext('2d');
+  const colors = { ok: '#15803d', caution: '#b45309', danger: '#b91c1c', unknown: '#4b5563' };
+  ctx.fillStyle = '#0b0e14';
+  ctx.fillRect(0, 0, card.width, card.height);
+
+  const top = 96;
+  const chartHeight = 400;
+  ctx.drawImage(source, 0, 0, source.width, source.height, 0, top, card.width, chartHeight);
+
+  ctx.fillStyle = '#e5e7eb';
+  ctx.font = '600 26px ui-sans-serif, system-ui, -apple-system, sans-serif';
+  ctx.fillText(`${report.symbol} \u00b7 ${pane.interval}`, 40, 56);
+
+  const verdict = (VERDICT_TEXT[report.verdict] || report.verdict).toUpperCase();
+  ctx.font = '700 18px ui-sans-serif, system-ui, -apple-system, sans-serif';
+  const width = ctx.measureText(verdict).width + 32;
+  ctx.fillStyle = colors[report.verdict] || colors.unknown;
+  ctx.fillRect(card.width - width - 40, 32, width, 40);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(verdict, card.width - width - 24, 59);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '16px ui-sans-serif, system-ui, -apple-system, sans-serif';
+  wrapText(ctx, report.summary, 40, top + chartHeight + 40, card.width - 80, 22);
+  const token = report.token;
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '13px ui-sans-serif, system-ui, -apple-system, sans-serif';
+  ctx.fillText(
+    token ? `${token.name || report.symbol} \u00b7 ${token.chain} \u00b7 ${token.address}` : 'token not identified',
+    40,
+    card.height - 62,
+  );
+  ctx.fillText('opencandle \u00b7 free public checks, not an audit \u00b7 saferico.com', 40, card.height - 38);
+
+  const link = document.createElement('a');
+  link.download = `opencandle-${report.symbol}-security.png`;
+  link.href = card.toDataURL('image/png');
+  link.click();
+  setStatus('share card saved');
+}
+
+function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+  const words = String(text || '').split(/\s+/);
+  let line = '';
+  let cursor = y;
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      ctx.fillText(line, x, cursor);
+      cursor += lineHeight;
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  if (line) ctx.fillText(line, x, cursor);
+}
+
 function refreshPanels() {
   updatePaperPanel();
   renderTradeLog();
@@ -1285,8 +1444,12 @@ for (const button of $$('#tabs button')) {
     for (const other of $$('#tabs button')) other.classList.toggle('active', other === button);
     for (const panel of $$('.panel')) panel.hidden = panel.dataset.panel !== button.dataset.panel;
     setBookVisible(button.dataset.panel === 'book');
+    if (button.dataset.panel === 'security') loadSecurity(activePane());
   });
 }
+
+$('#sec-refresh').addEventListener('click', () => loadSecurity(activePane(), { force: true }));
+$('#sec-card').addEventListener('click', saveShareCard);
 
 $('#symbol-form').addEventListener('submit', (event) => {
   event.preventDefault();
