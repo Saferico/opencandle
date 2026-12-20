@@ -5375,16 +5375,21 @@ const COMPARE_COLORS = ['#f472b6', '#22d3ee', '#facc15', '#a3e635'];
 
 async function loadCompares(pane) {
   const list = [];
+  const failed = [];
   for (const compare of pane.compares) {
     try {
       const body = await data.candles({ symbol: compare.symbol, interval: pane.interval, limit: 800 });
       const byTime = new Map(body.candles.map((c) => [c.t, c.c]));
       list.push({ symbol: compare.symbol, color: compare.color, byTime });
     } catch {
-      /* a compare that will not load is simply not drawn */
+      failed.push(compare.symbol);
     }
   }
   pane.chart.setCompares(list);
+  // A compare with no data used to sit in the list looking live. Say so.
+  pane.compareErrors = failed;
+  if (failed.length) setStatus(`no data for ${failed.join(', ')}`, 'error');
+  if (pane === activePane()) renderCompareList(pane);
   scheduleDraw();
 }
 
@@ -5397,8 +5402,10 @@ function renderCompareList(pane = activePane()) {
   }
   wrap.innerHTML = pane.compares
     .map(
-      (compare) => `<div class="watch-row" data-compare="${compare.symbol}">
-        <span class="watch-symbol"><span class="swatch" style="background:${compare.color}"></span> ${compare.symbol}</span>
+      (compare) => `<div class="watch-row ${(pane.compareErrors || []).includes(compare.symbol) ? 'failed' : ''}" data-compare="${compare.symbol}">
+        <span class="watch-symbol"><span class="swatch" style="background:${compare.color}"></span> ${compare.symbol}${
+          (pane.compareErrors || []).includes(compare.symbol) ? ' <em>(no data)</em>' : ''
+        }</span>
         <span></span>
         <span></span>
         <button class="watch-remove" data-remove-compare="${compare.symbol}" title="Remove">x</button>
