@@ -58,6 +58,9 @@ const directBackend = {
   name: 'direct',
   async candles(params) {
     const p = await providers();
+    if (p.isEquitySymbol && p.isEquitySymbol(params.symbol)) {
+      throw new Error('stocks, indices and FX need the Node server; this single-file build is crypto-only');
+    }
     return p.getCandles({ symbol: params.symbol, interval: params.interval, limit: params.limit || 800 });
   },
   async depth(params) {
