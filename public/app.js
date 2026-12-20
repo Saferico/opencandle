@@ -732,16 +732,37 @@ async function loadPane(pane) {
     pane.loading = false;
     pane.failed = true;
     setStatus(err.message, 'error');
-    pane.els.quote.textContent = 'no data';
-    pane.els.symbol.textContent = `${pane.symbol} ${pane.interval}`;
-    pane.chart.setData([]);
-    pane.chart.notice = {
-      title: `Could not load ${pane.symbol}`,
-      hint: `${err.message}. Type another ticker above, or pick one from the list.`,
-    };
-    scheduleDraw();
+    showFailure(pane, err);
     return false;
   }
+}
+
+// A failed load must not leave the last symbol's price, change, feed label or
+// axis sitting next to the new symbol's name. Clear all of it and let the
+// canvas carry the message on its own.
+function showFailure(pane, err) {
+  pane.candles = [];
+  pane.sourceLabel = '';
+  pane.chart.setData([]);
+  pane.chart.setAlerts([]);
+  pane.chart.setCompares([]);
+  const message = String(err.message || 'the data source did not answer');
+  pane.chart.notice = {
+    title: `Could not load ${pane.symbol}`,
+    hint: /ticker|search box|pair/i.test(message) ? message : `${message}. Try another ticker, or pick one from the search box.`,
+  };
+  pane.els.quote.textContent = '';
+  pane.els.quote.className = 'pane-quote';
+  pane.els.symbol.textContent = '';
+  if (pane === activePane()) {
+    $('#last-price').textContent = '-';
+    const chg = $('#last-change');
+    chg.textContent = '-';
+    chg.className = 'chg';
+    $('#source-badge').textContent = '';
+    setStreamBadge('off', 'no feed');
+  }
+  scheduleDraw();
 }
 
 function closeStream(pane) {
@@ -2288,9 +2309,13 @@ const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4)
     const ok = await loadPane(pane);
     // A saved symbol that no longer resolves must not leave the app on a dead pane.
     if (!ok && index === 0 && pane.symbol !== 'BTCUSDT') {
+      const failedSymbol = pane.symbol;
       pane.symbol = 'BTCUSDT';
-      setStatus(`${preset.symbol} did not load, showing BTCUSDT instead`, 'error');
       await loadPane(pane);
+      // Say the swap out loud, and save it so the dead ticker is not retried on
+      // every reload.
+      setStatus(`${failedSymbol} did not load, showing BTCUSDT instead`, 'error');
+      persistSettings();
     }
   }
 })();

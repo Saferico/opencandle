@@ -369,6 +369,13 @@ export class Chart {
     ctx.clearRect(0, 0, this.width, this.height);
     ctx.fillStyle = THEME.bg;
     ctx.fillRect(0, 0, this.width, this.height);
+    // With no candles there is no scale worth drawing: show the notice alone so
+    // a stale axis cannot sit next to an error message.
+    if (this.notice && !this.candles.length) {
+      this.drawNotice(L);
+      this.drawSecurityBadge();
+      return;
+    }
     const range = this.priceRange(L);
     if (this.chartType === 'baseline') {
       const first = this.series().slice(L.start, L.end).find((b) => b);
@@ -1171,10 +1178,16 @@ export class Chart {
     }
     const stride = Math.max(1, Math.round((L.end - L.start) / 7));
     ctx.textAlign = 'center';
+    // A short view can land two ticks on the same day; drawing the label twice
+    // reads like a bug, so keep the first and leave the second blank.
+    let lastLabel = null;
     for (let i = L.start; i < L.end; i += stride) {
       const x = this.xForIndex(i, L);
       if (x < L.plotX0 + 18 || x > L.plotX1 - 18) continue;
-      ctx.fillText(formatTime(this.candles[i] && this.candles[i].t, this.intervalLabel, false, this.timeZone), x, this.height - 7);
+      const label = formatTime(this.candles[i] && this.candles[i].t, this.intervalLabel, false, this.timeZone);
+      if (label === lastLabel) continue;
+      lastLabel = label;
+      ctx.fillText(label, x, this.height - 7);
     }
     ctx.textAlign = 'left';
 

@@ -3271,6 +3271,13 @@ class Chart {
     ctx.clearRect(0, 0, this.width, this.height);
     ctx.fillStyle = THEME.bg;
     ctx.fillRect(0, 0, this.width, this.height);
+    // With no candles there is no scale worth drawing: show the notice alone so
+    // a stale axis cannot sit next to an error message.
+    if (this.notice && !this.candles.length) {
+      this.drawNotice(L);
+      this.drawSecurityBadge();
+      return;
+    }
     const range = this.priceRange(L);
     if (this.chartType === 'baseline') {
       const first = this.series().slice(L.start, L.end).find((b) => b);
@@ -4073,10 +4080,16 @@ class Chart {
     }
     const stride = Math.max(1, Math.round((L.end - L.start) / 7));
     ctx.textAlign = 'center';
+    // A short view can land two ticks on the same day; drawing the label twice
+    // reads like a bug, so keep the first and leave the second blank.
+    let lastLabel = null;
     for (let i = L.start; i < L.end; i += stride) {
       const x = this.xForIndex(i, L);
       if (x < L.plotX0 + 18 || x > L.plotX1 - 18) continue;
-      ctx.fillText(formatTime(this.candles[i] && this.candles[i].t, this.intervalLabel, false, this.timeZone), x, this.height - 7);
+      const label = formatTime(this.candles[i] && this.candles[i].t, this.intervalLabel, false, this.timeZone);
+      if (label === lastLabel) continue;
+      lastLabel = label;
+      ctx.fillText(label, x, this.height - 7);
     }
     ctx.textAlign = 'left';
 
@@ -5405,16 +5418,37 @@ async function loadPane(pane) {
     pane.loading = false;
     pane.failed = true;
     setStatus(err.message, 'error');
-    pane.els.quote.textContent = 'no data';
-    pane.els.symbol.textContent = `${pane.symbol} ${pane.interval}`;
-    pane.chart.setData([]);
-    pane.chart.notice = {
-      title: `Could not load ${pane.symbol}`,
-      hint: `${err.message}. Type another ticker above, or pick one from the list.`,
-    };
-    scheduleDraw();
+    showFailure(pane, err);
     return false;
   }
+}
+
+// A failed load must not leave the last symbol's price, change, feed label or
+// axis sitting next to the new symbol's name. Clear all of it and let the
+// canvas carry the message on its own.
+function showFailure(pane, err) {
+  pane.candles = [];
+  pane.sourceLabel = '';
+  pane.chart.setData([]);
+  pane.chart.setAlerts([]);
+  pane.chart.setCompares([]);
+  const message = String(err.message || 'the data source did not answer');
+  pane.chart.notice = {
+    title: `Could not load ${pane.symbol}`,
+    hint: /ticker|search box|pair/i.test(message) ? message : `${message}. Try another ticker, or pick one from the search box.`,
+  };
+  pane.els.quote.textContent = '';
+  pane.els.quote.className = 'pane-quote';
+  pane.els.symbol.textContent = '';
+  if (pane === activePane()) {
+    $('#last-price').textContent = '-';
+    const chg = $('#last-change');
+    chg.textContent = '-';
+    chg.className = 'chg';
+    $('#source-badge').textContent = '';
+    setStreamBadge('off', 'no feed');
+  }
+  scheduleDraw();
 }
 
 function closeStream(pane) {
@@ -6961,9 +6995,13 @@ const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4)
     const ok = await loadPane(pane);
     // A saved symbol that no longer resolves must not leave the app on a dead pane.
     if (!ok && index === 0 && pane.symbol !== 'BTCUSDT') {
+      const failedSymbol = pane.symbol;
       pane.symbol = 'BTCUSDT';
-      setStatus(`${preset.symbol} did not load, showing BTCUSDT instead`, 'error');
       await loadPane(pane);
+      // Say the swap out loud, and save it so the dead ticker is not retried on
+      // every reload.
+      setStatus(`${failedSymbol} did not load, showing BTCUSDT instead`, 'error');
+      persistSettings();
     }
   }
 })();
