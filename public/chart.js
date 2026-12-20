@@ -61,6 +61,8 @@ export class Chart {
     this.replayIndex = null;
     this.security = null;
     this.compares = [];
+    this.showSessions = false;
+    this.timeZone = null;
     this.symbolLabel = '';
     this.intervalLabel = '';
     this.resize();
@@ -372,6 +374,7 @@ export class Chart {
       this.baseline = first ? this.yForPrice(first.c, L, range) : null;
     }
     this.drawGrid(L, range);
+    this.drawSessions(L);
     this.drawVolume(L);
     this.drawCandles(L, range);
     this.drawOverlays(L, range);
@@ -453,6 +456,33 @@ export class Chart {
     ctx.textAlign = 'left';
     ctx.fillText(text, x + 7, y + 9);
     ctx.restore();
+  }
+
+  // Market sessions in UTC, the way a forex desk reads them. Crypto trades all
+  // day, but the sessions still explain where the volume is.
+  drawSessions(L) {
+    if (!this.showSessions || !this.candles.length) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    const sessions = [
+      { name: 'Asia', from: 0, to: 9, color: 'rgba(56,189,248,0.07)' },
+      { name: 'London', from: 7, to: 16, color: 'rgba(250,204,21,0.07)' },
+      { name: 'New York', from: 12, to: 21, color: 'rgba(244,114,182,0.07)' },
+    ];
+    for (const session of sessions) {
+      for (let i = L.start; i < L.end; i++) {
+        const bar = this.candles[i];
+        if (!bar) continue;
+        const hour = new Date(bar.t).getUTCHours();
+        if (hour < session.from || hour >= session.to) continue;
+        const x = this.xForIndex(i, L) - L.barW / 2;
+        ctx.fillStyle = session.color;
+        ctx.fillRect(x, pane.top, Math.max(1, L.barW), pane.bottom - pane.top);
+      }
+    }
+    ctx.font = '9px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(139,151,168,0.9)';
+    ctx.fillText('sessions: Asia 00-09 UTC, London 07-16, New York 12-21', L.plotX0 + 6, pane.bottom - 6);
   }
 
   drawGrid(L, range) {
@@ -994,7 +1024,7 @@ export class Chart {
         const x = this.xForIndex(this.indexOfTime(d.p1.t), L);
         const bar = this.candles[this.indexOfTime(d.p1.t)];
         if (!bar || x < L.plotX0 || x > L.plotX1) continue;
-        const label = formatTime(bar.t, this.intervalLabel, true);
+        const label = formatTime(bar.t, this.intervalLabel, true, this.timeZone);
         const w = ctx.measureText(label).width + 10;
         ctx.fillStyle = color;
         ctx.fillRect(clamp(x - w / 2, L.plotX0, L.plotX1 - w), this.height - AXIS_BOTTOM + 2, w, 16);
@@ -1117,7 +1147,7 @@ export class Chart {
     for (let i = L.start; i < L.end; i += stride) {
       const x = this.xForIndex(i, L);
       if (x < L.plotX0 + 18 || x > L.plotX1 - 18) continue;
-      ctx.fillText(formatTime(this.candles[i] && this.candles[i].t, this.intervalLabel), x, this.height - 7);
+      ctx.fillText(formatTime(this.candles[i] && this.candles[i].t, this.intervalLabel, false, this.timeZone), x, this.height - 7);
     }
     ctx.textAlign = 'left';
 
@@ -1161,7 +1191,7 @@ export class Chart {
     const bar = this.candles[index];
     ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
     if (bar) {
-      const label = formatTime(bar.t, this.intervalLabel, true);
+      const label = formatTime(bar.t, this.intervalLabel, true, this.timeZone);
       const w = ctx.measureText(label).width + 12;
       ctx.fillStyle = '#33404f';
       ctx.fillRect(clamp(x - w / 2, L.plotX0, L.plotX1 - w), this.height - AXIS_BOTTOM + 2, w, 17);
@@ -1343,12 +1373,13 @@ export function formatPrice(value) {
   return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-export function formatTime(t, interval, withDate = false) {
+export function formatTime(t, interval, withDate = false, timeZone = null) {
   if (!t) return '';
   const d = new Date(t);
-  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const zone = timeZone && timeZone !== 'local' ? { timeZone } : {};
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...zone });
   if (!withDate && ['1h', '4h', '1d', '1w'].includes(interval)) {
-    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', ...zone });
   }
-  return withDate ? `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} ${time}` : time;
+  return withDate ? `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', ...zone })} ${time}` : time;
 }

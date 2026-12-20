@@ -50,6 +50,8 @@ const state = {
   replay: { active: false, index: null, timer: null, speed: 1 },
   tick: { active: false, ticks: [], index: 0, ms: 60e3, timer: null, last: null },
   bookVisible: false,
+  sessions: false,
+  timeZone: 'local',
   streamMode: 'websocket',
   scripts: [],
   watchlist: [],
@@ -498,6 +500,8 @@ function persistSettings() {
   writeJSON(STORAGE.settings, {
     layout: state.panes.length,
     chartType: state.chartType,
+    sessions: state.sessions,
+    timeZone: state.timeZone,
     indicatorConfig: state.indicatorConfig,
     panes: state.panes.map((p) => ({ symbol: p.symbol, interval: p.interval, compares: p.compares.map((c) => ({ symbol: c.symbol, color: c.color })) })),
   });
@@ -512,6 +516,8 @@ function loadSettings() {
     }
   }
   if (saved.chartType) state.chartType = saved.chartType;
+  if (typeof saved.sessions === 'boolean') state.sessions = saved.sessions;
+  if (saved.timeZone) state.timeZone = saved.timeZone;
   const first = (Array.isArray(saved.panes) && saved.panes[0]) || {};
   return {
     symbol: first.symbol || saved.symbol || 'BTCUSDT',
@@ -1927,6 +1933,23 @@ $('#chart-type').addEventListener('change', (event) => {
   scheduleDraw();
 });
 
+$('#sessions-toggle').addEventListener('click', () => {
+  state.sessions = !state.sessions;
+  $('#sessions-toggle').classList.toggle('active', state.sessions);
+  for (const pane of state.panes) pane.chart.showSessions = state.sessions;
+  persistSettings();
+  scheduleDraw();
+});
+
+$('#tz-select').addEventListener('change', (event) => {
+  state.timeZone = event.target.value;
+  for (const pane of state.panes) {
+    pane.chart.timeZone = state.timeZone === 'local' ? null : state.timeZone;
+  }
+  persistSettings();
+  scheduleDraw();
+});
+
 $('#replay-speed').addEventListener('change', (event) => {
   state.replay.speed = Number(event.target.value) || 1;
   if (state.replay.timer) {
@@ -2080,12 +2103,16 @@ renderAlertLog();
 buildIndicatorUI();
 buildIntervalButtons();
 $('#chart-type').value = state.chartType;
+$('#sessions-toggle').classList.toggle('active', state.sessions);
+$('#tz-select').value = state.timeZone;
 
 const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4) : [{ symbol: saved.symbol, interval: saved.interval }];
 for (const preset of initialPanes) {
   const pane = createPane({ symbol: preset.symbol || 'BTCUSDT', interval: preset.interval || '1h' });
   pane.chart.setChartType(state.chartType);
   pane.compares = Array.isArray(preset.compares) ? preset.compares.filter((c) => c && c.symbol).slice(0, 4) : [];
+  pane.chart.showSessions = state.sessions;
+  pane.chart.timeZone = state.timeZone === 'local' ? null : state.timeZone;
   loadPane(pane);
 }
 state.layout = state.panes.length;

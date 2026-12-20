@@ -194,6 +194,15 @@
     </main>
 
     <footer class="replay-bar" id="replay-bar">
+      <button id="sessions-toggle" title="Shade the Asia, London and New York sessions">Sessions</button>
+      <select id="tz-select" aria-label="Chart timezone" title="Chart timezone">
+        <option value="local">local time</option>
+        <option value="UTC">UTC</option>
+        <option value="America/New_York">New York</option>
+        <option value="Europe/London">London</option>
+        <option value="Asia/Tokyo">Tokyo</option>
+        <option value="Africa/Cairo">Cairo</option>
+      </select>
       <button id="replay-toggle" data-i18n="replay_bars">Start bar replay</button>
       <button id="tick-toggle" data-i18n="replay_ticks">Start tick replay</button>
       <label class="jump"><span data-i18n="jump_to">Jump to</span>
