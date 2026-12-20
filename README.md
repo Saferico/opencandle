@@ -99,7 +99,7 @@ Pick a symbol, open the Security tab, and OpenCandle asks three free APIs that n
 
 ### The local engine
 
-If [saferico-audit-mcp](https://github.com/Saferico/saferico-audit-mcp) is available, the panel also runs it against the same contract address: OpenCandle starts it over stdio (`npx -y github:Saferico/saferico-audit-mcp`), asks `saferico_scan_address` to fetch the verified source from Sourcify and scan it here, and shows the severity counts, the code score and the worst findings in their own block under the public checks.
+If you have [saferico-audit-mcp](https://github.com/Saferico/saferico-audit-mcp) installed locally, the panel also runs it against the same contract address. OpenCandle never downloads it: it looks for a `saferico-audit-mcp` executable on your `PATH`, or runs the command in `OPENCANDLE_AUDIT_ENGINE` (for example `OPENCANDLE_AUDIT_ENGINE="node /path/to/saferico-audit-mcp/dist/index.js" npm start`). It starts it over stdio, asks `saferico_scan_address` to fetch the verified source from Sourcify and scan it here, and shows the severity counts, the code score and the worst findings in their own block under the public checks.
 
 ![The security panel with the local engine block under the public checks](docs/security.png)
 

@@ -178,3 +178,20 @@ test('a mostly unanswered report says unknown, not clean', () => {
   assert.match(report.summary, /unknown, not clean/);
   assert.doesNotMatch(report.summary, /looks clean/);
 });
+
+test('the local engine is looked up, never downloaded', async () => {
+  const { findEngine } = await import('../lib/audit-mcp.js');
+  const savedPath = process.env.PATH;
+  const savedOverride = process.env.OPENCANDLE_AUDIT_ENGINE;
+  try {
+    delete process.env.OPENCANDLE_AUDIT_ENGINE;
+    process.env.PATH = '/nonexistent-opencandle-test-dir';
+    assert.equal(findEngine(), null);
+    process.env.OPENCANDLE_AUDIT_ENGINE = 'node /opt/audit/index.js';
+    assert.deepEqual(findEngine(), { command: 'node', args: ['/opt/audit/index.js'] });
+  } finally {
+    process.env.PATH = savedPath;
+    if (savedOverride === undefined) delete process.env.OPENCANDLE_AUDIT_ENGINE;
+    else process.env.OPENCANDLE_AUDIT_ENGINE = savedOverride;
+  }
+});
