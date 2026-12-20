@@ -27,6 +27,7 @@ Useful environment variables:
 
 - **Candlestick, line or area charts** with pan, zoom, crosshair, price axis, time axis, last-price marker and a volume pane. Switch the type from the header; it is remembered. Type any spot symbol (`BTCUSDT`, `ETHUSDT`, `SOLUSDT`, `btc/usdt`, or just `ETH`) and pick one of eight timeframes: 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w.
 - **Eight indicators**, computed client-side from the loaded candles with no look-ahead: SMA, EMA, Bollinger Bands, VWAP, RSI, MACD, ATR, Stochastic. Each one has editable parameters and can be switched on and off.
+- **Custom indicators**: write a small JavaScript function in the Script tab and it is drawn like a built-in one, on the price scale or in its own pane. Three worked examples ship with it.
 - **Keyboard-first**: one key per drawing tool (T, R, H, V, B, F, M, A, E, X, P), Delete to remove, Esc to cancel, arrows to pan, wheel to zoom. The `?` button lists them.
 - **Eleven drawing tools**: trendline, ray, horizontal level, vertical line, rectangle zone, Fibonacci retracement, measured move, arrow, ellipse, text note and freehand. Click to place, drag an endpoint or the body to adjust, press Delete to remove, and every drawing is saved per symbol and timeframe in your browser.
 - **Bar replay**: step through history one bar at a time with the future hidden. Play at 650ms per bar, step forward and back, and place paper trades as the bars print.
@@ -72,6 +73,57 @@ Ten levels a side from the same public provider chain as the candles, with size 
 
 Indicator maths lives in [`public/indicators.js`](public/indicators.js) and is covered by tests. Every function returns an array the same length as the input, with `null` while it is still warming up, and value `i` only ever uses values `0..i`. A test asserts that a prefix of the series produces identical values, so no indicator can quietly read the future.
 
+## Custom indicators
+
+Open the Script tab, paste a script, name it, choose whether it draws over the price or in its own pane, and press Add. Scripts are stored in your browser and recomputed on every load, the same way the built-in indicators are.
+
+A script defines `function calc(data, helpers)` and returns either an array of numbers (one line, same length as the candles) or `{ pane: true, lines: [{ values, color }] }` for a pane with several lines. `data` holds `open`, `high`, `low`, `close`, `volume` and `time` arrays; `helpers` holds `sma`, `ema`, `rsi`, `macd`, `stdev`, `bollinger`, `vwap`, `atr` and `stochastic`. Return `null` where an indicator has not warmed up.
+
+![The Script tab with three custom indicators drawn in their own panes](docs/script.png)
+
+**Example 1: EMA spread (own pane).** Positive when the fast EMA is above the slow one.
+
+```js
+function calc(data, { ema }) {
+  const fast = ema(data.close, 9);
+  const slow = ema(data.close, 21);
+  const values = data.close.map((_, i) => (fast[i] == null || slow[i] == null ? null : fast[i] - slow[i]));
+  return { pane: true, lines: [{ values, color: '#38bdf8' }] };
+}
+```
+
+**Example 2: body strength (own pane).** Where the close sits inside the candle body, from -100 to 100.
+
+```js
+function calc(data) {
+  const values = data.close.map((c, i) => {
+    const body = data.close[i] - data.open[i];
+    const range = data.high[i] - data.low[i];
+    if (!range) return null;
+    return (body / range) * 100;
+  });
+  return { pane: true, lines: [{ values, color: '#38bdf8' }] };
+}
+```
+
+**Example 3: Bollinger %B (own pane).** 0 at the lower band, 100 at the upper.
+
+```js
+function calc(data, { bollinger }) {
+  const { upper, lower } = bollinger(data.close, 20, 2);
+  const values = data.close.map((c, i) => {
+    if (upper[i] == null || lower[i] == null) return null;
+    const span = upper[i] - lower[i];
+    return span === 0 ? null : ((c - lower[i]) / span) * 100;
+  });
+  return { pane: true, lines: [{ values, color: '#ff9f43' }] };
+}
+```
+
+An overlay shares the price axis, so return price-like values for one. If a script's values are nowhere near the price, OpenCandle moves it to its own pane instead of flattening the candles.
+
+Scripts are plain JavaScript running in your own page with the same access as the rest of the app. That is fine for indicators you write yourself; it is not a security sandbox for code you found somewhere.
+
 ## Market data
 
 No key, no account, no signup. The server tries providers in order and reports which one answered in the header (`Binance · BTCUSDT`):
@@ -103,10 +155,11 @@ The ledger is [`public/paper.js`](public/paper.js), a plain module with no DOM d
 npm test
 ```
 
-32 tests, run with the Node test runner, no test framework to install:
+38 tests, run with the Node test runner, no test framework to install:
 
 - `test/indicators.test.js`: moving averages, Wilder RSI against the classic worked example, MACD on flat and rising series, Bollinger width and standard deviation, VWAP weighting, ATR, Stochastic, the no-look-ahead property, and the parameter plumbing.
 - `test/paper.test.js`: average entry on adds, partial closes, long-to-short flips, shorts, fees, equity and net P&L, rejected orders that must not mutate state, `maxBuyable`, reset, and a save/restore round trip.
+- `test/scripts.test.js`: the custom-indicator runner (a returned array, a multi-line pane, helpers, NaN gaps, and every failure mode reported instead of thrown).
 - `test/providers.test.js`: aggregate-trade parsing, symbol normalisation (`btc/usdt`, `ETH-USD`, `sol`, `ethbtc`), each provider's candle parser including its ordering quirks, order-book normalisation (sorted sides, spread, mid, junk rows dropped), and loud failures for a bad symbol or interval.
 
 ## What this is not
@@ -140,6 +193,7 @@ public/style.css       Dark theme
 public/chart.js        Canvas engine: candles, panes, axes, crosshair, drawings
 public/indicators.js   Indicator maths (shared with the tests)
 public/paper.js        Paper-trading ledger (shared with the tests)
+public/scripts.js      The custom-indicator runner and its examples (shared with the tests)
 public/app.js          State, data loading, tools, replay, paper trading, book, alerts, split
 test/                  node --test suites
 ```

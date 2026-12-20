@@ -4,6 +4,7 @@
 import { Chart, formatPrice, formatTime } from './chart.js';
 import { INDICATOR_DEFS, computeIndicator, vwap } from './indicators.js';
 import { PaperAccount, DEFAULT_BALANCE } from './paper.js';
+import { runScript, SCRIPT_EXAMPLES } from './scripts.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -57,6 +58,7 @@ const state = {
   tick: { active: false, ticks: [], index: 0, ms: 60e3, timer: null, last: null },
   bookVisible: false,
   streamMode: 'websocket',
+  scripts: [],
 };
 
 const STORAGE = {
@@ -304,7 +306,132 @@ function buildIndicatorList(candles) {
             : cfg.period;
     list.push({ id, kind: def.kind, label: def.label, color: def.color, period, ...computed });
   }
+  for (const script of state.scripts) {
+    if (!script.on) continue;
+    const result = runScript(script.source, candles, { color: script.color, label: script.name });
+    if (!result.ok) continue;
+    // An overlay shares the price scale. If the values are nowhere near price,
+    // drawing them there would flatten the candles, so give them their own pane.
+    if (!result.pane && !isPriceScale(result.lines[0].values, candles)) result.pane = true;
+    list.push({
+      id: `script:${script.id}`,
+      kind: result.pane ? 'pane' : 'overlay',
+      label: script.name,
+      color: script.color,
+      period: '',
+      lines: result.lines,
+    });
+  }
   return list;
+}
+
+// --- custom indicator scripts ----------------------------------------------
+
+const SCRIPT_COLORS = ['#38bdf8', '#f472b6', '#a3e635', '#fb923c', '#c084fc'];
+
+function median(list) {
+  if (!list.length) return 0;
+  const sorted = [...list].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+/** True when a script's values sit on roughly the same scale as the price. */
+function isPriceScale(values, candles) {
+  const price = median(candles.map((c) => c.c));
+  const magnitudes = values.filter((v) => v != null).map((v) => Math.abs(v));
+  if (!magnitudes.length || !price) return false;
+  const mid = median(magnitudes);
+  const ratio = mid / price;
+  return ratio >= 0.05 && ratio <= 20;
+}
+
+function persistScripts() {
+  writeJSON('opencandle.scripts', state.scripts);
+}
+
+function buildScriptUI() {
+  const select = $('#script-example');
+  select.innerHTML = '<option value="">load an example...</option>' +
+    SCRIPT_EXAMPLES.map((ex, i) => `<option value="${i}">${ex.name}</option>`).join('');
+  select.addEventListener('change', () => {
+    const example = SCRIPT_EXAMPLES[Number(select.value)];
+    if (!example) return;
+    $('#script-name').value = example.name;
+    $('#script-source').value = example.source;
+    $('#script-pane').checked = example.pane;
+    select.value = '';
+  });
+  $('#script-add').addEventListener('click', addScript);
+  renderScripts();
+}
+
+function addScript() {
+  const name = $('#script-name').value.trim();
+  const source = $('#script-source').value.trim();
+  const error = $('#script-error');
+  if (!name) {
+    error.textContent = 'give the indicator a name';
+    return;
+  }
+  if (!source) {
+    error.textContent = 'the script is empty';
+    return;
+  }
+  const pane = activePane();
+  const check = runScript(source, pane.candles.length ? pane.candles : [], { color: '#38bdf8' });
+  if (!check.ok) {
+    error.textContent = check.error;
+    return;
+  }
+  error.textContent = '';
+  const color = SCRIPT_COLORS[state.scripts.length % SCRIPT_COLORS.length];
+  state.scripts.push({ id: `s${Date.now().toString(36)}`, name, source, pane: $('#script-pane').checked, color, on: true });
+  persistScripts();
+  $('#script-name').value = '';
+  $('#script-source').value = '';
+  $('#script-pane').checked = false;
+  for (const p of state.panes) recomputeIndicators(p);
+  renderScripts();
+  scheduleDraw();
+  setStatus(`added indicator ${name}`);
+}
+
+function renderScripts() {
+  const wrap = $('#script-list');
+  if (!state.scripts.length) {
+    wrap.innerHTML = '<p class="empty">No custom indicators yet.</p>';
+    return;
+  }
+  wrap.innerHTML = state.scripts
+    .map(
+      (script) => `<div class="script-item">
+        <span class="swatch" style="background:${script.color}"></span>
+        <span class="name">${script.name}</span>
+        <span class="tag">${script.pane ? 'pane' : 'overlay'}</span>
+        <button data-script-toggle="${script.id}">${script.on ? 'on' : 'off'}</button>
+        <button data-script-delete="${script.id}">x</button>
+      </div>`,
+    )
+    .join('');
+  for (const button of $$('#script-list button[data-script-toggle]')) {
+    button.addEventListener('click', () => {
+      const script = state.scripts.find((s) => s.id === button.dataset.scriptToggle);
+      script.on = !script.on;
+      persistScripts();
+      for (const p of state.panes) recomputeIndicators(p);
+      renderScripts();
+      scheduleDraw();
+    });
+  }
+  for (const button of $$('#script-list button[data-script-delete]')) {
+    button.addEventListener('click', () => {
+      state.scripts = state.scripts.filter((s) => s.id !== button.dataset.scriptDelete);
+      persistScripts();
+      for (const p of state.panes) recomputeIndicators(p);
+      renderScripts();
+      scheduleDraw();
+    });
+  }
 }
 
 function recomputeIndicators(pane) {
@@ -1288,6 +1415,8 @@ setInterval(() => {
 // --- boot ------------------------------------------------------------------
 
 const saved = loadSettings();
+state.scripts = readJSON('opencandle.scripts', []).filter((s) => s && s.id && s.name && s.source);
+buildScriptUI();
 buildToolRail();
 buildIndicatorUI();
 buildIntervalButtons();

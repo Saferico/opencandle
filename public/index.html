@@ -47,6 +47,7 @@
           <button data-panel="trades">Trades</button>
           <button data-panel="book">Book</button>
           <button data-panel="alerts">Alerts</button>
+          <button data-panel="script">Script</button>
         </div>
         <div class="panels">
           <div class="panel" data-panel="indicators">
@@ -90,6 +91,22 @@
             <h3>Order book</h3>
             <div id="book" class="book"></div>
             <p class="hint" id="book-note">Live depth from the same public source as the candles. Refreshes every 2 seconds while this tab is open.</p>
+          </div>
+
+          <div class="panel" data-panel="script" hidden>
+            <h3>Custom indicators</h3>
+            <div class="script-form">
+              <input id="script-name" placeholder="name, e.g. EMA spread" aria-label="Indicator name" />
+              <textarea id="script-source" spellcheck="false" rows="9" aria-label="Indicator source"></textarea>
+              <label class="inline"><input type="checkbox" id="script-pane" /> draw in its own pane</label>
+              <div class="script-actions">
+                <button id="script-add">Add indicator</button>
+                <select id="script-example" aria-label="Load an example"></select>
+              </div>
+              <p class="script-error" id="script-error"></p>
+            </div>
+            <div id="script-list"></div>
+            <p class="hint">A script is plain JavaScript defining <code>function calc(data, helpers)</code> and returning an array of numbers, or <code>{ pane: true, lines: [{ values }] }</code>. It runs in this page against the candles you loaded. <code>data</code> has open, high, low, close, volume and time; <code>helpers</code> has sma, ema, rsi, macd, stdev, bollinger, vwap, atr and stochastic.</p>
           </div>
 
           <div class="panel" data-panel="alerts" hidden>
