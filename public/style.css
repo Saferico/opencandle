@@ -137,12 +137,28 @@ main {
 .rail button.active { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
 .rail .spacer { flex: 1; }
 
-.chart-wrap { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.chart-wrap .pane { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
-.chart-wrap .pane canvas { flex: 1 1 auto; min-height: 0; }
-.pane-bar { display: flex; align-items: center; gap: 10px; padding: 3px 8px; background: #0e131a; border-top: 1px solid var(--line); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
-.pane-bar .intervals button { padding: 2px 7px; font-size: 11px; }
-#split-toggle.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.chart-wrap { position: relative; min-width: 0; min-height: 0; display: grid; gap: 1px; background: var(--line); }
+.chart-wrap.grid-1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.chart-wrap.grid-2 { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+.chart-wrap.grid-3 { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr 1fr; }
+.chart-wrap.grid-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.chart-wrap .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); outline: 1px solid transparent; }
+.chart-wrap .pane.active { outline-color: rgba(240, 185, 11, 0.28); }
+.chart-wrap .pane canvas { flex: 1 1 auto; min-height: 0; display: block; width: 100%; }
+.pane-bar { display: flex; align-items: center; gap: 10px; padding: 2px 8px; background: #0e131a; border-bottom: 1px solid var(--line); font-size: 10.5px; letter-spacing: 0.5px; color: var(--muted); min-height: 24px; }
+.pane-symbol { font-weight: 700; color: var(--text); letter-spacing: 0.4px; }
+.pane-quote { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+.pane-quote.up { color: var(--up); }
+.pane-quote.down { color: var(--down); }
+.pane-bar .intervals { display: flex; gap: 1px; }
+.pane-bar .intervals button { padding: 1px 6px; font-size: 10.5px; border: 0; background: transparent; color: var(--muted); }
+.pane-bar .intervals button.active { color: var(--accent); background: var(--accent-soft); }
+.pane-close { border: 0; background: transparent; color: var(--muted); padding: 0 4px; font-size: 13px; }
+.pane-close:hover { color: var(--down); }
+.layout-picker { display: flex; gap: 2px; }
+.layout-picker button { padding: 3px 8px; font-size: 11px; color: var(--muted); }
+.layout-picker button.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.panel-tag { color: var(--muted); font-weight: 500; letter-spacing: 0.4px; }
 #chart { display: block; width: 100%; height: 100%; cursor: crosshair; }
 
 .sidebar {

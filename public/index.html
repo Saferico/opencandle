@@ -16,7 +16,11 @@
         <datalist id="symbol-list"></datalist>
         <button type="submit">Load</button>
       </form>
-      <button id="split-toggle" title="Add a second timeframe pane">Split</button>
+      <div class="layout-picker" id="layout" title="Chart panes">
+        <button data-layout="1">1</button>
+        <button data-layout="2">2</button>
+        <button data-layout="4">4</button>
+      </div>
       <select id="chart-type" aria-label="Chart type">
         <option value="candles">Candles</option>
         <option value="line">Line</option>
@@ -34,16 +38,7 @@
     <main>
       <aside class="rail" id="tool-rail"></aside>
 
-      <section class="chart-wrap" id="chart-wrap">
-        <div class="pane"><canvas id="chart"></canvas></div>
-        <div class="pane" id="pane2" hidden>
-          <div class="pane-bar">
-            <span>second timeframe</span>
-            <div class="intervals" id="intervals2"></div>
-          </div>
-          <canvas id="chart2"></canvas>
-        </div>
-      </section>
+      <section class="chart-wrap grid-1" id="chart-wrap"></section>
 
       <aside class="sidebar" id="sidebar">
         <div class="tabs" id="tabs">
@@ -63,7 +58,7 @@
           </div>
 
           <div class="panel" data-panel="paper" hidden>
-            <h3>Paper account</h3>
+            <h3>Paper account <span id="paper-symbol" class="panel-tag"></span></h3>
             <div class="row"><span>Equity</span><b id="p-equity">-</b></div>
             <div class="row"><span>Cash</span><b id="p-cash">-</b></div>
             <div class="row"><span>Position</span><b id="p-position">flat</b></div>
