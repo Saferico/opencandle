@@ -959,7 +959,9 @@ export class Chart {
       }${change.toFixed(2)}%`;
       ctx.fillText(text, x, y);
     }
-    // indicator readouts on a second line: one entry per indicator
+    // indicator readouts on a second line, only when the pane has room for it
+    const paneHeight = L.panes[0].bottom - L.panes[0].top;
+    if (paneHeight < 230) return;
     let iy = y + 16;
     let ix = L.plotX0 + 8;
     ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
