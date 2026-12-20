@@ -4,12 +4,31 @@
   "description": "Self-hosted open-source charting workbench: candlesticks, indicators, drawing tools, bar replay and paper trading. No account, no API key, no cloud.",
   "type": "module",
   "license": "MIT",
-  "bin": { "opencandle": "./server.js" },
+  "bin": {
+    "opencandle": "./server.js"
+  },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "build": "node build.mjs"
   },
-  "engines": { "node": ">=20" },
-  "keywords": ["tradingview-alternative", "charting", "candlestick", "technical-analysis", "paper-trading", "self-hosted"],
-  "files": ["server.js", "lib/", "public/", "README.md", "LICENSE"]
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "tradingview-alternative",
+    "charting",
+    "candlestick",
+    "technical-analysis",
+    "paper-trading",
+    "self-hosted"
+  ],
+  "files": [
+    "server.js",
+    "lib/",
+    "public/",
+    "dist/",
+    "README.md",
+    "LICENSE"
+  ]
 }

@@ -5,6 +5,7 @@ import { Chart, formatPrice, formatTime } from './chart.js';
 import { INDICATOR_DEFS, computeIndicator, vwap } from './indicators.js';
 import { PaperAccount, DEFAULT_BALANCE } from './paper.js';
 import { runScript, SCRIPT_EXAMPLES } from './scripts.js';
+import { data, dataMode } from './data.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -555,9 +556,7 @@ async function loadPane(pane) {
   pane.loading = true;
   setStatus('loading candles...');
   try {
-    const res = await fetch(`/api/candles?symbol=${encodeURIComponent(pane.symbol)}&interval=${pane.interval}&limit=800`);
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    const body = await data.candles({ symbol: pane.symbol, interval: pane.interval, limit: 800 });
     pane.candles = body.candles;
     pane.sourceLabel = `${body.label} · ${body.symbol}`;
     pane.chart.setLabel(body.symbol, pane.interval);
@@ -593,37 +592,34 @@ function closeStream(pane) {
 
 function openStream(pane) {
   closeStream(pane);
-  const url = `/api/stream?symbol=${encodeURIComponent(pane.symbol)}&interval=${pane.interval}`;
-  const stream = new EventSource(url);
-  pane.stream = stream;
-  stream.addEventListener('ready', () => {
-    state.streamMode = 'websocket';
-    if (pane === activePane() && !state.replay.active) setStreamBadge('live', 'live');
-  });
-  stream.addEventListener('status', (event) => {
-    const data = JSON.parse(event.data);
-    state.streamMode = data.mode;
-    if (pane === activePane() && !state.replay.active) {
-      setStreamBadge(data.mode === 'websocket' ? 'live' : 'polling', data.mode === 'websocket' ? 'live ws' : 'polling');
-    }
-  });
-  stream.addEventListener('candle', (event) => {
-    if (state.replay.active || state.tick.active) return;
-    const candle = JSON.parse(event.data);
-    if (pane.chart.upsertCandle(candle)) {
-      pane.candles = pane.chart.candles;
-      recomputeIndicators(pane);
-      updatePaneQuote(pane);
-      if (pane === activePane()) {
-        updateHeaderQuote();
-        updatePaperPanel();
-      }
-      scheduleDraw();
-    }
-  });
-  stream.addEventListener('error', () => {
-    if (pane === activePane()) setStreamBadge('error', 'stream lost');
-  });
+  pane.stream = data.stream(
+    { symbol: pane.symbol, interval: pane.interval },
+    {
+      onReady: () => {
+        state.streamMode = 'websocket';
+        if (pane === activePane() && !state.replay.active) setStreamBadge('live', 'live');
+      },
+      onStatus: (mode) => {
+        state.streamMode = mode;
+        if (pane === activePane() && !state.replay.active) {
+          setStreamBadge(mode === 'websocket' ? 'live' : mode === 'error' ? 'error' : 'polling', mode === 'websocket' ? 'live ws' : mode === 'error' ? 'stream lost' : 'polling');
+        }
+      },
+      onCandle: (candle) => {
+        if (state.replay.active || state.tick.active) return;
+        if (pane.chart.upsertCandle(candle)) {
+          pane.candles = pane.chart.candles;
+          recomputeIndicators(pane);
+          updatePaneQuote(pane);
+          if (pane === activePane()) {
+            updateHeaderQuote();
+            updatePaperPanel();
+          }
+          scheduleDraw();
+        }
+      },
+    },
+  );
 }
 
 function updatePaneQuote(pane) {
@@ -919,9 +915,7 @@ async function startTickReplay() {
   const pane = activePane();
   setStatus('loading trades...');
   try {
-    const res = await fetch(`/api/ticks?symbol=${encodeURIComponent(pane.symbol)}&pages=8`);
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    const body = await data.ticks({ symbol: pane.symbol, pages: 8 });
     const ticks = body.ticks || [];
     if (ticks.length < 20) throw new Error('not enough trades to replay yet');
     const ms = INTERVAL_MS[pane.interval];
@@ -1225,9 +1219,7 @@ function setBookVisible(visible) {
 async function refreshBook() {
   if (!state.bookVisible) return;
   try {
-    const res = await fetch(`/api/depth?symbol=${encodeURIComponent(activePane().symbol)}&limit=20`);
-    const body = await res.json();
-    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    const body = await data.depth({ symbol: activePane().symbol, limit: 20 });
     renderBook(body);
   } catch (err) {
     $('#book').innerHTML = `<p class="empty">${err.message}</p>`;
@@ -1312,8 +1304,7 @@ $('#symbol-input').addEventListener('input', (event) => {
   const query = event.target.value.trim();
   symbolTimer = setTimeout(async () => {
     try {
-      const res = await fetch(`/api/symbols?q=${encodeURIComponent(query)}`);
-      const body = await res.json();
+      const body = await data.symbols(query);
       $('#symbol-list').innerHTML = (body.symbols || []).map((s) => `<option value="${s.symbol}"></option>`).join('');
     } catch {
       /* suggestions are a convenience, not a dependency */
@@ -1435,6 +1426,7 @@ setActive(state.panes[0]);
 refreshPanels();
 
 window.opencandle = {
+  dataMode,
   state,
   activePane,
   setLayout,

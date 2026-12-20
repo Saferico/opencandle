@@ -1,0 +1,122 @@
+// One data interface, two backends.
+//  - "server": the Node process proxies the public exchanges (default when the
+//    page is served over http).
+//  - "direct": the page talks to the public exchanges itself, which is what the
+//    single-file build uses when you open it from disk. No server, no key.
+//
+// Both return the same shapes, so the rest of the app never knows which is live.
+
+const isDirect = () => typeof location !== 'undefined' && (location.protocol === 'file:' || window.OPEN_CANDLE_DIRECT === true);
+
+async function getJSON(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+  return body;
+}
+
+// --- server backend --------------------------------------------------------
+
+const serverBackend = {
+  name: 'server',
+  candles: (params) => {
+    const qs = new URLSearchParams({ symbol: params.symbol, interval: params.interval, limit: String(params.limit || 800) });
+    return getJSON(`/api/candles?${qs}`);
+  },
+  depth: (params) => getJSON(`/api/depth?${new URLSearchParams({ symbol: params.symbol, limit: String(params.limit || 20) })}`),
+  ticks: (params) => getJSON(`/api/ticks?${new URLSearchParams({ symbol: params.symbol, pages: String(params.pages || 8) })}`),
+  symbols: (query) => getJSON(`/api/symbols?q=${encodeURIComponent(query || '')}`),
+  stream({ symbol, interval }, handlers) {
+    const url = `/api/stream?${new URLSearchParams({ symbol, interval })}`;
+    const source = new EventSource(url);
+    source.addEventListener('ready', (event) => handlers.onReady && handlers.onReady(JSON.parse(event.data)));
+    source.addEventListener('status', (event) => handlers.onStatus && handlers.onStatus(JSON.parse(event.data).mode));
+    source.addEventListener('candle', (event) => handlers.onCandle(JSON.parse(event.data)));
+    source.addEventListener('error', () => handlers.onStatus && handlers.onStatus('error'));
+    return { close: () => source.close() };
+  },
+};
+
+// --- direct backend --------------------------------------------------------
+
+let providersPromise = null;
+function providers() {
+  if (!providersPromise) providersPromise = import('../lib/providers.js');
+  return providersPromise;
+}
+
+const directBackend = {
+  name: 'direct',
+  async candles(params) {
+    const p = await providers();
+    return p.getCandles({ symbol: params.symbol, interval: params.interval, limit: params.limit || 800 });
+  },
+  async depth(params) {
+    const p = await providers();
+    return p.getDepth({ symbol: params.symbol, limit: params.limit || 20 });
+  },
+  async ticks(params) {
+    const p = await providers();
+    return p.getAggTrades({ symbol: params.symbol, pages: params.pages || 8 });
+  },
+  async symbols(query) {
+    const p = await providers();
+    const symbols = await p.searchSymbols(query, 12);
+    return { symbols };
+  },
+  async stream({ symbol, interval }, handlers) {
+    const p = await providers();
+    const sym = p.normalizeSymbol(symbol);
+    let closed = false;
+    let socket = null;
+    let pollTimer = null;
+
+    const poll = async () => {
+      if (closed) return;
+      try {
+        const result = await p.getCandles({ symbol, interval, limit: 2 });
+        const last = result.candles[result.candles.length - 1];
+        if (last) handlers.onCandle(last);
+      } catch {
+        /* transient */
+      }
+    };
+
+    if (sym) {
+      handlers.onReady && handlers.onReady({ provider: 'binance', label: 'Binance', symbol: sym.pair, interval });
+      try {
+        socket = new WebSocket(`wss://data-stream.binance.vision/ws/${(sym.base + sym.quote).toLowerCase()}@kline_${interval}`);
+        socket.addEventListener('open', () => handlers.onStatus && handlers.onStatus('websocket'));
+        socket.addEventListener('message', (event) => {
+          try {
+            const parsed = JSON.parse(event.data);
+            const k = parsed && parsed.k;
+            if (k) handlers.onCandle({ t: Number(k.t), o: Number(k.o), h: Number(k.h), l: Number(k.l), c: Number(k.c), v: Number(k.v) });
+          } catch {
+            /* ignore malformed frame */
+          }
+        });
+        const fallback = () => handlers.onStatus && handlers.onStatus('polling');
+        socket.addEventListener('error', fallback);
+        socket.addEventListener('close', fallback);
+      } catch {
+        handlers.onStatus && handlers.onStatus('polling');
+      }
+    }
+    pollTimer = setInterval(poll, 6000);
+    return {
+      close() {
+        closed = true;
+        clearInterval(pollTimer);
+        try {
+          if (socket) socket.close();
+        } catch {
+          /* already gone */
+        }
+      },
+    };
+  },
+};
+
+export const data = isDirect() ? directBackend : serverBackend;
+export const dataMode = data.name;

@@ -1,0 +1,4090 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenCandle - self-hosted charting and paper trading</title>
+    <meta name="description" content="Open-source charting workbench: candlesticks, indicators, drawing tools, bar replay and paper trading. Runs locally. No account, no API key." />
+    <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNyIgZmlsbD0iIzBiMGUxMSIvPjxyZWN0IHg9IjkiIHk9IjciIHdpZHRoPSI2IiBoZWlnaHQ9IjE4IiByeD0iMSIgZmlsbD0iIzI2YTY5YSIvPjxyZWN0IHg9IjExIiB5PSI0IiB3aWR0aD0iMiIgaGVpZ2h0PSIyNCIgZmlsbD0iIzI2YTY5YSIvPjxyZWN0IHg9IjE4IiB5PSIxMSIgd2lkdGg9IjYiIGhlaWdodD0iMTIiIHJ4PSIxIiBmaWxsPSIjZWY1MzUwIi8+PHJlY3QgeD0iMjAiIHk9IjgiIHdpZHRoPSIyIiBoZWlnaHQ9IjE4IiBmaWxsPSIjZWY1MzUwIi8+PC9zdmc+Cg==" />
+    <style>
+:root {
+  --bg: #0b0e11;
+  --bg-soft: #11161d;
+  --panel: #141a23;
+  --line: #1f2836;
+  --text: #d6dde7;
+  --muted: #8b97a8;
+  --up: #26a69a;
+  --down: #ef5350;
+  --accent: #f0b90b;
+  --accent-soft: rgba(240, 185, 11, 0.14);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+  display: grid;
+  grid-template-rows: 52px 1fr 46px;
+  height: 100vh;
+  overflow: hidden;
+}
+
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+button:hover { border-color: #33415a; background: #18202b; }
+button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+input[type="number"], input[type="text"], input:not([type]) {
+  background: #0e131a;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+  min-width: 0;
+}
+
+input:focus { outline: 1px solid #3a4a63; }
+
+/* top bar */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 12px;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: 0.2px; white-space: nowrap; }
+.brand .logo { color: var(--accent); font-size: 16px; }
+.tag {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.symbol-form { display: flex; gap: 6px; }
+.symbol-form input { width: 132px; text-transform: uppercase; letter-spacing: 0.4px; }
+
+#chart-type {
+  background: #0e131a;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#shortcuts-toggle { padding: 2px 8px; font-size: 11px; color: var(--muted); }
+
+.intervals { display: flex; gap: 2px; }
+.intervals button { padding: 4px 8px; border-radius: 4px; background: transparent; border-color: transparent; color: var(--muted); }
+.intervals button.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+.quote { display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
+.quote #last-price { font-size: 15px; font-weight: 700; }
+.quote .chg { font-size: 12px; color: var(--muted); }
+.quote .chg.up { color: var(--up); }
+.quote .chg.down { color: var(--down); }
+
+.source { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+.source .dot::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #55606f;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.source .dot.live::before { background: var(--up); }
+.source .dot.polling::before { background: var(--accent); }
+.source .dot.error::before { background: var(--down); }
+
+/* layout */
+main {
+  display: grid;
+  grid-template-columns: 46px 1fr 312px;
+  min-height: 0;
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 6px;
+  background: var(--bg-soft);
+  border-right: 1px solid var(--line);
+}
+
+.rail button { padding: 6px 0; font-size: 15px; line-height: 1; background: transparent; border-color: transparent; color: var(--muted); }
+.rail button:hover { color: var(--text); }
+.rail button.active { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+.rail .spacer { flex: 1; }
+
+.chart-wrap { position: relative; min-width: 0; min-height: 0; display: grid; gap: 1px; background: var(--line); }
+.chart-wrap.grid-1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.chart-wrap.grid-2 { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+.chart-wrap.grid-3 { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr 1fr; }
+.chart-wrap.grid-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.chart-wrap .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); outline: 1px solid transparent; }
+.chart-wrap .pane.active { outline-color: rgba(240, 185, 11, 0.28); }
+.chart-wrap .pane canvas { flex: 1 1 auto; min-height: 0; display: block; width: 100%; }
+.pane-bar { display: flex; align-items: center; gap: 10px; padding: 2px 8px; background: #0e131a; border-bottom: 1px solid var(--line); font-size: 10.5px; letter-spacing: 0.5px; color: var(--muted); min-height: 24px; }
+.pane-symbol { font-weight: 700; color: var(--text); letter-spacing: 0.4px; }
+.pane-quote { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+.pane-quote.up { color: var(--up); }
+.pane-quote.down { color: var(--down); }
+.pane-bar .intervals { display: flex; gap: 1px; }
+.pane-bar .intervals button { padding: 1px 6px; font-size: 10.5px; border: 0; background: transparent; color: var(--muted); }
+.pane-bar .intervals button.active { color: var(--accent); background: var(--accent-soft); }
+.pane-close { border: 0; background: transparent; color: var(--muted); padding: 0 4px; font-size: 13px; }
+.pane-close:hover { color: var(--down); }
+.layout-picker { display: flex; gap: 2px; }
+.layout-picker button { padding: 3px 8px; font-size: 11px; color: var(--muted); }
+.layout-picker button.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.panel-tag { color: var(--muted); font-weight: 500; letter-spacing: 0.4px; }
+#chart { display: block; width: 100%; height: 100%; cursor: crosshair; }
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-soft);
+  border-left: 1px solid var(--line);
+  min-height: 0;
+}
+
+.tabs { display: flex; border-bottom: 1px solid var(--line); }
+.tabs button { flex: 1; border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 9px 0; font-size: 12px; }
+.tabs button.active { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+
+.panels { flex: 1; overflow: auto; padding: 12px; }
+.panel[hidden] { display: none; }
+.panel h3 { margin: 0 0 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
+
+.ind { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #171e28; }
+.ind:last-child { border-bottom: 0; }
+.ind .swatch { width: 8px; height: 8px; border-radius: 2px; }
+.ind label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.ind input[type="number"] { width: 52px; padding: 3px 5px; text-align: right; font-size: 12px; }
+.ind .params { display: flex; gap: 4px; align-items: center; }
+.ind .params span { color: var(--muted); font-size: 11px; }
+
+.row { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 0; font-variant-numeric: tabular-nums; }
+.row span { color: var(--muted); }
+.row b { font-weight: 600; }
+.row b.up { color: var(--up); }
+.row b.down { color: var(--down); }
+
+.order { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0 8px; }
+.order .qty { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; }
+.order .qty input { flex: 1; }
+.order .quick { grid-column: 1 / -1; display: flex; gap: 4px; }
+.order .quick button { flex: 1; padding: 3px 0; font-size: 11px; color: var(--muted); }
+.order button.buy { background: rgba(38, 166, 154, 0.16); border-color: rgba(38, 166, 154, 0.5); color: #4fd1c5; font-weight: 600; }
+.order button.sell { background: rgba(239, 83, 80, 0.14); border-color: rgba(239, 83, 80, 0.5); color: #ff8a87; font-weight: 600; }
+.order button.buy:hover { background: rgba(38, 166, 154, 0.26); }
+.order button.sell:hover { background: rgba(239, 83, 80, 0.24); }
+
+.danger { width: 100%; margin-top: 6px; color: #ff9d9a; border-color: rgba(239, 83, 80, 0.35); background: transparent; }
+.danger:hover { background: rgba(239, 83, 80, 0.12); }
+
+.hint { color: var(--muted); font-size: 11px; margin: 10px 0 0; }
+
+.trade { padding: 7px 0; border-bottom: 1px solid #151c25; }
+.trade-top { display: flex; align-items: baseline; gap: 7px; font-variant-numeric: tabular-nums; }
+.trade .side { font-size: 10px; font-weight: 700; letter-spacing: 0.5px; padding: 1px 5px; border-radius: 3px; }
+.trade .side.buy { color: #4fd1c5; background: rgba(38, 166, 154, 0.16); }
+.trade .side.sell { color: #ff8a87; background: rgba(239, 83, 80, 0.14); }
+.trade .qty { font-weight: 600; }
+.trade .px { color: var(--muted); }
+.trade .pnl { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 12px; }
+.trade .pnl.up { color: var(--up); }
+.trade .pnl.down { color: var(--down); }
+.trade .pnl.flat { color: var(--muted); font-size: 11px; }
+.trade-meta { color: var(--muted); font-size: 10.5px; margin-top: 2px; }
+.empty { color: var(--muted); font-size: 12px; padding: 16px 0; text-align: center; }
+
+/* replay bar */
+.replay-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  background: var(--bg-soft);
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.replay-bar .controls { display: flex; align-items: center; gap: 8px; }
+.replay-bar #replay-status { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 132px; }
+.replay-bar .replay-note { color: var(--muted); }
+.replay-bar .right { margin-left: auto; display: flex; gap: 8px; align-items: center; color: var(--muted); }
+.replay-bar .right a { color: var(--muted); text-decoration: none; }
+.replay-bar .right a:hover { color: var(--text); }
+.replay-bar .right a.promo { color: #c9a227; }
+.replay-bar .right a.promo:hover { color: var(--accent); }
+.replay-bar.armed { background: #1b1508; border-top-color: #4a3a10; }
+[hidden] { display: none !important; }
+
+.sidebar-toggle { display: none; padding: 4px 9px; }
+
+@media (max-width: 900px) {
+  .sidebar-toggle { display: inline-block; }
+  main { grid-template-columns: 40px 1fr; }
+  .sidebar { position: absolute; right: 0; top: 52px; bottom: 46px; width: 280px; transform: translateX(100%); transition: transform 0.15s; z-index: 5; }
+  .sidebar.open { transform: none; }
+}
+
+/* order book */
+.book { font-variant-numeric: tabular-nums; font-size: 11.5px; }
+.book-row { position: relative; display: flex; justify-content: space-between; padding: 2px 4px; }
+.book-row span { position: relative; z-index: 1; }
+.book-row .bar { position: absolute; top: 1px; bottom: 1px; right: 0; z-index: 0; opacity: 0.22; }
+.book-row.ask { color: #ff9d9a; }
+.book-row.bid { color: #6fe3d6; }
+.book-row.ask .bar { background: var(--down); }
+.book-row.bid .bar { background: var(--up); }
+.book-spread { display: flex; justify-content: space-between; padding: 5px 4px; margin: 3px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+
+/* alerts */
+.alert-form { display: flex; gap: 6px; margin-bottom: 8px; }
+.alert-form input { flex: 1; }
+.alert-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #151c25; font-variant-numeric: tabular-nums; }
+.alert-item .dir { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); width: 44px; }
+.alert-item .px { font-weight: 600; }
+.alert-item.done { opacity: 0.55; }
+.alert-item .state { margin-left: auto; font-size: 10.5px; color: var(--muted); }
+.alert-item button { padding: 2px 6px; font-size: 11px; }
+
+/* toast */
+.toast {
+  position: fixed;
+  right: 18px;
+  bottom: 60px;
+  max-width: 320px;
+  background: #1b2230;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  font-size: 12.5px;
+  z-index: 20;
+}
+.toast strong { color: var(--accent); }
+
+.shortcuts {
+  position: fixed;
+  right: 18px;
+  bottom: 58px;
+  width: 330px;
+  background: #141a23;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
+  z-index: 21;
+  font-size: 12px;
+}
+.shortcuts h4 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.7px; text-transform: uppercase; color: var(--muted); }
+.shortcuts .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; }
+.shortcuts .keys span { color: var(--muted); }
+.shortcuts .keys b { color: var(--text); font-weight: 600; margin-right: 4px; }
+
+/* custom indicator scripts */
+.script-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.script-form input[type="text"], .script-form input:not([type]) { width: 100%; }
+.script-form textarea {
+  width: 100%;
+  background: #0e131a;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: #cfe0f5;
+  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 6px 8px;
+  resize: vertical;
+}
+.script-form .inline { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; }
+.script-actions { display: flex; gap: 6px; }
+.script-actions select { flex: 1; background: #0e131a; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); padding: 4px 6px; font-size: 11.5px; }
+.script-error { color: #ff8a87; font-size: 11px; margin: 0; min-height: 14px; }
+.script-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #151c25; font-size: 12px; }
+.script-item .swatch { width: 8px; height: 8px; border-radius: 2px; }
+.script-item .name { flex: 1; }
+.script-item .tag { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.script-item button { padding: 2px 6px; font-size: 11px; }
+.panel code { background: #0e131a; border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; font-size: 10.5px; }
+
+</style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand"><span class="logo">&#9639;</span>OpenCandle<span class="tag">paper only</span></div>
+      <form class="symbol-form" id="symbol-form">
+        <input id="symbol-input" list="symbol-list" autocomplete="off" spellcheck="false" value="BTCUSDT" aria-label="Symbol" />
+        <datalist id="symbol-list"></datalist>
+        <button type="submit">Load</button>
+      </form>
+      <div class="layout-picker" id="layout" title="Chart panes">
+        <button data-layout="1">1</button>
+        <button data-layout="2">2</button>
+        <button data-layout="4">4</button>
+      </div>
+      <select id="chart-type" aria-label="Chart type">
+        <option value="candles">Candles</option>
+        <option value="line">Line</option>
+        <option value="area">Area</option>
+      </select>
+      <div class="intervals" id="intervals"></div>
+      <div class="quote"><span id="last-price">-</span><span class="chg" id="last-change">-</span></div>
+      <button id="sidebar-toggle" class="sidebar-toggle" title="Panels">&#9776;</button>
+      <div class="source">
+        <span id="source-badge">-</span>
+        <span class="dot" id="stream-badge">connecting</span>
+      </div>
+    </header>
+
+    <main>
+      <aside class="rail" id="tool-rail"></aside>
+
+      <section class="chart-wrap grid-1" id="chart-wrap"></section>
+
+      <aside class="sidebar" id="sidebar">
+        <div class="tabs" id="tabs">
+          <button data-panel="indicators" class="active">Indicators</button>
+          <button data-panel="paper">Paper</button>
+          <button data-panel="trades">Trades</button>
+          <button data-panel="book">Book</button>
+          <button data-panel="alerts">Alerts</button>
+          <button data-panel="script">Script</button>
+        </div>
+        <div class="panels">
+          <div class="panel" data-panel="indicators">
+            <h3>Overlays</h3>
+            <div id="overlay-list"></div>
+            <h3 style="margin-top: 14px">Panes</h3>
+            <div id="pane-list"></div>
+            <p class="hint">Indicators are computed in your browser from the loaded candles, with no look-ahead.</p>
+          </div>
+
+          <div class="panel" data-panel="paper" hidden>
+            <h3>Paper account <span id="paper-symbol" class="panel-tag"></span></h3>
+            <div class="row"><span>Equity</span><b id="p-equity">-</b></div>
+            <div class="row"><span>Cash</span><b id="p-cash">-</b></div>
+            <div class="row"><span>Position</span><b id="p-position">flat</b></div>
+            <div class="row"><span>Avg entry</span><b id="p-entry">-</b></div>
+            <div class="row"><span>Unrealised</span><b id="p-unrealized">-</b></div>
+            <div class="row"><span>Realised</span><b id="p-realized">-</b></div>
+            <div class="row"><span>Fees paid</span><b id="p-fees">-</b></div>
+            <div class="row"><span>Net P&amp;L</span><b id="p-total">-</b></div>
+            <div class="order">
+              <div class="qty"><input id="order-qty" type="number" step="any" min="0" placeholder="quantity in BTC" aria-label="Order quantity" /></div>
+              <div class="quick">
+                <button data-frac="0.25">25%</button>
+                <button data-frac="0.5">50%</button>
+                <button data-frac="1">Max</button>
+              </div>
+              <button class="buy" id="buy">Buy</button>
+              <button class="sell" id="sell">Sell</button>
+            </div>
+            <button class="danger" id="reset-account">Reset account to 10,000</button>
+            <p class="hint">Virtual money only. Fills happen at the last visible close, 0.1% fee per side. No exchange keys are used anywhere in this app.</p>
+          </div>
+
+          <div class="panel" data-panel="trades" hidden>
+            <h3>Trade log</h3>
+            <div id="trade-log"></div>
+          </div>
+
+          <div class="panel" data-panel="book" hidden>
+            <h3>Order book</h3>
+            <div id="book" class="book"></div>
+            <p class="hint" id="book-note">Live depth from the same public source as the candles. Refreshes every 2 seconds while this tab is open.</p>
+          </div>
+
+          <div class="panel" data-panel="script" hidden>
+            <h3>Custom indicators</h3>
+            <div class="script-form">
+              <input id="script-name" placeholder="name, e.g. EMA spread" aria-label="Indicator name" />
+              <textarea id="script-source" spellcheck="false" rows="9" aria-label="Indicator source"></textarea>
+              <label class="inline"><input type="checkbox" id="script-pane" /> draw in its own pane</label>
+              <div class="script-actions">
+                <button id="script-add">Add indicator</button>
+                <select id="script-example" aria-label="Load an example"></select>
+              </div>
+              <p class="script-error" id="script-error"></p>
+            </div>
+            <div id="script-list"></div>
+            <p class="hint">A script is plain JavaScript defining <code>function calc(data, helpers)</code> and returning an array of numbers, or <code>{ pane: true, lines: [{ values }] }</code>. It runs in this page against the candles you loaded. <code>data</code> has open, high, low, close, volume and time; <code>helpers</code> has sma, ema, rsi, macd, stdev, bollinger, vwap, atr and stochastic.</p>
+          </div>
+
+          <div class="panel" data-panel="alerts" hidden>
+            <h3>Price alerts</h3>
+            <div class="alert-form">
+              <input id="alert-price" type="number" step="any" min="0" placeholder="price" aria-label="Alert price" />
+              <button id="add-alert">Add alert</button>
+            </div>
+            <div id="alert-list"></div>
+            <p class="hint">Alerts fire on the last price, live or during replay. They stay in this browser only.</p>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="replay-bar" id="replay-bar">
+      <button id="replay-toggle">Start bar replay</button>
+      <button id="tick-toggle">Start tick replay</button>
+      <div class="controls" id="tick-controls" hidden>
+        <button id="tick-play">&#9654; Play</button>
+        <button id="tick-step" title="Next trade">Tick &#9654;</button>
+        <span id="tick-status">-</span>
+        <button id="tick-exit">Exit tick replay</button>
+      </div>
+      <div class="controls" id="replay-controls" hidden>
+        <button id="replay-back" title="Step back">&#9664;</button>
+        <button id="replay-play">&#9654; Play</button>
+        <button id="replay-step" title="Step forward">Step &#9654;</button>
+        <span id="replay-status">-</span>
+        <button id="replay-exit">Exit replay</button>
+      </div>
+      <span class="replay-note" id="replay-note">Replay hides the future so you can trade the past bar by bar.</span>
+      <div class="right">
+        <span id="load-status">-</span>
+        <a class="promo" href="https://saferico.com" target="_blank" rel="noreferrer">Before trading a token, check the contract</a>
+        <button id="shortcuts-toggle" title="Keyboard shortcuts">?</button>
+        <a href="https://github.com/Saferico/opencandle" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
+    </footer>
+
+    <div id="shortcuts" class="shortcuts" hidden>
+      <h4>Keyboard</h4>
+      <div class="keys">
+        <span><b>T</b> trendline</span><span><b>R</b> ray</span><span><b>H</b> horizontal level</span>
+        <span><b>V</b> vertical line</span><span><b>B</b> rectangle</span><span><b>F</b> Fibonacci</span>
+        <span><b>M</b> measured move</span><span><b>A</b> arrow</span><span><b>E</b> ellipse</span>
+        <span><b>X</b> text note</span><span><b>P</b> freehand</span><span><b>Del</b> delete selected</span>
+        <span><b>Esc</b> cancel</span><span><b>&larr; &rarr;</b> pan</span><span><b>Wheel</b> zoom</span>
+      </div>
+      <p class="hint">Mouse wheel zooms, drag pans, click a drawing to select it.</p>
+    </div>
+    <div id="toast" class="toast" hidden></div>
+    <script type="module">
+window.OPEN_CANDLE_DIRECT = true;
+const __m = {};
+__m['lib/providers.js'] = (function () {
+
+// Public market-data providers. No API key, no account, no paid plan.
+// Every provider is normalised to the same candle shape: { t, o, h, l, c, v }
+// where t is the candle open time in milliseconds (UTC) and v is base-asset volume.
+
+const INTERVALS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'];
+
+const REQUEST_TIMEOUT_MS = 9000;
+const USER_AGENT = 'opencandle/0.1 (+https://github.com/Saferico/opencandle)';
+
+// Longest first: USDT must win over USD, FDUSD over USD, and so on.
+const QUOTES = ['FDUSD', 'USDT', 'USDC', 'BUSD', 'TUSD', 'USD', 'EUR', 'TRY', 'BTC', 'ETH', 'BNB'];
+
+function normalizeSymbol(input) {
+  if (typeof input !== 'string') return null;
+  const raw = input.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!raw) return null;
+  for (const quote of QUOTES) {
+    if (raw.length > quote.length && raw.endsWith(quote)) {
+      return { base: raw.slice(0, -quote.length), quote, pair: raw };
+    }
+  }
+  // A bare base asset ("ETH") is read as a USDT pair, which is what most people mean.
+  return { base: raw, quote: 'USDT', pair: raw + 'USDT' };
+}
+
+const num = (value) => {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+function candle(t, o, h, l, c, v) {
+  const out = { t: num(t), o: num(o), h: num(h), l: num(l), c: num(c), v: num(v) ?? 0 };
+  if (out.t == null || out.o == null || out.h == null || out.l == null || out.c == null) return null;
+  return out;
+}
+
+function sortAndTrim(candles, limit) {
+  const seen = new Set();
+  const out = [];
+  for (const c of candles) {
+    if (!c || seen.has(c.t)) continue;
+    seen.add(c.t);
+    out.push(c);
+  }
+  out.sort((a, b) => a.t - b.t);
+  return limit && out.length > limit ? out.slice(-limit) : out;
+}
+
+// --- Binance ---------------------------------------------------------------
+// data-api.binance.vision is Binance's public market-data host (no key, no
+// account, not geo-blocked the way api.binance.com can be). api.binance.com is
+// the fallback.
+
+function parseBinanceKlines(rows) {
+  if (!Array.isArray(rows)) return [];
+  return sortAndTrim(rows.map((r) => (Array.isArray(r) ? candle(r[0], r[1], r[2], r[3], r[4], r[5]) : null)));
+}
+
+const BINANCE_HOSTS = ['https://data-api.binance.vision', 'https://api.binance.com'];
+
+const binance = {
+  label: 'Binance',
+  intervals: { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', '1d': '1d', '1w': '1w' },
+  maxLimit: 1000,
+  market: (sym) => sym.base + sym.quote,
+  async fetch(sym, interval, limit) {
+    const market = binance.market(sym);
+    let lastError;
+    for (const host of BINANCE_HOSTS) {
+      const url = `${host}/api/v3/klines?symbol=${encodeURIComponent(market)}&interval=${interval}&limit=${limit}`;
+      try {
+        const res = await fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        if (!res.ok) {
+          lastError = new Error(`binance ${host} HTTP ${res.status}`);
+          continue;
+        }
+        const candles = parseBinanceKlines(await res.json());
+        if (candles.length) return candles;
+        lastError = new Error('binance returned no candles');
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError ?? new Error('binance unreachable');
+  },
+  async depth(sym, limit) {
+    const market = binance.market(sym);
+    let lastError;
+    for (const host of BINANCE_HOSTS) {
+      try {
+        const res = await fetch(`${host}/api/v3/depth?symbol=${encodeURIComponent(market)}&limit=${limit}`, {
+          headers: { 'user-agent': USER_AGENT },
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+        if (!res.ok) {
+          lastError = new Error(`binance depth HTTP ${res.status}`);
+          continue;
+        }
+        return parseBook(await res.json());
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError ?? new Error('binance depth unreachable');
+  },
+  streamUrl(sym, interval) {
+    return `wss://data-stream.binance.vision/ws/${(sym.base + sym.quote).toLowerCase()}@kline_${interval}`;
+  },
+  parseStream(payload) {
+    const k = payload && payload.k;
+    if (!k) return null;
+    return candle(k.t, k.o, k.h, k.l, k.c, k.v);
+  },
+};
+
+// --- OKX -------------------------------------------------------------------
+
+function parseOkx(data) {
+  if (!Array.isArray(data)) return [];
+  // OKX returns newest first: [ts, o, h, l, c, vol, volCcy, volCcyQuote, confirm]
+  return sortAndTrim(data.map((r) => (Array.isArray(r) ? candle(r[0], r[1], r[2], r[3], r[4], r[5]) : null)));
+}
+
+const okx = {
+  label: 'OKX',
+  async depth(sym, limit) {
+    const url = `https://www.okx.com/api/v5/market/books?instId=${encodeURIComponent(okx.market(sym))}&sz=${limit}`;
+    const res = await fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`okx depth HTTP ${res.status}`);
+    const body = await res.json();
+    if (body.code !== '0' || !body.data || !body.data[0]) throw new Error(`okx depth error ${body.code}`);
+    return parseBook({ bids: body.data[0].bids, asks: body.data[0].asks });
+  },
+  intervals: { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1H', '4h': '4H', '1d': '1D', '1w': '1W' },
+  maxLimit: 300,
+  market: (sym) => `${sym.base}-${sym.quote}`,
+  async fetch(sym, interval, limit) {
+    const bar = okx.intervals[interval];
+    const url = `https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(okx.market(sym))}&bar=${bar}&limit=${limit}`;
+    const res = await fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`okx HTTP ${res.status}`);
+    const body = await res.json();
+    if (body.code !== '0') throw new Error(`okx error ${body.code}: ${body.msg || 'unknown'}`);
+    const candles = parseOkx(body.data);
+    if (!candles.length) throw new Error('okx returned no candles');
+    return candles;
+  },
+};
+
+// --- Kraken ----------------------------------------------------------------
+
+function parseKraken(result) {
+  if (!result || typeof result !== 'object') return [];
+  const rows = Object.values(result).find((value) => Array.isArray(value) && Array.isArray(value[0]));
+  if (!rows) return [];
+  // [time(sec), open, high, low, close, vwap, volume, count]
+  return sortAndTrim(rows.map((r) => (Array.isArray(r) ? candle(num(r[0]) * 1000, r[1], r[2], r[3], r[4], r[6]) : null)));
+}
+
+const KRAKEN_BASE = { BTC: 'XBT' };
+const KRAKEN_QUOTES = new Set(['USD', 'USDT', 'EUR']);
+
+const kraken = {
+  label: 'Kraken',
+  async depth(sym, limit) {
+    const url = `https://api.kraken.com/0/public/Depth?pair=${encodeURIComponent(kraken.market(sym))}&count=${limit}`;
+    const res = await fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`kraken depth HTTP ${res.status}`);
+    const body = await res.json();
+    if (Array.isArray(body.error) && body.error.length) throw new Error(`kraken depth error: ${body.error[0]}`);
+    const book = Object.values(body.result || {}).find((v) => v && Array.isArray(v.bids));
+    if (!book) throw new Error('kraken depth empty');
+    return parseBook({ bids: book.bids, asks: book.asks });
+  },
+  intervals: { '1m': 1, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240, '1d': 1440, '1w': 10080 },
+  maxLimit: 720,
+  market: (sym) => (KRAKEN_BASE[sym.base] || sym.base) + sym.quote,
+  supported(sym) {
+    return KRAKEN_QUOTES.has(sym.quote);
+  },
+  async fetch(sym, interval, limit) {
+    const pair = kraken.market(sym);
+    const url = `https://api.kraken.com/0/public/OHLC?pair=${encodeURIComponent(pair)}&interval=${kraken.intervals[interval]}`;
+    const res = await fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`kraken HTTP ${res.status}`);
+    const body = await res.json();
+    if (Array.isArray(body.error) && body.error.length) throw new Error(`kraken error: ${body.error[0]}`);
+    const candles = parseKraken(body.result);
+    if (!candles.length) throw new Error('kraken returned no candles');
+    return candles.slice(-limit);
+  },
+};
+
+// --- Coinbase --------------------------------------------------------------
+
+function parseCoinbase(candles) {
+  if (!Array.isArray(candles)) return [];
+  return sortAndTrim(
+    candles.map((r) => (r ? candle(num(r.start) * 1000, r.open, r.high, r.low, r.close, r.volume) : null)),
+  );
+}
+
+const coinbase = {
+  label: 'Coinbase',
+  intervals: {
+    '1m': 'ONE_MINUTE',
+    '5m': 'FIVE_MINUTE',
+    '15m': 'FIFTEEN_MINUTE',
+    '30m': 'THIRTY_MINUTE',
+    '1h': 'ONE_HOUR',
+    '1d': 'ONE_DAY',
+  },
+  maxLimit: 300,
+  market: (sym) => `${sym.base}-${sym.quote}`,
+  supported(sym) {
+    return sym.quote === 'USD' || sym.quote === 'USDC' || sym.quote === 'USDT' || sym.quote === 'EUR';
+  },
+  async fetch(sym, interval, limit) {
+    const granularity = coinbase.intervals[interval];
+    if (!granularity) throw new Error('coinbase has no 4h candles');
+    const url = `https://api.coinbase.com/api/v3/brokerage/market/products/${encodeURIComponent(coinbase.market(sym))}/candles?granularity=${granularity}&limit=${limit}`;
+    const res = await fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`coinbase HTTP ${res.status}`);
+    const body = await res.json();
+    const candles = parseCoinbase(body.candles);
+    if (!candles.length) throw new Error('coinbase returned no candles');
+    return candles;
+  },
+};
+
+/** Normalise a book payload: [[price, size], ...] for bids (desc) and asks (asc). */
+function parseBook(raw) {
+  const clean = (rows, descending) => {
+    const out = [];
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (!Array.isArray(row)) continue;
+      const price = num(row[0]);
+      const size = num(row[1]);
+      if (price == null || size == null || price <= 0 || size <= 0) continue;
+      out.push([price, size]);
+    }
+    out.sort((a, b) => (descending ? b[0] - a[0] : a[0] - b[0]));
+    return out;
+  };
+  const bids = clean(raw && raw.bids, true);
+  const asks = clean(raw && raw.asks, false);
+  const bestBid = bids.length ? bids[0][0] : null;
+  const bestAsk = asks.length ? asks[0][0] : null;
+  return {
+    bids,
+    asks,
+    bestBid,
+    bestAsk,
+    spread: bestBid != null && bestAsk != null ? bestAsk - bestBid : null,
+    mid: bestBid != null && bestAsk != null ? (bestBid + bestAsk) / 2 : null,
+  };
+}
+
+/** Normalise Binance aggregate trades into { t, price, qty, side }. */
+function parseAggTrades(rows) {
+  if (!Array.isArray(rows)) return [];
+  const out = [];
+  for (const row of rows) {
+    const t = num(row && row.T);
+    const price = num(row && row.p);
+    const qty = num(row && row.q);
+    if (t == null || price == null || qty == null) continue;
+    out.push({ id: num(row.a), t, price, qty, side: row.m ? 'sell' : 'buy' });
+  }
+  out.sort((a, b) => a.t - b.t);
+  return out;
+}
+
+/**
+ * Recent tick-by-tick trades, walking backwards from the newest aggregate trade.
+ * Binance serves 1000 per request, so `pages` x 1000 trades is the ceiling.
+ */
+async function getAggTrades({ symbol, pages = 6 } = {}) {
+  const sym = normalizeSymbol(symbol);
+  if (!sym) throw new Error('a symbol is required, for example BTCUSDT');
+  const wanted = Math.min(Math.max(Number(pages) || 6, 1), 20);
+  const market = sym.base + sym.quote;
+  let fromId = null;
+  const collected = [];
+  let lastError;
+  for (let page = 0; page < wanted; page++) {
+    let rows = null;
+    for (const host of BINANCE_HOSTS) {
+      const qs = fromId == null ? `symbol=${encodeURIComponent(market)}&limit=1000` : `symbol=${encodeURIComponent(market)}&limit=1000&fromId=${fromId}`;
+      try {
+        const res = await fetch(`${host}/api/v3/aggTrades?${qs}`, {
+          headers: { 'user-agent': USER_AGENT },
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+        if (!res.ok) {
+          lastError = new Error(`binance aggTrades HTTP ${res.status}`);
+          continue;
+        }
+        rows = await res.json();
+        break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    if (!Array.isArray(rows) || !rows.length) break;
+    const ticks = parseAggTrades(rows);
+    collected.push(...ticks);
+    const firstId = num(rows[0].a);
+    if (firstId == null || firstId <= 1000) break;
+    fromId = firstId - 1000;
+  }
+  if (!collected.length) throw lastError ?? new Error('no trades returned');
+  const seen = new Set();
+  const ticks = collected.filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true))).sort((a, b) => a.t - b.t);
+  return { provider: 'binance', label: binance.label, symbol: sym.pair, ticks };
+}
+
+const PROVIDERS = { binance, okx, kraken, coinbase };
+const PROVIDER_ORDER = ['binance', 'okx', 'kraken', 'coinbase'];
+
+function usable(name, sym, interval) {
+  const provider = PROVIDERS[name];
+  if (!provider) return false;
+  if (!provider.intervals[interval]) return false;
+  if (provider.supported && !provider.supported(sym)) return false;
+  return true;
+}
+
+/**
+ * Fetch candles, trying providers in order until one answers.
+ * @returns {Promise<{provider:string,label:string,symbol:string,interval:string,candles:object[],tried:object[]}>}
+ */
+async function getCandles({ symbol, interval = '1h', limit = 500, provider = 'auto' } = {}) {
+  const sym = normalizeSymbol(symbol);
+  if (!sym) throw new Error('a symbol is required, for example BTCUSDT');
+  if (!INTERVALS.includes(interval)) throw new Error(`unsupported interval "${interval}"`);
+  const wanted = Number(limit) || 500;
+
+  const candidates = provider && provider !== 'auto' ? [provider] : PROVIDER_ORDER;
+  const tried = [];
+  for (const name of candidates) {
+    if (!usable(name, sym, interval)) {
+      tried.push({ provider: name, ok: false, error: 'not supported for this symbol or interval' });
+      continue;
+    }
+    const p = PROVIDERS[name];
+    const lim = Math.min(wanted, p.maxLimit);
+    try {
+      const candles = await p.fetch(sym, interval, lim);
+      return { provider: name, label: p.label, symbol: sym.pair, interval, candles, tried };
+    } catch (err) {
+      tried.push({ provider: name, ok: false, error: err.message });
+    }
+  }
+  const detail = tried.map((t) => `${t.provider}: ${t.error}`).join('; ');
+  throw new Error(`no provider could serve ${sym.pair} ${interval} (${detail})`);
+}
+
+/** Order book depth, trying providers in order until one answers. */
+async function getDepth({ symbol, limit = 20, provider = 'auto' } = {}) {
+  const sym = normalizeSymbol(symbol);
+  if (!sym) throw new Error('a symbol is required, for example BTCUSDT');
+  const wanted = Math.min(Math.max(Number(limit) || 20, 5), 50);
+  const candidates = provider && provider !== 'auto' ? [provider] : PROVIDER_ORDER;
+  const tried = [];
+  for (const name of candidates) {
+    const p = PROVIDERS[name];
+    if (!p || typeof p.depth !== 'function') continue;
+    if (p.supported && !p.supported(sym)) continue;
+    try {
+      const book = await p.depth(sym, wanted);
+      if (!book.bids.length && !book.asks.length) throw new Error('empty book');
+      return { provider: name, label: p.label, symbol: sym.pair, ...book, tried };
+    } catch (err) {
+      tried.push({ provider: name, ok: false, error: err.message });
+    }
+  }
+  throw new Error(`no provider could serve the book for ${sym.pair} (${tried.map((t) => `${t.provider}: ${t.error}`).join('; ')})`);
+}
+
+/** The provider that actually answered, so the live stream can use the same one. */
+async function resolveProvider({ symbol, interval, provider = 'auto' }) {
+  const sym = normalizeSymbol(symbol);
+  if (!sym) throw new Error('a symbol is required');
+  const candidates = provider && provider !== 'auto' ? [provider] : PROVIDER_ORDER;
+  for (const name of candidates) {
+    if (!usable(name, sym, interval)) continue;
+    try {
+      await PROVIDERS[name].fetch(sym, interval, 2);
+      return name;
+    } catch {
+      /* try the next one */
+    }
+  }
+  throw new Error('no provider reachable');
+}
+
+// --- symbol search ---------------------------------------------------------
+
+const POPULAR = [
+  'BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'AVAXUSDT',
+  'LINKUSDT', 'TONUSDT', 'DOTUSDT', 'MATICUSDT', 'LTCUSDT', 'TRXUSDT', 'ATOMUSDT', 'NEARUSDT',
+];
+
+let symbolCache = { at: 0, list: null };
+
+async function binanceSymbols() {
+  if (symbolCache.list && Date.now() - symbolCache.at < 10 * 60 * 1000) return symbolCache.list;
+  const res = await fetch(`${BINANCE_HOSTS[0]}/api/v3/exchangeInfo?permissions=SPOT`, {
+    headers: { 'user-agent': USER_AGENT },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`binance exchangeInfo HTTP ${res.status}`);
+  const body = await res.json();
+  const list = (body.symbols || [])
+    .filter((s) => s.status === 'TRADING' && QUOTES.includes(s.quoteAsset))
+    .map((s) => ({ symbol: s.symbol, base: s.baseAsset, quote: s.quoteAsset }));
+  symbolCache = { at: Date.now(), list };
+  return list;
+}
+
+async function searchSymbols(query = '', limit = 12) {
+  const q = String(query || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  let list;
+  try {
+    list = await binanceSymbols();
+  } catch {
+    list = POPULAR.map((s) => normalizeSymbol(s));
+  }
+  if (!q) return list.slice(0, limit);
+  const scored = [];
+  for (const s of list) {
+    const symbol = s.symbol || s.pair;
+    if (symbol === q) scored.push([0, s]);
+    else if (symbol.startsWith(q)) scored.push([1, s]);
+    else if (symbol.includes(q)) scored.push([2, s]);
+    else if ((s.base || '').startsWith(q)) scored.push([3, s]);
+  }
+  scored.sort((a, b) => a[0] - b[0] || (a[1].symbol || '').length - (b[1].symbol || '').length);
+  return scored.slice(0, limit).map(([, s]) => s);
+}
+
+const _internals = { sortAndTrim, candle, usable };
+
+return { normalizeSymbol, parseBinanceKlines, parseOkx, parseKraken, parseCoinbase, parseBook, parseAggTrades, getAggTrades, getCandles, getDepth, resolveProvider, searchSymbols, INTERVALS, PROVIDERS, PROVIDER_ORDER, _internals };
+})();
+
+__m['public/indicators.js'] = (function () {
+
+// Technical indicators, computed in the browser from the loaded candles.
+// Every function takes an array of numbers (closes) and returns an array of the
+// same length, with null where the indicator has not warmed up yet. No look-ahead:
+// value i uses only values 0..i.
+
+function sma(values, period) {
+  const out = new Array(values.length).fill(null);
+  if (!Number.isInteger(period) || period <= 0) return out;
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (v == null || !Number.isFinite(v)) {
+      sum = 0;
+      count = 0;
+      continue;
+    }
+    sum += v;
+    count += 1;
+    if (count > period) {
+      const drop = values[i - period];
+      sum -= drop;
+      count -= 1;
+    }
+    if (count === period) out[i] = sum / period;
+  }
+  return out;
+}
+
+function ema(values, period) {
+  const out = new Array(values.length).fill(null);
+  if (!Number.isInteger(period) || period <= 0) return out;
+  const k = 2 / (period + 1);
+  let prev = null;
+  let seed = 0;
+  let seedCount = 0;
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (v == null || !Number.isFinite(v)) continue;
+    if (prev == null) {
+      seed += v;
+      seedCount += 1;
+      if (seedCount === period) {
+        prev = seed / period;
+        out[i] = prev;
+      }
+      continue;
+    }
+    prev = v * k + prev * (1 - k);
+    out[i] = prev;
+  }
+  return out;
+}
+
+function rsi(values, period = 14) {
+  const out = new Array(values.length).fill(null);
+  if (!Number.isInteger(period) || period <= 0 || values.length <= period) return out;
+  let gainSum = 0;
+  let lossSum = 0;
+  for (let i = 1; i <= period; i++) {
+    const change = values[i] - values[i - 1];
+    if (change >= 0) gainSum += change;
+    else lossSum -= change;
+  }
+  let avgGain = gainSum / period;
+  let avgLoss = lossSum / period;
+  out[period] = rsiFromAverages(avgGain, avgLoss);
+  for (let i = period + 1; i < values.length; i++) {
+    const change = values[i] - values[i - 1];
+    const gain = change > 0 ? change : 0;
+    const loss = change < 0 ? -change : 0;
+    avgGain = (avgGain * (period - 1) + gain) / period;
+    avgLoss = (avgLoss * (period - 1) + loss) / period;
+    out[i] = rsiFromAverages(avgGain, avgLoss);
+  }
+  return out;
+}
+
+function rsiFromAverages(avgGain, avgLoss) {
+  if (avgLoss === 0 && avgGain === 0) return 50;
+  if (avgLoss === 0) return 100;
+  const rs = avgGain / avgLoss;
+  return 100 - 100 / (1 + rs);
+}
+
+function macd(values, fast = 12, slow = 26, signalPeriod = 9) {
+  const fastEma = ema(values, fast);
+  const slowEma = ema(values, slow);
+  const line = values.map((_, i) => (fastEma[i] == null || slowEma[i] == null ? null : fastEma[i] - slowEma[i]));
+  const signal = ema(line, signalPeriod);
+  const hist = line.map((v, i) => (v == null || signal[i] == null ? null : v - signal[i]));
+  return { line, signal, hist };
+}
+
+/** Volume-weighted average price, anchored at the first loaded candle. */
+function vwap(candles) {
+  const out = new Array(candles.length).fill(null);
+  let pv = 0;
+  let vol = 0;
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    const typical = (c.h + c.l + c.c) / 3;
+    const v = Number.isFinite(c.v) ? c.v : 0;
+    pv += typical * v;
+    vol += v;
+    out[i] = vol > 0 ? pv / vol : typical;
+  }
+  return out;
+}
+
+/** Average true range with Wilder smoothing. Needs high, low and close. */
+function atr(candles, period = 14) {
+  const out = new Array(candles.length).fill(null);
+  if (!Number.isInteger(period) || period <= 0 || candles.length <= period) return out;
+  const tr = new Array(candles.length).fill(null);
+  for (let i = 1; i < candles.length; i++) {
+    const c = candles[i];
+    const prev = candles[i - 1];
+    tr[i] = Math.max(c.h - c.l, Math.abs(c.h - prev.c), Math.abs(c.l - prev.c));
+  }
+  let sum = 0;
+  for (let i = 1; i <= period; i++) sum += tr[i];
+  let prev = sum / period;
+  out[period] = prev;
+  for (let i = period + 1; i < candles.length; i++) {
+    prev = (prev * (period - 1) + tr[i]) / period;
+    out[i] = prev;
+  }
+  return out;
+}
+
+/** Stochastic oscillator: %K smoothed, and %D as its moving average. */
+function stochastic(candles, period = 14, kSmooth = 3, dSmooth = 3) {
+  const n = candles.length;
+  const raw = new Array(n).fill(null);
+  for (let i = period - 1; i < n; i++) {
+    let hh = -Infinity;
+    let ll = Infinity;
+    for (let j = i - period + 1; j <= i; j++) {
+      if (candles[j].h > hh) hh = candles[j].h;
+      if (candles[j].l < ll) ll = candles[j].l;
+    }
+    raw[i] = hh === ll ? 50 : ((candles[i].c - ll) / (hh - ll)) * 100;
+  }
+  const k = sma(raw, kSmooth);
+  const d = sma(k, dSmooth);
+  return { k, d };
+}
+
+function stdev(values, period) {
+  const out = new Array(values.length).fill(null);
+  if (!Number.isInteger(period) || period <= 0) return out;
+  for (let i = period - 1; i < values.length; i++) {
+    let sum = 0;
+    for (let j = i - period + 1; j <= i; j++) sum += values[j];
+    const mean = sum / period;
+    let variance = 0;
+    for (let j = i - period + 1; j <= i; j++) variance += (values[j] - mean) ** 2;
+    out[i] = Math.sqrt(variance / period);
+  }
+  return out;
+}
+
+function bollinger(values, period = 20, mult = 2) {
+  const middle = sma(values, period);
+  const sd = stdev(values, period);
+  const upper = middle.map((m, i) => (m == null || sd[i] == null ? null : m + mult * sd[i]));
+  const lower = middle.map((m, i) => (m == null || sd[i] == null ? null : m - mult * sd[i]));
+  return { middle, upper, lower };
+}
+
+/** Every indicator the app can draw, with its defaults. */
+const INDICATOR_DEFS = {
+  sma: { label: 'SMA', kind: 'overlay', color: '#f0b90b', defaults: { period: 50 } },
+  ema: { label: 'EMA', kind: 'overlay', color: '#7b61ff', defaults: { period: 21 } },
+  bb: { label: 'Bollinger', kind: 'overlay', color: '#4d9fff', defaults: { period: 20, mult: 2 } },
+  rsi: { label: 'RSI', kind: 'pane', color: '#ff9f43', defaults: { period: 14 } },
+  macd: { label: 'MACD', kind: 'pane', color: '#26a69a', defaults: { fast: 12, slow: 26, signal: 9 } },
+  vwap: { label: 'VWAP', kind: 'overlay', color: '#e6e6e6', defaults: {} },
+  atr: { label: 'ATR', kind: 'pane', color: '#a78bfa', defaults: { period: 14 } },
+  stoch: { label: 'Stoch', kind: 'pane', color: '#38bdf8', defaults: { period: 14, k: 3, d: 3 } },
+};
+
+/** Compute one configured indicator into drawable series. */
+function computeIndicator(id, closes, params = {}, candles = null) {
+  const def = INDICATOR_DEFS[id];
+  if (!def) throw new Error(`unknown indicator ${id}`);
+  const p = { ...def.defaults, ...params };
+  if (id === 'sma') return { lines: [{ key: 'sma', values: sma(closes, p.period), color: def.color, width: 1.5 }] };
+  if (id === 'ema') return { lines: [{ key: 'ema', values: ema(closes, p.period), color: def.color, width: 1.5 }] };
+  if (id === 'bb') {
+    const { middle, upper, lower } = bollinger(closes, p.period, p.mult);
+    return {
+      lines: [
+        { key: 'upper', values: upper, color: def.color, width: 1 },
+        { key: 'middle', values: middle, color: def.color, width: 1, dash: [4, 4] },
+        { key: 'lower', values: lower, color: def.color, width: 1 },
+      ],
+      band: { upper, lower, color: 'rgba(77,159,255,0.08)' },
+    };
+  }
+  if (id === 'rsi') return { lines: [{ key: 'rsi', values: rsi(closes, p.period), color: def.color, width: 1.5 }], range: [0, 100], guides: [30, 70] };
+  if (id === 'vwap') {
+    return { lines: [{ key: 'vwap', values: vwap(candles || []), color: def.color, width: 1.5 }] };
+  }
+  if (id === 'atr') {
+    return { lines: [{ key: 'atr', values: atr(candles || [], p.period), color: def.color, width: 1.5 }] };
+  }
+  if (id === 'stoch') {
+    const st = stochastic(candles || [], p.period, p.k, p.d);
+    return {
+      lines: [
+        { key: 'k', values: st.k, color: def.color, width: 1.5 },
+        { key: 'd', values: st.d, color: '#ff9f43', width: 1.2 },
+      ],
+      range: [0, 100],
+      guides: [20, 80],
+    };
+  }
+  if (id === 'macd') {
+    const m = macd(closes, p.fast, p.slow, p.signal);
+    return {
+      lines: [
+        { key: 'macd', values: m.line, color: '#4d9fff', width: 1.5 },
+        { key: 'signal', values: m.signal, color: '#ff9f43', width: 1.5 },
+      ],
+      hist: m.hist,
+    };
+  }
+  return { lines: [] };
+}
+
+return { sma, ema, rsi, macd, vwap, atr, stochastic, stdev, bollinger, computeIndicator, INDICATOR_DEFS };
+})();
+
+__m['public/paper.js'] = (function () {
+
+// A paper-trading ledger. Virtual money only: it never talks to an exchange and
+// holds no keys. One signed position (long, short or flat), average entry price,
+// cash, fees and a full trade log. Kept dependency-free so the same file runs in
+// the browser and under `node --test`.
+
+const DEFAULT_BALANCE = 10000;
+const DEFAULT_FEE_RATE = 0.001;
+
+const EPS = 1e-9;
+
+class PaperAccount {
+  constructor({ balance = DEFAULT_BALANCE, feeRate = DEFAULT_FEE_RATE } = {}) {
+    if (!(balance > 0)) throw new Error('starting balance must be positive');
+    if (!(feeRate >= 0 && feeRate < 1)) throw new Error('fee rate must be between 0 and 1');
+    this.startingBalance = balance;
+    this.feeRate = feeRate;
+    this.cash = balance;
+    this.position = 0;
+    this.avgEntry = 0;
+    this.realizedPnl = 0;
+    this.feesPaid = 0;
+    this.trades = [];
+    this.seq = 0;
+  }
+
+  /** How much of the base asset the free cash could buy at this price, fees included. */
+  maxBuyable(price) {
+    if (!(price > 0)) return 0;
+    return this.cash / (price * (1 + this.feeRate));
+  }
+
+  /**
+   * Market order at `price`. `side` is 'buy' or 'sell', `qty` is base-asset units.
+   * Buys are limited by free cash and sells by position size plus collateral, so
+   * the account can never go below zero equity. Returns the trade record.
+   */
+  marketOrder({ side, qty, price, time = Date.now(), note = '' }) {
+    const s = String(side || '').toLowerCase();
+    if (s !== 'buy' && s !== 'sell') throw new Error("side must be 'buy' or 'sell'");
+    const quantity = Number(qty);
+    const px = Number(price);
+    if (!Number.isFinite(quantity) || quantity <= 0) throw new Error('quantity must be a positive number');
+    if (!Number.isFinite(px) || px <= 0) throw new Error('price must be a positive number');
+
+    const signed = s === 'buy' ? quantity : -quantity;
+    const fee = quantity * px * this.feeRate;
+
+    let cash = this.cash - signed * px - fee;
+    let position = this.position + signed;
+    let avgEntry = this.avgEntry;
+    let realized = 0;
+
+    const sameDirection = this.position === 0 || Math.sign(this.position) === Math.sign(signed);
+    const closingQty = sameDirection ? 0 : Math.min(Math.abs(signed), Math.abs(this.position));
+    const openingQty = quantity - closingQty;
+
+    if (closingQty > 0) {
+      realized = (px - this.avgEntry) * closingQty * Math.sign(this.position);
+    }
+
+    if (position === 0) {
+      avgEntry = 0;
+    } else if (openingQty > 0) {
+      // Either a fresh position or a flip: the new leg starts at the fill price.
+      const carried = Math.abs(position) - openingQty;
+      avgEntry = carried > EPS ? (this.avgEntry * carried + px * openingQty) / Math.abs(position) : px;
+    } else {
+      avgEntry = this.avgEntry; // pure reduction keeps the entry price
+    }
+
+    const equityBefore = this.cash + this.position * px;
+    if (cash < -EPS) {
+      throw new Error(`not enough cash: need ${(quantity * px + fee).toFixed(2)}, have ${this.cash.toFixed(2)}`);
+    }
+    if (position < 0 && Math.abs(position) * px > equityBefore + EPS) {
+      throw new Error(
+        `not enough collateral for that short: ${(Math.abs(position) * px).toFixed(2)} notional against ${equityBefore.toFixed(2)} equity`,
+      );
+    }
+
+    this.cash = cash;
+    this.position = Math.abs(position) < EPS ? 0 : position;
+    this.avgEntry = avgEntry;
+    this.realizedPnl += realized;
+    this.feesPaid += fee;
+    this.seq += 1;
+
+    const trade = {
+      id: this.seq,
+      time,
+      side: s,
+      qty: quantity,
+      price: px,
+      fee,
+      cashAfter: this.cash,
+      positionAfter: this.position,
+      avgEntryAfter: this.avgEntry,
+      realizedPnl: realized,
+      note,
+    };
+    this.trades.push(trade);
+    return trade;
+  }
+
+  unrealizedPnl(mark) {
+    if (this.position === 0 || !Number.isFinite(mark)) return 0;
+    return (mark - this.avgEntry) * this.position;
+  }
+
+  /** Cash plus the market value of the open position: what the account is worth now. */
+  equity(mark) {
+    const price = Number.isFinite(mark) ? mark : this.avgEntry;
+    return this.cash + this.position * price;
+  }
+
+  /** Net profit and loss since the start, fees included. */
+  totalPnl(mark) {
+    return this.equity(mark) - this.startingBalance;
+  }
+
+  reset() {
+    this.cash = this.startingBalance;
+    this.position = 0;
+    this.avgEntry = 0;
+    this.realizedPnl = 0;
+    this.feesPaid = 0;
+    this.trades = [];
+    this.seq = 0;
+  }
+
+  toJSON() {
+    return {
+      startingBalance: this.startingBalance,
+      feeRate: this.feeRate,
+      cash: this.cash,
+      position: this.position,
+      avgEntry: this.avgEntry,
+      realizedPnl: this.realizedPnl,
+      feesPaid: this.feesPaid,
+      trades: this.trades,
+      seq: this.seq,
+    };
+  }
+
+  static fromJSON(data) {
+    const account = new PaperAccount({ balance: data.startingBalance, feeRate: data.feeRate });
+    account.cash = data.cash;
+    account.position = data.position;
+    account.avgEntry = data.avgEntry;
+    account.realizedPnl = data.realizedPnl;
+    account.feesPaid = data.feesPaid;
+    account.trades = Array.isArray(data.trades) ? data.trades : [];
+    account.seq = data.seq || account.trades.length;
+    return account;
+  }
+}
+
+return { DEFAULT_BALANCE, DEFAULT_FEE_RATE, PaperAccount };
+})();
+
+__m['public/scripts.js'] = (function () {
+const { sma, ema, rsi, macd, stdev, bollinger, vwap, atr, stochastic } = __m['public/indicators.js'];
+// A tiny scripting layer for custom indicators. A script is plain JavaScript
+// that defines `function calc(data, helpers)` and returns either an array of
+// numbers (one overlay line) or an object { pane, lines: [{ values, color }] }.
+// It runs in your own page, against the candles you already loaded, and nothing
+// it does leaves the browser.
+
+
+
+const SCRIPT_HELPERS = { sma, ema, rsi, macd, stdev, bollinger, vwap, atr, stochastic };
+
+const SCRIPT_EXAMPLES = [
+  {
+    name: 'EMA spread (9 - 21)',
+    pane: true,
+    source: `// Positive when the fast EMA is above the slow one.
+function calc(data, { ema }) {
+  const fast = ema(data.close, 9);
+  const slow = ema(data.close, 21);
+  const values = data.close.map((_, i) => (fast[i] == null || slow[i] == null ? null : fast[i] - slow[i]));
+  return { pane: true, lines: [{ values, color: '#38bdf8' }] };
+}`,
+  },
+  {
+    name: 'Body strength %',
+    pane: true,
+    source: `// Where the close sits inside the candle body, -100..100.
+function calc(data) {
+  const values = data.close.map((c, i) => {
+    const body = data.close[i] - data.open[i];
+    const range = data.high[i] - data.low[i];
+    if (!range) return null;
+    return (body / range) * 100;
+  });
+  return { pane: true, lines: [{ values, color: '#38bdf8' }] };
+}`,
+  },
+  {
+    name: 'Bollinger %B',
+    pane: true,
+    source: `// Where price sits between the Bollinger bands: 0 at the lower band, 100 at the upper.
+function calc(data, { bollinger }) {
+  const { upper, lower } = bollinger(data.close, 20, 2);
+  const values = data.close.map((c, i) => {
+    if (upper[i] == null || lower[i] == null) return null;
+    const span = upper[i] - lower[i];
+    return span === 0 ? null : ((c - lower[i]) / span) * 100;
+  });
+  return { pane: true, lines: [{ values, color: '#ff9f43' }] };
+}`,
+  },
+];
+
+function toSeries(raw, length) {
+  if (!Array.isArray(raw)) return null;
+  if (raw.length !== length) return null;
+  return raw.map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : null));
+}
+
+/**
+ * Run one script against a candle array.
+ * @returns {{ok:true, pane:boolean, lines:{values:(number|null)[], color?:string, label?:string}[]} | {ok:false, error:string}}
+ */
+function runScript(source, candles, { color = '#38bdf8', label = 'script' } = {}) {
+  if (!Array.isArray(candles) || !candles.length) return { ok: false, error: 'no candles loaded' };
+  const data = {
+    open: candles.map((c) => c.o),
+    high: candles.map((c) => c.h),
+    low: candles.map((c) => c.l),
+    close: candles.map((c) => c.c),
+    volume: candles.map((c) => c.v),
+    time: candles.map((c) => c.t),
+  };
+
+  let calc;
+  try {
+    const factory = new Function('data', 'helpers', `"use strict";\n${source}\n;return typeof calc === "function" ? calc : null;`);
+    calc = factory(data, SCRIPT_HELPERS);
+  } catch (err) {
+    return { ok: false, error: `the script did not load: ${err.message}` };
+  }
+  if (typeof calc !== 'function') {
+    return { ok: false, error: 'the script must define function calc(data, helpers) { ... }' };
+  }
+
+  let result;
+  try {
+    result = calc(data, SCRIPT_HELPERS);
+  } catch (err) {
+    return { ok: false, error: `calc threw: ${err.message}` };
+  }
+
+  const length = candles.length;
+  const finish = (values, lineLabel, lineColor) => {
+    const series = toSeries(values, length);
+    if (!series) return null;
+    return { values: series, label: lineLabel || label, color: lineColor || color };
+  };
+
+  if (Array.isArray(result)) {
+    const line = finish(result);
+    return line ? { ok: true, pane: false, lines: [line] } : { ok: false, error: `the array must hold exactly ${length} numbers` };
+  }
+  if (result && typeof result === 'object') {
+    const list = Array.isArray(result.lines) ? result.lines : result.values ? [{ values: result.values }] : null;
+    if (!list) return { ok: false, error: 'return an array of numbers or { pane, lines: [{ values }] }' };
+    const lines = [];
+    for (const entry of list) {
+      const line = finish(entry && entry.values, entry && entry.label, entry && entry.color);
+      if (!line) return { ok: false, error: `every line needs exactly ${length} numbers` };
+      lines.push(line);
+    }
+    if (!lines.length) return { ok: false, error: 'no lines returned' };
+    return { ok: true, pane: Boolean(result.pane), lines };
+  }
+  return { ok: false, error: 'calc returned nothing usable' };
+}
+
+return { runScript, SCRIPT_HELPERS, SCRIPT_EXAMPLES };
+})();
+
+__m['public/chart.js'] = (function () {
+
+// Canvas chart engine: candles, volume, indicator overlays and panes, drawing
+// tools, crosshair and axes. No charting library, no CDN, no build step.
+
+const THEME = {
+  bg: '#0b0e11',
+  grid: '#1a2130',
+  gridStrong: '#26303f',
+  text: '#8b97a8',
+  up: '#26a69a',
+  down: '#ef5350',
+  crosshair: '#5b6a7d',
+  selected: '#f0b90b',
+  measureUp: 'rgba(38,166,154,0.16)',
+  measureDown: 'rgba(239,83,80,0.16)',
+};
+
+const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+
+const AXIS_RIGHT = 68;
+const AXIS_BOTTOM = 22;
+const PAD_LEFT = 6;
+const PAD_TOP = 8;
+
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+
+class Chart {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.candles = [];
+    this.indicators = [];
+    this.drawings = [];
+    this.alerts = [];
+    this.position = null;
+    this.trades = [];
+    this.chartType = 'candles';
+    this.pending = null;
+    this.selectedId = null;
+    this.crosshair = null;
+    this.count = 180;
+    this.offset = 0;
+    this.replayIndex = null;
+    this.symbolLabel = '';
+    this.intervalLabel = '';
+    this.resize();
+  }
+
+  resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = this.canvas.getBoundingClientRect();
+    this.width = Math.max(320, Math.floor(rect.width));
+    this.height = Math.max(220, Math.floor(rect.height));
+    this.canvas.width = Math.floor(this.width * dpr);
+    this.canvas.height = Math.floor(this.height * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  setData(candles) {
+    this.candles = Array.isArray(candles) ? candles : [];
+    this.offset = 0;
+    this.count = Math.min(Math.max(80, this.count), Math.max(30, this.candles.length));
+  }
+
+  upsertCandle(candle) {
+    if (!candle) return false;
+    const n = this.candles.length;
+    if (!n) {
+      this.candles.push(candle);
+      return true;
+    }
+    const last = this.candles[n - 1];
+    if (candle.t === last.t) {
+      this.candles[n - 1] = candle;
+      return true;
+    }
+    if (candle.t > last.t) {
+      this.candles.push(candle);
+      return true;
+    }
+    return false;
+  }
+
+  setIndicators(list) {
+    this.indicators = list;
+  }
+
+  setDrawings(list) {
+    this.drawings = list;
+  }
+
+  setAlerts(list) {
+    this.alerts = Array.isArray(list) ? list : [];
+  }
+
+  setPosition(pos) {
+    this.position = pos;
+  }
+
+  setTrades(list) {
+    this.trades = Array.isArray(list) ? list : [];
+  }
+
+  setChartType(type) {
+    this.chartType = type || 'candles';
+  }
+
+  setReplay(index) {
+    this.replayIndex = index;
+    if (index != null) this.offset = 0;
+  }
+
+  setLabel(symbol, interval) {
+    this.symbolLabel = symbol;
+    this.intervalLabel = interval;
+  }
+
+  visibleEnd() {
+    if (this.replayIndex != null) return clamp(this.replayIndex + 1, 0, this.candles.length);
+    return clamp(this.candles.length - this.offset, 0, this.candles.length);
+  }
+
+  visible() {
+    const end = this.visibleEnd();
+    const count = Math.min(this.count, Math.max(1, end));
+    const start = Math.max(0, end - count);
+    return { start, end, bars: this.candles.slice(start, end) };
+  }
+
+  lastVisible() {
+    const end = this.visibleEnd();
+    return end > 0 ? this.candles[end - 1] : null;
+  }
+
+  layout() {
+    const plotX0 = PAD_LEFT;
+    const plotX1 = this.width - AXIS_RIGHT;
+    const plotY0 = PAD_TOP;
+    const plotY1 = this.height - AXIS_BOTTOM;
+    const subPanes = this.indicators.filter((ind) => ind.kind === 'pane');
+    const totalH = Math.max(120, plotY1 - plotY0);
+    const volH = clamp(totalH * 0.13, 34, 70);
+    const subH = subPanes.length ? clamp((totalH - volH - 150) / subPanes.length, 54, 104) : 0;
+    const priceH = Math.max(100, totalH - volH - subH * subPanes.length);
+    const panes = [];
+    let top = plotY0;
+    panes.push({ kind: 'price', top, bottom: top + priceH });
+    top += priceH;
+    panes.push({ kind: 'volume', top, bottom: top + volH });
+    top += volH;
+    for (const ind of subPanes) {
+      panes.push({ kind: 'pane', id: ind.id, top, bottom: top + subH });
+      top += subH;
+    }
+    const { start, end } = this.visible();
+    const barW = (plotX1 - plotX0) / Math.max(1, end - start);
+    return { plotX0, plotX1, plotY0, plotY1, panes, start, end, barW };
+  }
+
+  xForIndex(index, L = this.layout()) {
+    return L.plotX0 + (index - L.start + 0.5) * L.barW;
+  }
+
+  indexForX(x, L = this.layout()) {
+    return L.start + (x - L.plotX0) / L.barW - 0.5;
+  }
+
+  priceRange(L = this.layout()) {
+    const bars = this.candles.slice(L.start, L.end);
+    let min = Infinity;
+    let max = -Infinity;
+    for (const b of bars) {
+      if (b.l < min) min = b.l;
+      if (b.h > max) max = b.h;
+    }
+    for (const ind of this.indicators) {
+      if (ind.kind !== 'overlay') continue;
+      for (const line of ind.lines) {
+        for (let i = L.start; i < L.end; i++) {
+          const v = line.values[i];
+          if (v == null) continue;
+          if (v < min) min = v;
+          if (v > max) max = v;
+        }
+      }
+    }
+    if (!Number.isFinite(min) || !Number.isFinite(max)) return { min: 0, max: 1 };
+    if (min === max) {
+      min -= 1;
+      max += 1;
+    }
+    const pad = (max - min) * 0.06;
+    return { min: min - pad, max: max + pad };
+  }
+
+  yForPrice(price, L = this.layout(), range = this.priceRange(L)) {
+    const pane = L.panes[0];
+    const h = pane.bottom - pane.top;
+    return pane.bottom - ((price - range.min) / (range.max - range.min)) * h;
+  }
+
+  priceForY(y, L = this.layout(), range = this.priceRange(L)) {
+    const pane = L.panes[0];
+    const h = pane.bottom - pane.top;
+    return range.min + ((pane.bottom - y) / h) * (range.max - range.min);
+  }
+
+  pointFor(event) {
+    const rect = this.canvas.getBoundingClientRect();
+    const L = this.layout();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const range = this.priceRange(L);
+    return { x, y, index: this.indexForX(x, L), price: this.priceForY(y, L, range), layout: L, range };
+  }
+
+  zoomAt(x, factor) {
+    const L = this.layout();
+    const anchor = this.indexForX(x, L);
+    const next = clamp(Math.round(this.count * factor), 25, Math.max(25, this.candles.length));
+    if (next === this.count) return;
+    const frac = (anchor - L.start) / Math.max(1, L.end - L.start);
+    this.count = next;
+    if (this.replayIndex == null) {
+      const end = anchor + (1 - frac) * next;
+      this.offset = clamp(Math.round(this.candles.length - end), 0, Math.max(0, this.candles.length - 25));
+    }
+  }
+
+  panBy(bars) {
+    if (this.replayIndex != null) return;
+    this.offset = clamp(this.offset + bars, 0, Math.max(0, this.candles.length - 25));
+  }
+
+  indexOfTime(t) {
+    if (!this.candles.length) return 0;
+    if (t == null) return this.candles.length - 1;
+    let lo = 0;
+    let hi = this.candles.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const v = this.candles[mid].t;
+      if (v === t) return mid;
+      if (v < t) lo = mid + 1;
+      else hi = mid - 1;
+    }
+    return clamp(lo, 0, this.candles.length - 1);
+  }
+
+  /** Nearest drawing within a few pixels of the pointer, endpoints first. */
+  hitTest(x, y) {
+    const L = this.layout();
+    const range = this.priceRange(L);
+    const near = 8;
+    const pt = (p) => ({ x: this.xForIndex(this.indexOfTime(p.t), L), y: this.yForPrice(p.price, L, range) });
+    for (const d of [...this.drawings].reverse()) {
+      if (d.type === 'hlevel') {
+        if (Math.abs(y - this.yForPrice(d.price, L, range)) <= near) return { drawing: d, handle: null };
+        continue;
+      }
+      if (d.type === 'vline') {
+        const x1 = this.xForIndex(this.indexOfTime(d.p1.t), L);
+        if (Math.abs(x - x1) <= near) return { drawing: d, handle: null };
+        continue;
+      }
+      if (d.type === 'brush') {
+        if (!Array.isArray(d.points) || d.points.length < 2) continue;
+        const pts = d.points.map(pt);
+        for (let i = 1; i < pts.length; i++) {
+          if (distanceToSegment(x, y, pts[i - 1], pts[i]) <= near) return { drawing: d, handle: null };
+        }
+        continue;
+      }
+      const p1 = pt(d.p1);
+      const p2 = pt(d.p2 || d.p1);
+      if (d.type === 'text') {
+        if (Math.abs(x - p1.x) <= 60 && Math.abs(y - p1.y) <= 14) return { drawing: d, handle: null };
+        continue;
+      }
+      if (d.type === 'ellipse') {
+        const cx = (p1.x + p2.x) / 2;
+        const cy = (p1.y + p2.y) / 2;
+        const rx = Math.max(1, Math.abs(p2.x - p1.x) / 2);
+        const ry = Math.max(1, Math.abs(p2.y - p1.y) / 2);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(201,212,227,0.06)';
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        ctx.fillStyle = color;
+      }
+
+      if (d.type === 'rect' || d.type === 'ellipse') {
+        const left = Math.min(p1.x, p2.x);
+        const right = Math.max(p1.x, p2.x);
+        const top = Math.min(p1.y, p2.y);
+        const bottom = Math.max(p1.y, p2.y);
+        const onEdge =
+          (Math.abs(x - left) <= near || Math.abs(x - right) <= near) && y >= top - near && y <= bottom + near;
+        const onTopBottom =
+          (Math.abs(y - top) <= near || Math.abs(y - bottom) <= near) && x >= left - near && x <= right + near;
+        if (onEdge || onTopBottom) return { drawing: d, handle: null };
+        continue;
+      }
+      if (d.type === 'fib') {
+        for (let i = 0; i <= 6; i++) {
+          const price = d.p1.price + (d.p2.price - d.p1.price) * (FIB_LEVELS[i] ?? 0);
+          if (Math.abs(y - this.yForPrice(price, L, range)) <= near) return { drawing: d, handle: null };
+        }
+        if (Math.hypot(p1.x - x, p1.y - y) <= near) return { drawing: d, handle: 0 };
+        if (Math.hypot(p2.x - x, p2.y - y) <= near) return { drawing: d, handle: 1 };
+        continue;
+      }
+      for (const [i, p] of [p1, p2].entries()) {
+        if (Math.hypot(p.x - x, p.y - y) <= near) return { drawing: d, handle: i };
+      }
+      if (distanceToSegment(x, y, p1, p2) <= near) return { drawing: d, handle: null };
+    }
+    return null;
+  }
+
+  render() {
+    const ctx = this.ctx;
+    const L = this.layout();
+    ctx.clearRect(0, 0, this.width, this.height);
+    ctx.fillStyle = THEME.bg;
+    ctx.fillRect(0, 0, this.width, this.height);
+    const range = this.priceRange(L);
+    this.drawGrid(L, range);
+    this.drawVolume(L);
+    this.drawCandles(L, range);
+    this.drawOverlays(L, range);
+    this.drawSubPanes(L);
+    this.drawDrawings(L, range);
+    this.drawAlerts(L, range);
+    this.drawPosition(L, range);
+    this.drawAxes(L, range);
+    this.drawCrosshair(L, range);
+    this.drawLegend(L);
+  }
+
+  drawGrid(L, range) {
+    const ctx = this.ctx;
+    const pricePane = L.panes[0];
+    ctx.strokeStyle = THEME.grid;
+    ctx.lineWidth = 1;
+    for (const value of niceTicks(range.min, range.max, 6)) {
+      const y = Math.round(this.yForPrice(value, L, range)) + 0.5;
+      if (y < pricePane.top || y > pricePane.bottom) continue;
+      ctx.beginPath();
+      ctx.moveTo(L.plotX0, y);
+      ctx.lineTo(L.plotX1, y);
+      ctx.stroke();
+    }
+    const stride = Math.max(1, Math.round((L.end - L.start) / 8));
+    for (let i = L.start; i < L.end; i += stride) {
+      const x = Math.round(this.xForIndex(i, L)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x, L.plotY0);
+      ctx.lineTo(x, L.panes[L.panes.length - 1].bottom);
+      ctx.stroke();
+    }
+    for (const pane of L.panes.slice(1)) {
+      ctx.strokeStyle = THEME.gridStrong;
+      ctx.beginPath();
+      ctx.moveTo(L.plotX0, Math.round(pane.top) + 0.5);
+      ctx.lineTo(L.plotX1, Math.round(pane.top) + 0.5);
+      ctx.stroke();
+      ctx.strokeStyle = THEME.grid;
+    }
+  }
+
+  drawVolume(L) {
+    const pane = L.panes.find((p) => p.kind === 'volume');
+    if (!pane) return;
+    const bars = this.candles.slice(L.start, L.end);
+    let maxV = 0;
+    for (const b of bars) maxV = Math.max(maxV, b.v || 0);
+    if (maxV <= 0) return;
+    const ctx = this.ctx;
+    const h = pane.bottom - pane.top;
+    const w = Math.max(1, L.barW * 0.62);
+    bars.forEach((b, i) => {
+      const x = this.xForIndex(L.start + i, L);
+      const bh = ((b.v || 0) / maxV) * (h - 6);
+      ctx.fillStyle = b.c >= b.o ? 'rgba(38,166,154,0.45)' : 'rgba(239,83,80,0.45)';
+      ctx.fillRect(x - w / 2, pane.bottom - bh, w, bh);
+    });
+    ctx.fillStyle = THEME.text;
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillText('VOL', L.plotX0 + 4, pane.top + 11);
+  }
+
+  drawCandles(L, range) {
+    const ctx = this.ctx;
+    const bars = this.candles.slice(L.start, L.end);
+    if (this.chartType === 'line' || this.chartType === 'area') {
+      const points = bars.map((b, i) => ({ x: this.xForIndex(L.start + i, L), y: this.yForPrice(b.c, L, range) }));
+      if (!points.length) return;
+      const pane = L.panes[0];
+      if (this.chartType === 'area') {
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, pane.bottom);
+        for (const p of points) ctx.lineTo(p.x, p.y);
+        ctx.lineTo(points[points.length - 1].x, pane.bottom);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, pane.top, 0, pane.bottom);
+        grad.addColorStop(0, 'rgba(77,159,255,0.30)');
+        grad.addColorStop(1, 'rgba(77,159,255,0.02)');
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
+      ctx.beginPath();
+      points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.strokeStyle = '#4d9fff';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      return;
+    }
+    const w = Math.max(1, Math.min(18, L.barW * 0.68));
+    bars.forEach((b, i) => {
+      const x = this.xForIndex(L.start + i, L);
+      const up = b.c >= b.o;
+      ctx.strokeStyle = up ? THEME.up : THEME.down;
+      ctx.fillStyle = up ? THEME.up : THEME.down;
+      const yO = this.yForPrice(b.o, L, range);
+      const yC = this.yForPrice(b.c, L, range);
+      const yH = this.yForPrice(b.h, L, range);
+      const yL = this.yForPrice(b.l, L, range);
+      ctx.beginPath();
+      ctx.moveTo(Math.round(x) + 0.5, yH);
+      ctx.lineTo(Math.round(x) + 0.5, yL);
+      ctx.lineWidth = Math.min(2, Math.max(1, w / 4));
+      ctx.stroke();
+      ctx.fillRect(x - w / 2, Math.min(yO, yC), w, Math.max(1, Math.abs(yC - yO)));
+    });
+  }
+
+  drawOverlays(L, range) {
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    for (const ind of this.indicators) {
+      if (ind.kind !== 'overlay') continue;
+      if (ind.band) {
+        ctx.beginPath();
+        let started = false;
+        for (let i = L.start; i < L.end; i++) {
+          const v = ind.band.upper[i];
+          if (v == null) continue;
+          const x = this.xForIndex(i, L);
+          const y = this.yForPrice(v, L, range);
+          if (!started) {
+            ctx.moveTo(x, y);
+            started = true;
+          } else ctx.lineTo(x, y);
+        }
+        for (let i = L.end - 1; i >= L.start; i--) {
+          const v = ind.band.lower[i];
+          if (v == null) continue;
+          ctx.lineTo(this.xForIndex(i, L), this.yForPrice(v, L, range));
+        }
+        if (started) {
+          ctx.closePath();
+          ctx.fillStyle = ind.band.color;
+          ctx.fill();
+        }
+      }
+      for (const line of ind.lines) {
+        ctx.beginPath();
+        ctx.strokeStyle = line.color;
+        ctx.lineWidth = line.width || 1.5;
+        ctx.setLineDash(line.dash || []);
+        let started = false;
+        for (let i = L.start; i < L.end; i++) {
+          const v = line.values[i];
+          if (v == null) {
+            started = false;
+            continue;
+          }
+          const x = this.xForIndex(i, L);
+          const y = this.yForPrice(v, L, range);
+          if (!started) {
+            ctx.moveTo(x, y);
+            started = true;
+          } else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawSubPanes(L) {
+    const ctx = this.ctx;
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    for (const pane of L.panes) {
+      if (pane.kind !== 'pane') continue;
+      const ind = this.indicators.find((i) => i.kind === 'pane' && i.id === pane.id);
+      if (!ind) continue;
+      const slice = ind.lines.flatMap((l) => l.values.slice(L.start, L.end)).filter((v) => v != null);
+      let min = ind.range ? ind.range[0] : Math.min(...slice);
+      let max = ind.range ? ind.range[1] : Math.max(...slice);
+      if (!Number.isFinite(min) || !Number.isFinite(max) || min === max) {
+        min = (min || 0) - 1;
+        max = (max || 0) + 1;
+      }
+      const pad = (max - min) * 0.08;
+      const lo = ind.range ? min : min - pad;
+      const hi = ind.range ? max : max + pad;
+      const y = (v) => pane.bottom - ((v - lo) / (hi - lo)) * (pane.bottom - pane.top);
+      const x = (i) => this.xForIndex(i, L);
+
+      if (ind.guides) {
+        ctx.strokeStyle = 'rgba(139,151,168,0.35)';
+        ctx.setLineDash([3, 4]);
+        for (const g of ind.guides) {
+          ctx.beginPath();
+          ctx.moveTo(L.plotX0, y(g));
+          ctx.lineTo(L.plotX1, y(g));
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+      if (ind.hist) {
+        const zero = y(clamp(0, lo, hi));
+        const w = Math.max(1, L.barW * 0.5);
+        for (let i = L.start; i < L.end; i++) {
+          const v = ind.hist[i];
+          if (v == null) continue;
+          const yy = y(clamp(v, lo, hi));
+          ctx.fillStyle = v >= 0 ? 'rgba(38,166,154,0.55)' : 'rgba(239,83,80,0.55)';
+          ctx.fillRect(x(i) - w / 2, Math.min(zero, yy), w, Math.max(1, Math.abs(yy - zero)));
+        }
+      }
+      for (const line of ind.lines) {
+        ctx.beginPath();
+        ctx.strokeStyle = line.color;
+        ctx.lineWidth = line.width || 1.2;
+        let started = false;
+        for (let i = L.start; i < L.end; i++) {
+          const v = line.values[i];
+          if (v == null) {
+            started = false;
+            continue;
+          }
+          if (!started) {
+            ctx.moveTo(x(i), y(v));
+            started = true;
+          } else ctx.lineTo(x(i), y(v));
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = THEME.text;
+      ctx.fillText(ind.label.toUpperCase(), L.plotX0 + 4, pane.top + 11);
+      if (ind.guides) for (const g of ind.guides) ctx.fillText(String(g), L.plotX1 + 6, y(g) + 3);
+    }
+  }
+
+  drawDrawings(L, range) {
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    const all = this.pending ? [...this.drawings, this.pending] : this.drawings;
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+
+    const point = (p) => ({
+      x: this.xForIndex(this.indexOfTime(p.t), L),
+      y: this.yForPrice(p.price, L, range),
+    });
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+
+    for (const d of all) {
+      const isPending = d === this.pending;
+      const selected = d.id === this.selectedId;
+      const color = selected || isPending ? THEME.selected : '#c9d4e3';
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = selected ? 2 : 1.3;
+
+      if (d.type === 'hlevel') {
+        const y = this.yForPrice(d.price, L, range);
+        ctx.beginPath();
+        ctx.moveTo(L.plotX0, y);
+        ctx.lineTo(L.plotX1, y);
+        ctx.stroke();
+        continue;
+      }
+      if (d.type === 'vline') {
+        const x = this.xForIndex(this.indexOfTime(d.p1.t), L);
+        ctx.beginPath();
+        ctx.moveTo(x, pane.top);
+        ctx.lineTo(x, pane.bottom);
+        ctx.stroke();
+        continue;
+      }
+      if (d.type === 'text') {
+        const p = point(d.p1);
+        ctx.fillStyle = color;
+        ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText(d.text || 'Note', p.x + 6, p.y - 6);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        continue;
+      }
+      if (d.type === 'brush') {
+        const pts = (d.points || []).map(point);
+        if (pts.length > 1) {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y);
+          ctx.stroke();
+        }
+        continue;
+      }
+
+      const p1 = point(d.p1);
+      const p2 = point(d.p2 || d.p1);
+
+      if (d.type === 'measure') {
+        const up = d.p2.price >= d.p1.price;
+        ctx.fillStyle = up ? THEME.measureUp : THEME.measureDown;
+        ctx.fillRect(Math.min(p1.x, p2.x), Math.min(p1.y, p2.y), Math.abs(p2.x - p1.x), Math.abs(p2.y - p1.y));
+        ctx.strokeStyle = color;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p1.y);
+        ctx.moveTo(p2.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (d.type === 'ellipse') {
+        const cx = (p1.x + p2.x) / 2;
+        const cy = (p1.y + p2.y) / 2;
+        const rx = Math.max(1, Math.abs(p2.x - p1.x) / 2);
+        const ry = Math.max(1, Math.abs(p2.y - p1.y) / 2);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(201,212,227,0.06)';
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        ctx.fillStyle = color;
+      }
+
+      if (d.type === 'rect') {
+        const left = Math.min(p1.x, p2.x);
+        const top = Math.min(p1.y, p2.y);
+        const w = Math.abs(p2.x - p1.x);
+        const h = Math.abs(p2.y - p1.y);
+        ctx.fillStyle = 'rgba(201,212,227,0.08)';
+        ctx.fillRect(left, top, w, h);
+        ctx.strokeRect(left, top, w, h);
+        ctx.fillStyle = color;
+      }
+
+      if (d.type === 'fib') {
+        const levels = FIB_LEVELS;
+        for (const level of levels) {
+          const price = d.p1.price + (d.p2.price - d.p1.price) * level;
+          const y = this.yForPrice(price, L, range);
+          ctx.strokeStyle = level === 0 || level === 1 ? color : 'rgba(201,212,227,0.55)';
+          ctx.beginPath();
+          ctx.moveTo(Math.min(p1.x, p2.x), y);
+          ctx.lineTo(Math.max(p1.x, p2.x), y);
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(139,151,168,0.9)';
+          ctx.fillText(`${(level * 100).toFixed(1)}% ${formatPrice(price)}`, Math.min(p1.x, p2.x) + 4, y - 3);
+        }
+        ctx.strokeStyle = 'rgba(201,212,227,0.35)';
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = color;
+      }
+
+      if (d.type === 'ray') {
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const scale = (L.plotX1 - p1.x) / (dx || 0.0001);
+        const ex = p1.x + dx * Math.max(1, scale);
+        const ey = p1.y + dy * Math.max(1, scale);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      } else if (d.type === 'arrow') {
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+        const head = 10;
+        ctx.beginPath();
+        ctx.moveTo(p2.x, p2.y);
+        ctx.lineTo(p2.x - head * Math.cos(angle - 0.4), p2.y - head * Math.sin(angle - 0.4));
+        ctx.lineTo(p2.x - head * Math.cos(angle + 0.4), p2.y - head * Math.sin(angle + 0.4));
+        ctx.closePath();
+        ctx.fill();
+      } else if (d.type !== 'rect' && d.type !== 'fib' && d.type !== 'ellipse') {
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+
+      if (selected && d.type !== 'fib') {
+        for (const p of [p1, p2]) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = '#0b0e11';
+          ctx.fill();
+          ctx.strokeStyle = THEME.selected;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+
+    // labels outside the clip so they can sit on the axes
+    for (const d of all) {
+      const color = d === this.pending || d.id === this.selectedId ? THEME.selected : '#c9d4e3';
+      if (d.type === 'hlevel') {
+        const y = this.yForPrice(d.price, L, range);
+        if (y < pane.top || y > pane.bottom) continue;
+        const label = formatPrice(d.price);
+        const w = ctx.measureText(label).width + 8;
+        ctx.fillStyle = color;
+        ctx.fillRect(L.plotX1 + 2, y - 8, w, 16);
+        ctx.fillStyle = '#0b0e11';
+        ctx.fillText(label, L.plotX1 + 6, y + 4);
+        continue;
+      }
+      if (d.type === 'vline') {
+        const x = this.xForIndex(this.indexOfTime(d.p1.t), L);
+        const bar = this.candles[this.indexOfTime(d.p1.t)];
+        if (!bar || x < L.plotX0 || x > L.plotX1) continue;
+        const label = formatTime(bar.t, this.intervalLabel, true);
+        const w = ctx.measureText(label).width + 10;
+        ctx.fillStyle = color;
+        ctx.fillRect(clamp(x - w / 2, L.plotX0, L.plotX1 - w), this.height - AXIS_BOTTOM + 2, w, 16);
+        ctx.fillStyle = '#0b0e11';
+        ctx.fillText(label, clamp(x - w / 2, L.plotX0, L.plotX1 - w) + 5, this.height - 8);
+        continue;
+      }
+      if (d.type !== 'measure') continue;
+      const p1 = point(d.p1);
+      const p2 = point(d.p2);
+      const delta = d.p2.price - d.p1.price;
+      const pct = (delta / d.p1.price) * 100;
+      const bars = Math.abs(this.indexOfTime(d.p2.t) - this.indexOfTime(d.p1.t));
+      const text = `${delta >= 0 ? '+' : ''}${formatPrice(delta)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)  ${bars} bars`;
+      const tw = ctx.measureText(text).width + 12;
+      const bx = clamp(Math.max(p1.x, p2.x) + 10, L.plotX0, L.plotX1 - tw);
+      const by = clamp(Math.min(p1.y, p2.y) - 24, pane.top + 2, pane.bottom - 20);
+      ctx.fillStyle = delta >= 0 ? 'rgba(38,166,154,0.92)' : 'rgba(239,83,80,0.92)';
+      ctx.fillRect(bx, by, tw, 18);
+      ctx.fillStyle = '#08110f';
+      ctx.fillText(text, bx + 6, by + 13);
+    }
+  }
+
+  drawPosition(L, range) {
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    const pos = this.position;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+
+    for (const trade of this.trades) {
+      const index = this.indexOfTime(trade.time);
+      if (index < L.start || index >= L.end) continue;
+      const x = this.xForIndex(index, L);
+      const y = this.yForPrice(trade.price, L, range);
+      const up = trade.side === 'buy';
+      ctx.fillStyle = up ? 'rgba(38,166,154,0.95)' : 'rgba(239,83,80,0.95)';
+      ctx.beginPath();
+      if (up) {
+        ctx.moveTo(x, y + 9);
+        ctx.lineTo(x - 4, y + 16);
+        ctx.lineTo(x + 4, y + 16);
+      } else {
+        ctx.moveTo(x, y - 9);
+        ctx.lineTo(x - 4, y - 16);
+        ctx.lineTo(x + 4, y - 16);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    if (pos && pos.position) {
+      const y = this.yForPrice(pos.avgEntry, L, range);
+      const long = pos.position > 0;
+      ctx.strokeStyle = long ? 'rgba(38,166,154,0.85)' : 'rgba(239,83,80,0.85)';
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(L.plotX0, y);
+      ctx.lineTo(L.plotX1, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const size = Math.abs(pos.position) >= 1 ? Math.abs(pos.position).toFixed(4) : Math.abs(pos.position).toFixed(6);
+      const label = `${long ? 'long' : 'short'} ${size.replace(/0+$/, '').replace(/\.$/, '')} @ ${formatPrice(pos.avgEntry)}`;
+      const w = ctx.measureText(label).width + 10;
+      ctx.fillStyle = long ? 'rgba(38,166,154,0.92)' : 'rgba(239,83,80,0.92)';
+      ctx.fillRect(L.plotX0 + 6, y - 9, w, 16);
+      ctx.fillStyle = '#08110f';
+      ctx.fillText(label, L.plotX0 + 11, y + 3);
+    }
+    ctx.restore();
+  }
+
+  drawAlerts(L, range) {
+    if (!this.alerts.length) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    for (const alert of this.alerts) {
+      const y = this.yForPrice(alert.price, L, range);
+      ctx.strokeStyle = alert.triggered ? 'rgba(139,151,168,0.5)' : 'rgba(240,185,11,0.85)';
+      ctx.setLineDash([2, 4]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(L.plotX0, y);
+      ctx.lineTo(L.plotX1, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const label = `${alert.triggered ? 'fired' : 'alert'} ${alert.direction === 'above' ? '\u2191' : '\u2193'} ${formatPrice(alert.price)}`;
+      const w = ctx.measureText(label).width + 10;
+      ctx.fillStyle = alert.triggered ? 'rgba(51,64,79,0.9)' : 'rgba(240,185,11,0.9)';
+      ctx.fillRect(L.plotX0 + 6, y - 8, w, 15);
+      ctx.fillStyle = alert.triggered ? '#c9d4e3' : '#1a1405';
+      ctx.fillText(label, L.plotX0 + 11, y + 3);
+    }
+    ctx.restore();
+  }
+
+  drawAxes(L, range) {
+    const ctx = this.ctx;
+    const pricePane = L.panes[0];
+    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = THEME.text;
+    ctx.textAlign = 'left';
+    for (const value of niceTicks(range.min, range.max, 6)) {
+      const y = this.yForPrice(value, L, range);
+      if (y < pricePane.top + 6 || y > pricePane.bottom - 2) continue;
+      ctx.fillText(formatPrice(value), L.plotX1 + 6, y + 3.5);
+    }
+    const stride = Math.max(1, Math.round((L.end - L.start) / 7));
+    ctx.textAlign = 'center';
+    for (let i = L.start; i < L.end; i += stride) {
+      const x = this.xForIndex(i, L);
+      if (x < L.plotX0 + 18 || x > L.plotX1 - 18) continue;
+      ctx.fillText(formatTime(this.candles[i] && this.candles[i].t, this.intervalLabel), x, this.height - 7);
+    }
+    ctx.textAlign = 'left';
+
+    const last = this.lastVisible();
+    if (last) {
+      const y = this.yForPrice(last.c, L, range);
+      const up = last.c >= last.o;
+      ctx.fillStyle = up ? THEME.up : THEME.down;
+      ctx.fillRect(L.plotX1 + 1, y - 8, AXIS_RIGHT - 2, 16);
+      ctx.fillStyle = '#06100e';
+      ctx.font = 'bold 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText(formatPrice(last.c), L.plotX1 + 6, y + 4);
+      ctx.strokeStyle = up ? 'rgba(38,166,154,0.5)' : 'rgba(239,83,80,0.5)';
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(L.plotX0, Math.round(y) + 0.5);
+      ctx.lineTo(L.plotX1, Math.round(y) + 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  drawCrosshair(L, range) {
+    const ch = this.crosshair;
+    if (!ch) return;
+    const ctx = this.ctx;
+    const { x, y } = ch;
+    if (x < L.plotX0 || x > L.plotX1 || y < L.plotY0 || y > L.panes[L.panes.length - 1].bottom) return;
+    ctx.strokeStyle = THEME.crosshair;
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(Math.round(x) + 0.5, L.plotY0);
+    ctx.lineTo(Math.round(x) + 0.5, L.panes[L.panes.length - 1].bottom);
+    ctx.moveTo(L.plotX0, Math.round(y) + 0.5);
+    ctx.lineTo(L.plotX1, Math.round(y) + 0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const index = Math.round(this.indexForX(x, L));
+    const bar = this.candles[index];
+    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    if (bar) {
+      const label = formatTime(bar.t, this.intervalLabel, true);
+      const w = ctx.measureText(label).width + 12;
+      ctx.fillStyle = '#33404f';
+      ctx.fillRect(clamp(x - w / 2, L.plotX0, L.plotX1 - w), this.height - AXIS_BOTTOM + 2, w, 17);
+      ctx.fillStyle = THEME.text;
+      ctx.textAlign = 'center';
+      ctx.fillText(label, clamp(x, L.plotX0 + w / 2, L.plotX1 - w / 2), this.height - 8);
+      ctx.textAlign = 'left';
+    }
+    if (y >= L.panes[0].top && y <= L.panes[0].bottom) {
+      const price = this.priceForY(y, L, range);
+      const label = formatPrice(price);
+      const w = ctx.measureText(label).width + 12;
+      ctx.fillStyle = '#33404f';
+      ctx.fillRect(L.plotX1 + 1, y - 9, Math.max(w, AXIS_RIGHT - 2), 18);
+      ctx.fillStyle = '#e6edf5';
+      ctx.fillText(label, L.plotX1 + 6, y + 4);
+    }
+  }
+
+  drawLegend(L) {
+    const ctx = this.ctx;
+    const bar = this.crosshairBar() || this.lastVisible();
+    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left';
+    let x = L.plotX0 + 8;
+    const y = L.plotY0 + 14;
+    ctx.fillStyle = '#e6edf5';
+    const title = `${this.symbolLabel} ${this.intervalLabel}`;
+    ctx.fillText(title, x, y);
+    x += ctx.measureText(title).width + 12;
+    if (bar) {
+      const up = bar.c >= bar.o;
+      ctx.fillStyle = up ? THEME.up : THEME.down;
+      const change = bar.o ? ((bar.c - bar.o) / bar.o) * 100 : 0;
+      const text = `O ${formatPrice(bar.o)}  H ${formatPrice(bar.h)}  L ${formatPrice(bar.l)}  C ${formatPrice(bar.c)}  ${
+        change >= 0 ? '+' : ''
+      }${change.toFixed(2)}%`;
+      ctx.fillText(text, x, y);
+    }
+    // indicator readouts on a second line, only when the pane has room for it
+    const paneHeight = L.panes[0].bottom - L.panes[0].top;
+    if (paneHeight < 230) return;
+    let iy = y + 16;
+    let ix = L.plotX0 + 8;
+    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const index = bar ? this.candles.indexOf(bar) : -1;
+    for (const ind of this.indicators) {
+      if (ind.kind !== 'overlay') continue;
+      const values = ind.lines
+        .map((line) => (index >= 0 ? line.values[index] : null))
+        .filter((v) => v != null)
+        .map((v) => formatPrice(v));
+      if (!values.length) continue;
+      ctx.fillStyle = ind.color;
+      const text = `${ind.label}${ind.period ? `(${ind.period})` : ''} ${values.join('  ')}`;
+      ctx.fillText(text, ix, iy);
+      ix += ctx.measureText(text).width + 14;
+    }
+  }
+
+  crosshairBar() {
+    if (!this.crosshair) return null;
+    const L = this.layout();
+    const index = Math.round(this.indexForX(this.crosshair.x, L));
+    return this.candles[index] || null;
+  }
+}
+
+function drawingPoints(d) {
+  if (d.type === 'hlevel') return [{ t: null, price: d.price }];
+  return [d.p1, d.p2];
+}
+
+function distanceToSegment(px, py, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(px - a.x, py - a.y);
+  let t = ((px - a.x) * dx + (py - a.y) * dy) / lenSq;
+  t = clamp(t, 0, 1);
+  return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy));
+}
+
+function niceTicks(min, max, target) {
+  const span = max - min;
+  if (!Number.isFinite(span) || span <= 0) return [];
+  const rough = span / Math.max(1, target);
+  const mag = Math.pow(10, Math.floor(Math.log10(rough)));
+  const norm = rough / mag;
+  const step = (norm >= 7.5 ? 10 : norm >= 3.5 ? 5 : norm >= 1.5 ? 2 : 1) * mag;
+  const out = [];
+  for (let v = Math.ceil(min / step) * step; v <= max; v += step) out.push(Number(v.toFixed(10)));
+  return out;
+}
+
+function formatPrice(value) {
+  if (!Number.isFinite(value)) return '-';
+  const abs = Math.abs(value);
+  const digits = abs >= 1000 ? 2 : abs >= 100 ? 2 : abs >= 1 ? 3 : abs >= 0.01 ? 5 : 7;
+  return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+function formatTime(t, interval, withDate = false) {
+  if (!t) return '';
+  const d = new Date(t);
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  if (!withDate && ['1h', '4h', '1d', '1w'].includes(interval)) {
+    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+  }
+  return withDate ? `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} ${time}` : time;
+}
+
+return { drawingPoints, niceTicks, formatPrice, formatTime, Chart };
+})();
+
+__m['public/data.js'] = (function () {
+
+// One data interface, two backends.
+//  - "server": the Node process proxies the public exchanges (default when the
+//    page is served over http).
+//  - "direct": the page talks to the public exchanges itself, which is what the
+//    single-file build uses when you open it from disk. No server, no key.
+//
+// Both return the same shapes, so the rest of the app never knows which is live.
+
+const isDirect = () => typeof location !== 'undefined' && (location.protocol === 'file:' || window.OPEN_CANDLE_DIRECT === true);
+
+async function getJSON(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+  return body;
+}
+
+// --- server backend --------------------------------------------------------
+
+const serverBackend = {
+  name: 'server',
+  candles: (params) => {
+    const qs = new URLSearchParams({ symbol: params.symbol, interval: params.interval, limit: String(params.limit || 800) });
+    return getJSON(`/api/candles?${qs}`);
+  },
+  depth: (params) => getJSON(`/api/depth?${new URLSearchParams({ symbol: params.symbol, limit: String(params.limit || 20) })}`),
+  ticks: (params) => getJSON(`/api/ticks?${new URLSearchParams({ symbol: params.symbol, pages: String(params.pages || 8) })}`),
+  symbols: (query) => getJSON(`/api/symbols?q=${encodeURIComponent(query || '')}`),
+  stream({ symbol, interval }, handlers) {
+    const url = `/api/stream?${new URLSearchParams({ symbol, interval })}`;
+    const source = new EventSource(url);
+    source.addEventListener('ready', (event) => handlers.onReady && handlers.onReady(JSON.parse(event.data)));
+    source.addEventListener('status', (event) => handlers.onStatus && handlers.onStatus(JSON.parse(event.data).mode));
+    source.addEventListener('candle', (event) => handlers.onCandle(JSON.parse(event.data)));
+    source.addEventListener('error', () => handlers.onStatus && handlers.onStatus('error'));
+    return { close: () => source.close() };
+  },
+};
+
+// --- direct backend --------------------------------------------------------
+
+let providersPromise = null;
+function providers() {
+  if (!providersPromise) providersPromise = Promise.resolve(__m['lib/providers.js']);
+  return providersPromise;
+}
+
+const directBackend = {
+  name: 'direct',
+  async candles(params) {
+    const p = await providers();
+    return p.getCandles({ symbol: params.symbol, interval: params.interval, limit: params.limit || 800 });
+  },
+  async depth(params) {
+    const p = await providers();
+    return p.getDepth({ symbol: params.symbol, limit: params.limit || 20 });
+  },
+  async ticks(params) {
+    const p = await providers();
+    return p.getAggTrades({ symbol: params.symbol, pages: params.pages || 8 });
+  },
+  async symbols(query) {
+    const p = await providers();
+    const symbols = await p.searchSymbols(query, 12);
+    return { symbols };
+  },
+  async stream({ symbol, interval }, handlers) {
+    const p = await providers();
+    const sym = p.normalizeSymbol(symbol);
+    let closed = false;
+    let socket = null;
+    let pollTimer = null;
+
+    const poll = async () => {
+      if (closed) return;
+      try {
+        const result = await p.getCandles({ symbol, interval, limit: 2 });
+        const last = result.candles[result.candles.length - 1];
+        if (last) handlers.onCandle(last);
+      } catch {
+        /* transient */
+      }
+    };
+
+    if (sym) {
+      handlers.onReady && handlers.onReady({ provider: 'binance', label: 'Binance', symbol: sym.pair, interval });
+      try {
+        socket = new WebSocket(`wss://data-stream.binance.vision/ws/${(sym.base + sym.quote).toLowerCase()}@kline_${interval}`);
+        socket.addEventListener('open', () => handlers.onStatus && handlers.onStatus('websocket'));
+        socket.addEventListener('message', (event) => {
+          try {
+            const parsed = JSON.parse(event.data);
+            const k = parsed && parsed.k;
+            if (k) handlers.onCandle({ t: Number(k.t), o: Number(k.o), h: Number(k.h), l: Number(k.l), c: Number(k.c), v: Number(k.v) });
+          } catch {
+            /* ignore malformed frame */
+          }
+        });
+        const fallback = () => handlers.onStatus && handlers.onStatus('polling');
+        socket.addEventListener('error', fallback);
+        socket.addEventListener('close', fallback);
+      } catch {
+        handlers.onStatus && handlers.onStatus('polling');
+      }
+    }
+    pollTimer = setInterval(poll, 6000);
+    return {
+      close() {
+        closed = true;
+        clearInterval(pollTimer);
+        try {
+          if (socket) socket.close();
+        } catch {
+          /* already gone */
+        }
+      },
+    };
+  },
+};
+
+const data = isDirect() ? directBackend : serverBackend;
+const dataMode = data.name;
+
+return { data, dataMode };
+})();
+
+__m['public/app.js'] = (function () {
+const { Chart, formatPrice, formatTime } = __m['public/chart.js'];
+const { INDICATOR_DEFS, computeIndicator, vwap } = __m['public/indicators.js'];
+const { PaperAccount, DEFAULT_BALANCE } = __m['public/paper.js'];
+const { runScript, SCRIPT_EXAMPLES } = __m['public/scripts.js'];
+const { data, dataMode } = __m['public/data.js'];
+// OpenCandle UI: a grid of chart panes, each with its own symbol and timeframe,
+// wired to public market data, indicators, drawing tools, replay and paper trading.
+
+
+
+
+
+
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => [...document.querySelectorAll(sel)];
+
+const INTERVAL_LIST = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'];
+const INTERVAL_MS = {
+  '1m': 60e3,
+  '5m': 300e3,
+  '15m': 900e3,
+  '30m': 1800e3,
+  '1h': 3600e3,
+  '4h': 14400e3,
+  '1d': 86400e3,
+  '1w': 604800e3,
+};
+
+const TOOLS = [
+  { id: 'cursor', icon: '\u2316', label: 'Cursor', key: 'Escape' },
+  { id: 'trend', icon: '\u2571', label: 'Trendline', key: 'T', points: 2 },
+  { id: 'ray', icon: '\u2197', label: 'Ray', key: 'R', points: 2 },
+  { id: 'hlevel', icon: '\u2500', label: 'Horizontal level', key: 'H', points: 1 },
+  { id: 'vline', icon: '\u2502', label: 'Vertical line', key: 'V', points: 1 },
+  { id: 'rect', icon: '\u25ad', label: 'Rectangle zone', key: 'B', points: 2 },
+  { id: 'fib', icon: '\u2261', label: 'Fibonacci retracement', key: 'F', points: 2 },
+  { id: 'measure', icon: '\u2194', label: 'Measured move', key: 'M', points: 2 },
+  { id: 'arrow', icon: '\u27a4', label: 'Arrow', key: 'A', points: 2 },
+  { id: 'ellipse', icon: '\u25ef', label: 'Ellipse', key: 'E', points: 2 },
+  { id: 'text', icon: 'T', label: 'Text note', key: 'X', points: 1 },
+  { id: 'brush', icon: '\u270e', label: 'Freehand', key: 'P', points: 'free' },
+];
+
+const state = {
+  panes: [],
+  active: 0,
+  layout: 1,
+  indicatorConfig: {
+    sma: { on: true, period: 50 },
+    ema: { on: true, period: 21 },
+    bb: { on: false, period: 20, mult: 2 },
+    rsi: { on: true, period: 14 },
+    macd: { on: false, fast: 12, slow: 26, signal: 9 },
+    vwap: { on: false },
+    atr: { on: false, period: 14 },
+    stoch: { on: false, period: 14, k: 3, d: 3 },
+  },
+  chartType: 'candles',
+  tool: 'cursor',
+  accounts: new Map(),
+  alertsBySymbol: new Map(),
+  replay: { active: false, index: null, timer: null },
+  tick: { active: false, ticks: [], index: 0, ms: 60e3, timer: null, last: null },
+  bookVisible: false,
+  streamMode: 'websocket',
+  scripts: [],
+};
+
+const STORAGE = {
+  settings: 'opencandle.settings',
+  drawings: (symbol, interval) => `opencandle.drawings.${symbol}.${interval}`,
+  account: (symbol) => `opencandle.account.${symbol}`,
+  alerts: (symbol) => `opencandle.alerts.${symbol}`,
+};
+
+const readJSON = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+const writeJSON = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage disabled: the app still works, it just forgets */
+  }
+};
+
+const activePane = () => state.panes[state.active];
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+
+// --- rendering -------------------------------------------------------------
+
+let drawQueued = false;
+function scheduleDraw() {
+  if (drawQueued) return;
+  drawQueued = true;
+  requestAnimationFrame(() => {
+    drawQueued = false;
+    for (const pane of state.panes) {
+      anchorVwap(pane);
+      pane.chart.render();
+    }
+  });
+}
+
+function setStatus(text, kind = '') {
+  const el = $('#load-status');
+  el.textContent = text;
+  el.dataset.kind = kind;
+}
+
+function setStreamBadge(mode, label) {
+  const el = $('#stream-badge');
+  el.className = `dot ${mode}`;
+  el.textContent = label || mode;
+}
+
+let toastTimer = null;
+function showToast(html, ms = 7000) {
+  const el = $('#toast');
+  el.innerHTML = html;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.hidden = true;
+  }, ms);
+}
+
+// --- panes -----------------------------------------------------------------
+
+function buildPaneIntervals(pane) {
+  pane.els.intervals.innerHTML = '';
+  for (const interval of INTERVAL_LIST) {
+    const button = document.createElement('button');
+    button.textContent = interval;
+    button.dataset.interval = interval;
+    button.className = interval === pane.interval ? 'active' : '';
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (pane.interval === interval) return;
+      pane.interval = interval;
+      for (const other of pane.els.intervals.querySelectorAll('button')) {
+        other.classList.toggle('active', other.dataset.interval === interval);
+      }
+      persistSettings();
+      loadPane(pane);
+    });
+    pane.els.intervals.appendChild(button);
+  }
+}
+
+function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
+  const index = state.panes.length;
+  const el = document.createElement('div');
+  el.className = 'pane';
+  el.dataset.pane = String(index);
+  el.innerHTML = `
+    <div class="pane-bar">
+      <span class="pane-symbol"></span>
+      <div class="intervals"></div>
+      <span class="pane-quote"></span>
+      <button class="pane-close" title="Close this pane">&times;</button>
+    </div>
+    <canvas></canvas>`;
+  $('#chart-wrap').appendChild(el);
+
+  const canvas = el.querySelector('canvas');
+  const pane = {
+    index,
+    el,
+    canvas,
+    chart: new Chart(canvas),
+    symbol,
+    interval,
+    candles: [],
+    indicators: [],
+    drawings: [],
+    stream: null,
+    els: {
+      symbol: el.querySelector('.pane-symbol'),
+      intervals: el.querySelector('.intervals'),
+      quote: el.querySelector('.pane-quote'),
+      close: el.querySelector('.pane-close'),
+    },
+  };
+  pane.els.symbol.textContent = `${symbol} ${interval}`;
+  pane.els.close.hidden = true;
+  pane.els.close.addEventListener('click', (event) => {
+    event.stopPropagation();
+    removePane(pane);
+  });
+  canvas.addEventListener('pointerdown', (event) => onPointerDown(pane, event));
+  canvas.addEventListener('pointermove', (event) => onPointerMove(pane, event));
+  canvas.addEventListener('pointerup', () => onPointerUp(pane));
+  canvas.addEventListener('pointerleave', () => {
+    pane.chart.crosshair = null;
+    scheduleDraw();
+  });
+  canvas.addEventListener(
+    'wheel',
+    (event) => {
+      event.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      pane.chart.zoomAt(event.clientX - rect.left, event.deltaY > 0 ? 1.12 : 0.88);
+      scheduleDraw();
+    },
+    { passive: false },
+  );
+  el.addEventListener('pointerdown', () => setActive(pane), true);
+  buildPaneIntervals(pane);
+  state.panes.push(pane);
+  return pane;
+}
+
+function removePane(pane) {
+  if (state.panes.length <= 1) return;
+  closeStream(pane);
+  pane.el.remove();
+  state.panes = state.panes.filter((p) => p !== pane);
+  state.panes.forEach((p, i) => {
+    p.index = i;
+    p.el.dataset.pane = String(i);
+    p.els.close.hidden = state.panes.length <= 1;
+  });
+  state.layout = state.panes.length;
+  applyLayoutClass();
+  state.active = clamp(state.active, 0, state.panes.length - 1);
+  setActive(state.panes[state.active]);
+  persistSettings();
+  scheduleDraw();
+}
+
+function applyLayoutClass() {
+  const wrap = $('#chart-wrap');
+  wrap.className = `chart-wrap grid-${state.panes.length}`;
+  for (const pane of state.panes) {
+    pane.els.close.hidden = state.panes.length <= 1;
+    pane.chart.resize();
+  }
+  syncLayoutButtons();
+}
+
+function syncLayoutButtons() {
+  for (const button of $$('#layout button')) {
+    button.classList.toggle('active', Number(button.dataset.layout) === state.panes.length);
+  }
+}
+
+function setLayout(count) {
+  const wanted = clamp(Number(count) || 1, 1, 4);
+  while (state.panes.length > wanted) removePane(state.panes[state.panes.length - 1]);
+  const presets = [
+    { symbol: activePane() ? activePane().symbol : 'BTCUSDT', interval: '15m' },
+    { symbol: activePane() ? activePane().symbol : 'BTCUSDT', interval: '4h' },
+    { symbol: activePane() ? activePane().symbol : 'BTCUSDT', interval: '1d' },
+  ];
+  while (state.panes.length < wanted) {
+    const preset = presets[(state.panes.length - 1) % presets.length];
+    const pane = createPane(preset);
+    loadPane(pane);
+  }
+  state.layout = state.panes.length;
+  applyLayoutClass();
+  persistSettings();
+  scheduleDraw();
+}
+
+function setActive(pane) {
+  if (!pane || state.active === pane.index) {
+    syncHeader();
+    return;
+  }
+  state.active = pane.index;
+  syncHeader();
+  refreshPanels();
+  scheduleDraw();
+}
+
+function syncHeader() {
+  for (const p of state.panes) p.el.classList.toggle('active', p === activePane());
+  const pane = activePane();
+  if (!pane) return;
+  $('#symbol-input').value = pane.symbol;
+  for (const button of $$('#intervals button')) {
+    button.classList.toggle('active', button.dataset.interval === pane.interval);
+  }
+  updateHeaderQuote();
+  $('#source-badge').textContent = pane.sourceLabel || '';
+}
+
+// --- indicators ------------------------------------------------------------
+
+function buildIndicatorList(candles) {
+  const closes = candles.map((c) => c.c);
+  const list = [];
+  for (const [id, cfg] of Object.entries(state.indicatorConfig)) {
+    if (!cfg.on || !closes.length) continue;
+    const def = INDICATOR_DEFS[id];
+    const computed = computeIndicator(id, closes, cfg, candles);
+    const period =
+      id === 'macd'
+        ? `${cfg.fast}/${cfg.slow}/${cfg.signal}`
+        : id === 'bb'
+          ? `${cfg.period}x${cfg.mult}`
+          : id === 'vwap'
+            ? ''
+            : cfg.period;
+    list.push({ id, kind: def.kind, label: def.label, color: def.color, period, ...computed });
+  }
+  for (const script of state.scripts) {
+    if (!script.on) continue;
+    const result = runScript(script.source, candles, { color: script.color, label: script.name });
+    if (!result.ok) continue;
+    // An overlay shares the price scale. If the values are nowhere near price,
+    // drawing them there would flatten the candles, so give them their own pane.
+    if (!result.pane && !isPriceScale(result.lines[0].values, candles)) result.pane = true;
+    list.push({
+      id: `script:${script.id}`,
+      kind: result.pane ? 'pane' : 'overlay',
+      label: script.name,
+      color: script.color,
+      period: '',
+      lines: result.lines,
+    });
+  }
+  return list;
+}
+
+// --- custom indicator scripts ----------------------------------------------
+
+const SCRIPT_COLORS = ['#38bdf8', '#f472b6', '#a3e635', '#fb923c', '#c084fc'];
+
+function median(list) {
+  if (!list.length) return 0;
+  const sorted = [...list].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+/** True when a script's values sit on roughly the same scale as the price. */
+function isPriceScale(values, candles) {
+  const price = median(candles.map((c) => c.c));
+  const magnitudes = values.filter((v) => v != null).map((v) => Math.abs(v));
+  if (!magnitudes.length || !price) return false;
+  const mid = median(magnitudes);
+  const ratio = mid / price;
+  return ratio >= 0.05 && ratio <= 20;
+}
+
+function persistScripts() {
+  writeJSON('opencandle.scripts', state.scripts);
+}
+
+function buildScriptUI() {
+  const select = $('#script-example');
+  select.innerHTML = '<option value="">load an example...</option>' +
+    SCRIPT_EXAMPLES.map((ex, i) => `<option value="${i}">${ex.name}</option>`).join('');
+  select.addEventListener('change', () => {
+    const example = SCRIPT_EXAMPLES[Number(select.value)];
+    if (!example) return;
+    $('#script-name').value = example.name;
+    $('#script-source').value = example.source;
+    $('#script-pane').checked = example.pane;
+    select.value = '';
+  });
+  $('#script-add').addEventListener('click', addScript);
+  renderScripts();
+}
+
+function addScript() {
+  const name = $('#script-name').value.trim();
+  const source = $('#script-source').value.trim();
+  const error = $('#script-error');
+  if (!name) {
+    error.textContent = 'give the indicator a name';
+    return;
+  }
+  if (!source) {
+    error.textContent = 'the script is empty';
+    return;
+  }
+  const pane = activePane();
+  const check = runScript(source, pane.candles.length ? pane.candles : [], { color: '#38bdf8' });
+  if (!check.ok) {
+    error.textContent = check.error;
+    return;
+  }
+  error.textContent = '';
+  const color = SCRIPT_COLORS[state.scripts.length % SCRIPT_COLORS.length];
+  state.scripts.push({ id: `s${Date.now().toString(36)}`, name, source, pane: $('#script-pane').checked, color, on: true });
+  persistScripts();
+  $('#script-name').value = '';
+  $('#script-source').value = '';
+  $('#script-pane').checked = false;
+  for (const p of state.panes) recomputeIndicators(p);
+  renderScripts();
+  scheduleDraw();
+  setStatus(`added indicator ${name}`);
+}
+
+function renderScripts() {
+  const wrap = $('#script-list');
+  if (!state.scripts.length) {
+    wrap.innerHTML = '<p class="empty">No custom indicators yet.</p>';
+    return;
+  }
+  wrap.innerHTML = state.scripts
+    .map(
+      (script) => `<div class="script-item">
+        <span class="swatch" style="background:${script.color}"></span>
+        <span class="name">${script.name}</span>
+        <span class="tag">${script.pane ? 'pane' : 'overlay'}</span>
+        <button data-script-toggle="${script.id}">${script.on ? 'on' : 'off'}</button>
+        <button data-script-delete="${script.id}">x</button>
+      </div>`,
+    )
+    .join('');
+  for (const button of $$('#script-list button[data-script-toggle]')) {
+    button.addEventListener('click', () => {
+      const script = state.scripts.find((s) => s.id === button.dataset.scriptToggle);
+      script.on = !script.on;
+      persistScripts();
+      for (const p of state.panes) recomputeIndicators(p);
+      renderScripts();
+      scheduleDraw();
+    });
+  }
+  for (const button of $$('#script-list button[data-script-delete]')) {
+    button.addEventListener('click', () => {
+      state.scripts = state.scripts.filter((s) => s.id !== button.dataset.scriptDelete);
+      persistScripts();
+      for (const p of state.panes) recomputeIndicators(p);
+      renderScripts();
+      scheduleDraw();
+    });
+  }
+}
+
+function recomputeIndicators(pane) {
+  pane.indicators = buildIndicatorList(pane.candles);
+  pane.chart.setIndicators(pane.indicators);
+  pane.vwapAnchor = -1;
+  anchorVwap(pane);
+}
+
+// VWAP is anchored to the first bar in view, the way traders read it.
+function anchorVwap(pane) {
+  const ind = pane.indicators.find((i) => i.id === 'vwap');
+  if (!ind || !pane.candles.length) {
+    pane.vwapAnchor = -1;
+    return;
+  }
+  const { start } = pane.chart.layout();
+  if (start === pane.vwapAnchor) return;
+  pane.vwapAnchor = start;
+  ind.lines[0].values = new Array(start).fill(null).concat(vwap(pane.candles.slice(start)));
+}
+
+function buildIndicatorUI() {
+  const overlays = $('#overlay-list');
+  const panes = $('#pane-list');
+  overlays.innerHTML = '';
+  panes.innerHTML = '';
+  const paramField = (id, name, value, extra = '') =>
+    `<input type="number" data-ind="${id}" data-param="${name}" value="${value}" min="1" max="400" ${extra}>`;
+  for (const [id, def] of Object.entries(INDICATOR_DEFS)) {
+    const cfg = state.indicatorConfig[id];
+    const row = document.createElement('div');
+    row.className = 'ind';
+    let params = '';
+    if (id === 'sma' || id === 'ema' || id === 'rsi' || id === 'atr') params = paramField(id, 'period', cfg.period);
+    if (id === 'stoch') params = `${paramField(id, 'period', cfg.period)} ${paramField(id, 'd', cfg.d)}`;
+    if (id === 'bb') params = `${paramField(id, 'period', cfg.period)} <span>x</span> ${paramField(id, 'mult', cfg.mult, 'step="0.1"')}`;
+    if (id === 'macd') params = `${paramField(id, 'fast', cfg.fast)} ${paramField(id, 'slow', cfg.slow)} ${paramField(id, 'signal', cfg.signal)}`;
+    row.innerHTML = `
+      <span class="swatch" style="background:${def.color}"></span>
+      <label><input type="checkbox" data-ind="${id}" data-toggle="1" ${cfg.on ? 'checked' : ''}> ${def.label}</label>
+      <span class="params">${params}</span>`;
+    (def.kind === 'overlay' ? overlays : panes).appendChild(row);
+  }
+  for (const box of $$('input[data-ind]')) {
+    box.addEventListener('change', () => {
+      const id = box.dataset.ind;
+      if (box.dataset.toggle) state.indicatorConfig[id].on = box.checked;
+      else state.indicatorConfig[id][box.dataset.param] = Number(box.value) || 1;
+      for (const pane of state.panes) recomputeIndicators(pane);
+      persistSettings();
+      scheduleDraw();
+    });
+  }
+}
+
+// --- data ------------------------------------------------------------------
+
+function persistSettings() {
+  writeJSON(STORAGE.settings, {
+    layout: state.panes.length,
+    chartType: state.chartType,
+    indicatorConfig: state.indicatorConfig,
+    panes: state.panes.map((p) => ({ symbol: p.symbol, interval: p.interval })),
+  });
+}
+
+function loadSettings() {
+  const saved = readJSON(STORAGE.settings, null);
+  if (!saved || typeof saved !== 'object') return { symbol: 'BTCUSDT', interval: '1h' };
+  if (saved.indicatorConfig) {
+    for (const [id, cfg] of Object.entries(saved.indicatorConfig)) {
+      if (state.indicatorConfig[id]) state.indicatorConfig[id] = { ...state.indicatorConfig[id], ...cfg };
+    }
+  }
+  if (saved.chartType) state.chartType = saved.chartType;
+  const first = (Array.isArray(saved.panes) && saved.panes[0]) || {};
+  return {
+    symbol: first.symbol || saved.symbol || 'BTCUSDT',
+    interval: first.interval || saved.interval || '1h',
+    panes: Array.isArray(saved.panes) ? saved.panes : null,
+  };
+}
+
+function loadDrawings(pane) {
+  pane.drawings = readJSON(STORAGE.drawings(pane.symbol, pane.interval), []);
+  pane.chart.setDrawings(pane.drawings);
+  pane.chart.selectedId = null;
+}
+
+function persistDrawings(pane) {
+  writeJSON(STORAGE.drawings(pane.symbol, pane.interval), pane.drawings);
+}
+
+function accountFor(symbol) {
+  if (!state.accounts.has(symbol)) {
+    const saved = readJSON(STORAGE.account(symbol), null);
+    state.accounts.set(symbol, saved ? PaperAccount.fromJSON(saved) : new PaperAccount({ balance: DEFAULT_BALANCE, feeRate: 0.001 }));
+  }
+  return state.accounts.get(symbol);
+}
+
+function persistAccount(symbol) {
+  writeJSON(STORAGE.account(symbol), accountFor(symbol).toJSON());
+}
+
+function alertsFor(symbol) {
+  if (!state.alertsBySymbol.has(symbol)) {
+    state.alertsBySymbol.set(symbol, readJSON(STORAGE.alerts(symbol), []));
+  }
+  return state.alertsBySymbol.get(symbol);
+}
+
+function persistAlerts(symbol) {
+  writeJSON(STORAGE.alerts(symbol), alertsFor(symbol));
+}
+
+async function loadPane(pane) {
+  closeStream(pane);
+  stopReplay(true);
+  pane.loading = true;
+  setStatus('loading candles...');
+  try {
+    const body = await data.candles({ symbol: pane.symbol, interval: pane.interval, limit: 800 });
+    pane.candles = body.candles;
+    pane.sourceLabel = `${body.label} · ${body.symbol}`;
+    pane.chart.setLabel(body.symbol, pane.interval);
+    pane.chart.setChartType(state.chartType);
+    pane.chart.setData(pane.candles);
+    pane.els.symbol.textContent = `${body.symbol} ${pane.interval}`;
+    loadDrawings(pane);
+    recomputeIndicators(pane);
+    pane.chart.setAlerts(alertsFor(pane.symbol));
+    syncPosition(pane);
+    updatePaneQuote(pane);
+    setStatus(`${body.candles.length} candles`);
+    pane.loading = false;
+    if (pane === activePane()) {
+      syncHeader();
+      refreshPanels();
+    }
+    openStream(pane);
+    scheduleDraw();
+  } catch (err) {
+    pane.loading = false;
+    setStatus(err.message, 'error');
+    pane.els.quote.textContent = 'no data';
+  }
+}
+
+function closeStream(pane) {
+  if (pane.stream) {
+    pane.stream.close();
+    pane.stream = null;
+  }
+}
+
+function openStream(pane) {
+  closeStream(pane);
+  pane.stream = data.stream(
+    { symbol: pane.symbol, interval: pane.interval },
+    {
+      onReady: () => {
+        state.streamMode = 'websocket';
+        if (pane === activePane() && !state.replay.active) setStreamBadge('live', 'live');
+      },
+      onStatus: (mode) => {
+        state.streamMode = mode;
+        if (pane === activePane() && !state.replay.active) {
+          setStreamBadge(mode === 'websocket' ? 'live' : mode === 'error' ? 'error' : 'polling', mode === 'websocket' ? 'live ws' : mode === 'error' ? 'stream lost' : 'polling');
+        }
+      },
+      onCandle: (candle) => {
+        if (state.replay.active || state.tick.active) return;
+        if (pane.chart.upsertCandle(candle)) {
+          pane.candles = pane.chart.candles;
+          recomputeIndicators(pane);
+          updatePaneQuote(pane);
+          if (pane === activePane()) {
+            updateHeaderQuote();
+            updatePaperPanel();
+          }
+          scheduleDraw();
+        }
+      },
+    },
+  );
+}
+
+function updatePaneQuote(pane) {
+  const last = pane.chart.lastVisible();
+  if (!last) return;
+  const change = last.o ? ((last.c - last.o) / last.o) * 100 : 0;
+  pane.els.quote.textContent = `${formatPrice(last.c)} ${change >= 0 ? '+' : ''}${change.toFixed(2)}%`;
+  pane.els.quote.className = `pane-quote ${change >= 0 ? 'up' : 'down'}`;
+  checkAlerts(pane, last.c);
+}
+
+function updateHeaderQuote() {
+  const pane = activePane();
+  if (!pane) return;
+  const last = pane.chart.lastVisible();
+  if (!last) return;
+  const change = last.o ? ((last.c - last.o) / last.o) * 100 : 0;
+  $('#last-price').textContent = formatPrice(last.c);
+  const chg = $('#last-change');
+  chg.textContent = `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`;
+  chg.className = `chg ${change >= 0 ? 'up' : 'down'}`;
+}
+
+// --- tools and drawings ----------------------------------------------------
+
+let drag = null;
+
+function candleTimeAt(pane, index) {
+  const L = pane.chart.layout();
+  const i = Math.round(clamp(index, L.start, L.end - 1));
+  const bar = pane.candles[i];
+  return bar ? bar.t : null;
+}
+
+function pointerPoint(pane, event) {
+  const p = pane.chart.pointFor(event);
+  return { index: Math.round(p.index), price: p.price, x: p.x, y: p.y };
+}
+
+function buildToolRail() {
+  const rail = $('#tool-rail');
+  rail.innerHTML = '';
+  for (const tool of TOOLS) {
+    const button = document.createElement('button');
+    button.dataset.tool = tool.id;
+    button.textContent = tool.icon;
+    button.title = `${tool.label} (${tool.key === 'Escape' ? 'Esc' : tool.key})`;
+    if (tool.id === state.tool) button.classList.add('active');
+    button.addEventListener('click', () => setTool(tool.id));
+    rail.appendChild(button);
+  }
+  const clear = document.createElement('button');
+  clear.id = 'clear-drawings';
+  clear.title = 'Clear all drawings on this pane';
+  clear.textContent = '\u232b';
+  clear.addEventListener('click', () => {
+    const pane = activePane();
+    pane.drawings = [];
+    pane.chart.setDrawings(pane.drawings);
+    pane.chart.selectedId = null;
+    persistDrawings(pane);
+    scheduleDraw();
+  });
+  rail.appendChild(clear);
+}
+
+function setTool(tool) {
+  state.tool = tool;
+  for (const pane of state.panes) pane.chart.pending = null;
+  drag = null;
+  for (const button of $$('#tool-rail button[data-tool]')) {
+    button.classList.toggle('active', button.dataset.tool === tool);
+  }
+  for (const pane of state.panes) pane.canvas.style.cursor = tool === 'cursor' ? 'crosshair' : 'copy';
+  scheduleDraw();
+}
+
+function addDrawing(pane, drawing) {
+  const d = { id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...drawing };
+  pane.drawings.push(d);
+  pane.chart.setDrawings(pane.drawings);
+  pane.chart.selectedId = d.id;
+  persistDrawings(pane);
+  return d;
+}
+
+function deleteSelected() {
+  const pane = activePane();
+  if (!pane.chart.selectedId) return;
+  pane.drawings = pane.drawings.filter((d) => d.id !== pane.chart.selectedId);
+  pane.chart.setDrawings(pane.drawings);
+  pane.chart.selectedId = null;
+  persistDrawings(pane);
+  scheduleDraw();
+}
+
+function onPointerDown(pane, event) {
+  setActive(pane);
+  const p = pointerPoint(pane, event);
+  const time = candleTimeAt(pane, p.index);
+  if (!time) return;
+  pane.canvas.setPointerCapture?.(event.pointerId);
+
+  if (state.tool !== 'cursor') {
+    const tool = TOOLS.find((t) => t.id === state.tool);
+    if (!tool) return;
+    if (tool.points === 'free') {
+      pane.chart.pending = { type: 'brush', points: [{ t: time, price: p.price }] };
+      drag = { kind: 'brush' };
+      scheduleDraw();
+      return;
+    }
+    if (tool.points === 1) {
+      if (tool.id === 'hlevel') addDrawing(pane, { type: 'hlevel', price: p.price });
+      else if (tool.id === 'vline') addDrawing(pane, { type: 'vline', p1: { t: time, price: p.price } });
+      else addDrawing(pane, { type: 'text', p1: { t: time, price: p.price }, text: 'Note' });
+      setTool('cursor');
+      return;
+    }
+    if (!pane.chart.pending) {
+      pane.chart.pending = { type: state.tool, p1: { t: time, price: p.price }, p2: { t: time, price: p.price } };
+      scheduleDraw();
+      return;
+    }
+    pane.chart.pending.p2 = { t: time, price: p.price };
+    addDrawing(pane, pane.chart.pending);
+    pane.chart.pending = null;
+    setTool('cursor');
+    return;
+  }
+
+  const hit = pane.chart.hitTest(p.x, p.y);
+  if (hit) {
+    pane.chart.selectedId = hit.drawing.id;
+    drag = {
+      kind: 'draw',
+      pane,
+      drawing: hit.drawing,
+      handle: hit.handle,
+      originPrice: p.price,
+      start: JSON.parse(JSON.stringify(hit.drawing)),
+    };
+  } else {
+    pane.chart.selectedId = null;
+    drag = { kind: 'pan', pane, lastX: p.x };
+  }
+  scheduleDraw();
+}
+
+function onPointerMove(pane, event) {
+  const p = pointerPoint(pane, event);
+  pane.chart.crosshair = { x: p.x, y: p.y };
+  const time = candleTimeAt(pane, p.index);
+
+  if (pane.chart.pending && pane.chart.pending.type === 'brush' && time) {
+    pane.chart.pending.points.push({ t: time, price: p.price });
+  } else if (pane.chart.pending && time) {
+    pane.chart.pending.p2 = { t: time, price: p.price };
+  } else if (drag && drag.kind === 'brush' && drag.pane === pane && pane.chart.pending) {
+    pane.chart.pending.points.push({ t: time, price: p.price });
+  } else if (drag && drag.kind === 'draw' && drag.pane === pane) {
+    const d = drag.drawing;
+    const deltaPrice = p.price - drag.originPrice;
+    if (d.type === 'hlevel') d.price = p.price;
+    else if (d.type === 'vline') d.p1 = { t: time, price: d.p1.price };
+    else if (d.type === 'text') d.p1 = { t: time, price: p.price };
+    else if (d.type === 'brush') {
+      const dt = time - drag.start.points[0].t;
+      d.points = drag.start.points.map((pt) => ({ t: pt.t + dt, price: pt.price + deltaPrice }));
+    } else if (drag.handle === 0) d.p1 = { t: time, price: p.price };
+    else if (drag.handle === 1) d.p2 = { t: time, price: p.price };
+    else {
+      d.p1 = { t: drag.start.p1.t, price: drag.start.p1.price + deltaPrice };
+      d.p2 = { t: drag.start.p2.t, price: drag.start.p2.price + deltaPrice };
+    }
+  } else if (drag && drag.kind === 'pan' && drag.pane === pane) {
+    const L = pane.chart.layout();
+    const bars = Math.round((drag.lastX - p.x) / L.barW);
+    if (bars !== 0) {
+      pane.chart.panBy(bars);
+      drag.lastX = p.x;
+    }
+  }
+  scheduleDraw();
+}
+
+function onPointerUp(pane) {
+  if (drag && drag.kind === 'draw' && drag.pane === pane) persistDrawings(pane);
+  if (drag && drag.kind === 'brush' && drag.pane === pane && pane.chart.pending) {
+    if (pane.chart.pending.points.length > 2) addDrawing(pane, pane.chart.pending);
+    pane.chart.pending = null;
+    setTool('cursor');
+  }
+  drag = null;
+}
+
+window.addEventListener('keydown', (event) => {
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+  const key = event.key.toLowerCase();
+  if (key === 'escape') {
+    for (const pane of state.panes) pane.chart.pending = null;
+    setTool('cursor');
+    return;
+  }
+  if (key === 'delete' || key === 'backspace') {
+    event.preventDefault();
+    deleteSelected();
+    return;
+  }
+  if (key === 'arrowleft' || key === 'arrowright') {
+    activePane().chart.panBy(key === 'arrowleft' ? 3 : -3);
+    scheduleDraw();
+    return;
+  }
+  const match = TOOLS.find((t) => t.key && t.key.toLowerCase() === key && t.id !== 'cursor');
+  if (match) setTool(match.id);
+});
+
+// --- bar replay ------------------------------------------------------------
+
+function updateReplayStatus() {
+  const pane = activePane();
+  const i = state.replay.index;
+  const total = pane.candles.length;
+  const bar = pane.candles[i];
+  $('#replay-status').textContent = bar ? `bar ${i + 1} / ${total} · ${formatTime(bar.t, pane.interval, true)}` : `bar - / ${total}`;
+}
+
+function startReplay() {
+  const pane = activePane();
+  if (state.tick.active) return;
+  if (pane.candles.length < 60) {
+    setStatus('not enough history to replay', 'error');
+    return;
+  }
+  const start = Math.max(30, pane.candles.length - 120);
+  state.replay.active = true;
+  state.replay.index = start;
+  pane.chart.setReplay(start);
+  $('#replay-toggle').hidden = true;
+  $('#tick-toggle').hidden = true;
+  $('#replay-controls').hidden = false;
+  $('#replay-bar').classList.add('armed');
+  $('#replay-note').textContent = 'The future is hidden. Orders fill at the revealed bar close.';
+  setStreamBadge('polling', 'replay');
+  updateReplayStatus();
+  updateHeaderQuote();
+  updatePaperPanel();
+  scheduleDraw();
+}
+
+function stopReplay(silent = false) {
+  if (state.replay.timer) clearInterval(state.replay.timer);
+  state.replay.timer = null;
+  state.replay.active = false;
+  state.replay.index = null;
+  for (const pane of state.panes) pane.chart.setReplay(null);
+  $('#replay-toggle').hidden = false;
+  $('#tick-toggle').hidden = false;
+  $('#replay-controls').hidden = true;
+  $('#replay-bar').classList.remove('armed');
+  $('#replay-play').textContent = '\u25b6 Play';
+  $('#replay-note').textContent = 'Replay hides the future so you can trade the past bar by bar.';
+  if (!silent) {
+    setStreamBadge(state.streamMode === 'websocket' ? 'live' : 'polling', state.streamMode === 'websocket' ? 'live ws' : 'live');
+    updateHeaderQuote();
+    updatePaperPanel();
+    scheduleDraw();
+  }
+}
+
+function stepReplay(delta) {
+  const pane = activePane();
+  if (!state.replay.active) return;
+  const next = clamp(state.replay.index + delta, 29, pane.candles.length - 1);
+  if (next === state.replay.index && delta > 0) {
+    if (state.replay.timer) clearInterval(state.replay.timer);
+    state.replay.timer = null;
+    $('#replay-play').textContent = '\u25b6 Play';
+  }
+  state.replay.index = next;
+  pane.chart.setReplay(next);
+  updateReplayStatus();
+  updateHeaderQuote();
+  updatePaperPanel();
+  scheduleDraw();
+}
+
+// --- tick replay -----------------------------------------------------------
+
+async function startTickReplay() {
+  if (state.tick.active) return;
+  const pane = activePane();
+  setStatus('loading trades...');
+  try {
+    const body = await data.ticks({ symbol: pane.symbol, pages: 8 });
+    const ticks = body.ticks || [];
+    if (ticks.length < 20) throw new Error('not enough trades to replay yet');
+    const ms = INTERVAL_MS[pane.interval];
+    const firstBucket = Math.floor(ticks[0].t / ms) * ms;
+    const base = pane.candles.filter((c) => c.t < firstBucket);
+    if (base.length < 30) throw new Error('not enough candles before the trades');
+    stopReplay(true);
+
+    state.tick.active = true;
+    state.tick.ticks = ticks;
+    state.tick.index = 0;
+    state.tick.ms = ms;
+    state.tick.last = null;
+
+    pane.chart.setData(base);
+    pane.candles = pane.chart.candles;
+    recomputeIndicators(pane);
+    pane.chart.setReplay(base.length - 1);
+    state.replay.active = true;
+    state.replay.index = base.length - 1;
+
+    $('#tick-toggle').hidden = true;
+    $('#replay-toggle').hidden = true;
+    $('#tick-controls').hidden = false;
+    $('#replay-bar').classList.add('armed');
+    $('#replay-note').textContent = 'Tick replay: every trade is applied to the forming candle. Orders fill at the trade price.';
+    setStreamBadge('polling', 'tick replay');
+    applyTick();
+    setStatus(`${ticks.length} trades`);
+  } catch (err) {
+    setStatus(err.message, 'error');
+  }
+}
+
+function applyTick() {
+  if (!state.tick.active) return false;
+  if (state.tick.index >= state.tick.ticks.length) {
+    stopTickReplay();
+    return false;
+  }
+  const pane = activePane();
+  const tick = state.tick.ticks[state.tick.index++];
+  state.tick.last = tick;
+  const bucket = Math.floor(tick.t / state.tick.ms) * state.tick.ms;
+  const candles = pane.chart.candles;
+  const last = candles[candles.length - 1];
+  if (!last || bucket > last.t) {
+    pane.chart.upsertCandle({ t: bucket, o: tick.price, h: tick.price, l: tick.price, c: tick.price, v: tick.qty });
+    pane.candles = pane.chart.candles;
+    recomputeIndicators(pane);
+  } else {
+    last.h = Math.max(last.h, tick.price);
+    last.l = Math.min(last.l, tick.price);
+    last.c = tick.price;
+    last.v = (last.v || 0) + tick.qty;
+  }
+  state.replay.index = pane.chart.candles.length - 1;
+  pane.chart.setReplay(state.replay.index);
+  updatePaneQuote(pane);
+  updateHeaderQuote();
+  updatePaperPanel();
+  updateTickStatus();
+  scheduleDraw();
+  return true;
+}
+
+function updateTickStatus() {
+  const tick = state.tick.last;
+  $('#tick-status').textContent = tick
+    ? `tick ${state.tick.index} / ${state.tick.ticks.length} \u00b7 ${formatPrice(tick.price)} \u00b7 ${new Date(tick.t).toLocaleTimeString('en-GB')}`
+    : '-';
+}
+
+function stopTickReplay() {
+  if (!state.tick.active) return;
+  if (state.tick.timer) clearInterval(state.tick.timer);
+  state.tick.timer = null;
+  state.tick.active = false;
+  $('#tick-play').textContent = '\u25b6 Play';
+  $('#tick-controls').hidden = true;
+  $('#tick-toggle').hidden = false;
+  $('#replay-toggle').hidden = false;
+  $('#replay-bar').classList.remove('armed');
+  $('#replay-note').textContent = 'Replay hides the future so you can trade the past bar by bar.';
+  state.replay.active = false;
+  state.replay.index = null;
+  setStreamBadge(state.streamMode === 'websocket' ? 'live' : 'polling', state.streamMode === 'websocket' ? 'live ws' : 'live');
+  loadPane(activePane());
+}
+
+// --- paper trading ---------------------------------------------------------
+
+const money = (v) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-');
+const qtyText = (v) => (Math.abs(v) >= 1 ? v.toFixed(4) : v.toFixed(6)).replace(/0+$/, '').replace(/\.$/, '');
+
+function setSigned(sel, value) {
+  const el = $(sel);
+  if (!Number.isFinite(value)) {
+    el.textContent = '-';
+    el.className = '';
+    return;
+  }
+  el.textContent = `${value >= 0 ? '+' : ''}${money(value)}`;
+  el.className = value > 0 ? 'up' : value < 0 ? 'down' : '';
+}
+
+function currentMark() {
+  const pane = activePane();
+  const last = pane.chart.lastVisible();
+  return last ? last.c : null;
+}
+
+function currentAccount() {
+  return accountFor(activePane().symbol);
+}
+
+function syncPosition(pane) {
+  const acct = accountFor(pane.symbol);
+  pane.chart.setPosition({ position: acct.position, avgEntry: acct.avgEntry });
+  pane.chart.setTrades(acct.trades);
+}
+
+function syncAllPositions() {
+  for (const pane of state.panes) syncPosition(pane);
+}
+
+function updatePaperPanel() {
+  const mark = currentMark();
+  const acct = currentAccount();
+  $('#p-equity').textContent = mark == null ? '-' : money(acct.equity(mark));
+  $('#p-cash').textContent = money(acct.cash);
+  $('#p-position').textContent = acct.position === 0 ? 'flat' : `${acct.position > 0 ? 'long' : 'short'} ${qtyText(Math.abs(acct.position))}`;
+  $('#p-entry').textContent = acct.position === 0 ? '-' : formatPrice(acct.avgEntry);
+  setSigned('#p-unrealized', mark == null ? NaN : acct.unrealizedPnl(mark));
+  setSigned('#p-realized', acct.realizedPnl);
+  $('#p-fees').textContent = money(acct.feesPaid);
+  setSigned('#p-total', mark == null ? NaN : acct.totalPnl(mark));
+  $('#paper-symbol').textContent = activePane().symbol;
+  syncAllPositions();
+  scheduleDraw();
+}
+
+function renderTradeLog() {
+  const wrap = $('#trade-log');
+  const trades = currentAccount().trades;
+  if (!trades.length) {
+    wrap.innerHTML = '<p class="empty">No paper trades yet.</p>';
+    return;
+  }
+  wrap.innerHTML = [...trades]
+    .reverse()
+    .map((t) => {
+      const time = new Date(t.time).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const pnl = t.realizedPnl
+        ? `<span class="pnl ${t.realizedPnl > 0 ? 'up' : 'down'}">${t.realizedPnl > 0 ? '+' : ''}${money(t.realizedPnl)}</span>`
+        : '<span class="pnl flat">open</span>';
+      const pos = t.positionAfter === 0 ? 'flat' : `pos ${qtyText(t.positionAfter)}`;
+      return `<div class="trade">
+        <div class="trade-top">
+          <span class="side ${t.side}">${t.side.toUpperCase()}</span>
+          <span class="qty">${qtyText(t.qty)}</span>
+          <span class="px">@ ${formatPrice(t.price)}</span>
+          ${pnl}
+        </div>
+        <div class="trade-meta">${time} &middot; fee ${money(t.fee)} &middot; ${pos}${t.note ? ` &middot; ${t.note}` : ''}</div>
+      </div>`;
+    })
+    .join('');
+}
+
+function placeOrder(side) {
+  const mark = currentMark();
+  if (mark == null) {
+    setStatus('no price yet', 'error');
+    return;
+  }
+  const symbol = activePane().symbol;
+  const acct = currentAccount();
+  const input = $('#order-qty');
+  let qty = Number(input.value);
+  if (!Number.isFinite(qty) || qty <= 0) {
+    qty = side === 'buy' ? acct.maxBuyable(mark) : Math.abs(acct.position);
+  }
+  if (!(qty > 0)) {
+    setStatus(side === 'sell' ? 'nothing to sell' : 'no cash left', 'error');
+    return;
+  }
+  try {
+    const pane = activePane();
+    const trade = acct.marketOrder({
+      side,
+      qty,
+      price: mark,
+      time: state.replay.active ? pane.candles[state.replay.index].t : Date.now(),
+      note: state.replay.active ? `replay bar ${state.replay.index + 1}` : 'live',
+    });
+    input.value = '';
+    persistAccount(symbol);
+    updatePaperPanel();
+    renderTradeLog();
+    setStatus(`${trade.side} ${qtyText(trade.qty)} @ ${formatPrice(trade.price)}`);
+  } catch (err) {
+    setStatus(err.message, 'error');
+  }
+}
+
+// --- alerts ----------------------------------------------------------------
+
+function checkAlerts(pane, price) {
+  if (!Number.isFinite(price)) return;
+  const list = alertsFor(pane.symbol);
+  if (!list.length) return;
+  const fired = list.find(
+    (a) => !a.triggered && ((a.direction === 'above' && price >= a.price) || (a.direction === 'below' && price <= a.price)),
+  );
+  if (!fired) return;
+  fired.triggered = true;
+  fired.triggeredAt = Date.now();
+  persistAlerts(pane.symbol);
+  pane.chart.setAlerts(list);
+  const text = `${pane.symbol} crossed ${formatPrice(fired.price)} (${fired.direction}), now ${formatPrice(price)}`;
+  showToast(`<strong>Alert</strong> ${text}`);
+  try {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      new Notification('OpenCandle alert', { body: text });
+    }
+  } catch {
+    /* notifications are a nicety, not a dependency */
+  }
+  setStatus(`alert fired at ${formatPrice(price)}`);
+  renderAlerts();
+  scheduleDraw();
+}
+
+function addAlert() {
+  const price = Number($('#alert-price').value);
+  if (!(price > 0)) {
+    setStatus('enter a price for the alert', 'error');
+    return;
+  }
+  const pane = activePane();
+  const mark = currentMark();
+  const direction = mark != null && price < mark ? 'below' : 'above';
+  const list = alertsFor(pane.symbol);
+  list.push({ id: `a${Date.now().toString(36)}`, price, direction, triggered: false, createdAt: Date.now() });
+  $('#alert-price').value = '';
+  persistAlerts(pane.symbol);
+  pane.chart.setAlerts(list);
+  if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+  renderAlerts();
+  scheduleDraw();
+  setStatus(`alert set ${direction} ${formatPrice(price)}`);
+}
+
+function renderAlerts() {
+  const wrap = $('#alert-list');
+  const list = alertsFor(activePane().symbol);
+  if (!list.length) {
+    wrap.innerHTML = '<p class="empty">No alerts for this symbol.</p>';
+    return;
+  }
+  wrap.innerHTML = [...list]
+    .reverse()
+    .map(
+      (a) => `<div class="alert-item ${a.triggered ? 'done' : ''}">
+        <span class="dir">${a.direction}</span>
+        <span class="px">${formatPrice(a.price)}</span>
+        <span class="state">${a.triggered ? 'triggered' : 'watching'}</span>
+        <button data-alert="${a.id}">x</button>
+      </div>`,
+    )
+    .join('');
+  for (const button of $$('#alert-list button[data-alert]')) {
+    button.addEventListener('click', () => {
+      const symbol = activePane().symbol;
+      const next = alertsFor(symbol).filter((a) => a.id !== button.dataset.alert);
+      state.alertsBySymbol.set(symbol, next);
+      persistAlerts(symbol);
+      for (const pane of state.panes) if (pane.symbol === symbol) pane.chart.setAlerts(next);
+      renderAlerts();
+      scheduleDraw();
+    });
+  }
+}
+
+// --- order book ------------------------------------------------------------
+
+let bookTimer = null;
+
+function setBookVisible(visible) {
+  state.bookVisible = visible;
+  if (visible) {
+    refreshBook();
+    if (!bookTimer) bookTimer = setInterval(refreshBook, 2000);
+  } else if (bookTimer) {
+    clearInterval(bookTimer);
+    bookTimer = null;
+  }
+}
+
+async function refreshBook() {
+  if (!state.bookVisible) return;
+  try {
+    const body = await data.depth({ symbol: activePane().symbol, limit: 20 });
+    renderBook(body);
+  } catch (err) {
+    $('#book').innerHTML = `<p class="empty">${err.message}</p>`;
+  }
+}
+
+function renderBook(book) {
+  const maxQty = Math.max(...book.bids.map((b) => b[1]), ...book.asks.map((a) => a[1]), 0) || 1;
+  const size = (v) => v.toLocaleString('en-US', { maximumFractionDigits: v >= 100 ? 2 : 4 });
+  const row = (side, price, qty) => {
+    const width = Math.max(2, Math.round((qty / maxQty) * 100));
+    return `<div class="book-row ${side}"><div class="bar" style="width:${width}%"></div><span>${formatPrice(price)}</span><span>${size(qty)}</span></div>`;
+  };
+  const asks = book.asks.slice(0, 10).reverse();
+  const bids = book.bids.slice(0, 10);
+  const spread = book.spread == null ? '-' : formatPrice(book.spread);
+  const spreadPct = book.spread == null || !book.mid ? '-' : ((book.spread / book.mid) * 100).toFixed(3);
+  $('#book').innerHTML = [
+    ...asks.map(([p, q]) => row('ask', p, q)),
+    `<div class="book-spread"><span>spread ${spread}</span><span>${spreadPct}%</span></div>`,
+    ...bids.map(([p, q]) => row('bid', p, q)),
+  ].join('');
+  $('#book-note').textContent = `${book.label} · ${book.symbol} · refreshes every 2s while this tab is open`;
+}
+
+function refreshPanels() {
+  updatePaperPanel();
+  renderTradeLog();
+  renderAlerts();
+  if (state.bookVisible) refreshBook();
+}
+
+// --- wiring ----------------------------------------------------------------
+
+function buildIntervalButtons() {
+  const wrap = $('#intervals');
+  wrap.innerHTML = '';
+  for (const interval of INTERVAL_LIST) {
+    const button = document.createElement('button');
+    button.textContent = interval;
+    button.dataset.interval = interval;
+    button.addEventListener('click', () => {
+      const pane = activePane();
+      if (pane.interval === interval) return;
+      pane.interval = interval;
+      for (const other of pane.els.intervals.querySelectorAll('button')) {
+        other.classList.toggle('active', other.dataset.interval === interval);
+      }
+      syncHeader();
+      persistSettings();
+      loadPane(pane);
+    });
+    wrap.appendChild(button);
+  }
+}
+
+for (const button of $$('#layout button')) {
+  button.addEventListener('click', () => setLayout(Number(button.dataset.layout)));
+}
+
+for (const button of $$('#tabs button')) {
+  button.addEventListener('click', () => {
+    for (const other of $$('#tabs button')) other.classList.toggle('active', other === button);
+    for (const panel of $$('.panel')) panel.hidden = panel.dataset.panel !== button.dataset.panel;
+    setBookVisible(button.dataset.panel === 'book');
+  });
+}
+
+$('#symbol-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const value = $('#symbol-input').value.trim().toUpperCase();
+  if (!value) return;
+  const pane = activePane();
+  pane.symbol = value;
+  persistSettings();
+  loadPane(pane);
+});
+
+let symbolTimer = null;
+$('#symbol-input').addEventListener('input', (event) => {
+  clearTimeout(symbolTimer);
+  const query = event.target.value.trim();
+  symbolTimer = setTimeout(async () => {
+    try {
+      const body = await data.symbols(query);
+      $('#symbol-list').innerHTML = (body.symbols || []).map((s) => `<option value="${s.symbol}"></option>`).join('');
+    } catch {
+      /* suggestions are a convenience, not a dependency */
+    }
+  }, 180);
+});
+
+$('#chart-type').addEventListener('change', (event) => {
+  state.chartType = event.target.value;
+  for (const pane of state.panes) pane.chart.setChartType(state.chartType);
+  persistSettings();
+  scheduleDraw();
+});
+
+$('#replay-toggle').addEventListener('click', startReplay);
+$('#replay-exit').addEventListener('click', () => stopReplay());
+$('#replay-step').addEventListener('click', () => stepReplay(1));
+$('#replay-back').addEventListener('click', () => stepReplay(-1));
+$('#replay-play').addEventListener('click', () => {
+  if (state.replay.timer) {
+    clearInterval(state.replay.timer);
+    state.replay.timer = null;
+    $('#replay-play').textContent = '\u25b6 Play';
+    return;
+  }
+  $('#replay-play').textContent = '\u275a\u275a Pause';
+  state.replay.timer = setInterval(() => stepReplay(1), 650);
+});
+
+$('#tick-toggle').addEventListener('click', startTickReplay);
+$('#tick-step').addEventListener('click', () => applyTick());
+$('#tick-exit').addEventListener('click', () => stopTickReplay());
+$('#tick-play').addEventListener('click', () => {
+  if (state.tick.timer) {
+    clearInterval(state.tick.timer);
+    state.tick.timer = null;
+    $('#tick-play').textContent = '\u25b6 Play';
+    return;
+  }
+  $('#tick-play').textContent = '\u275a\u275a Pause';
+  state.tick.timer = setInterval(() => {
+    for (let i = 0; i < 4; i++) if (!applyTick()) break;
+  }, 100);
+});
+
+$('#buy').addEventListener('click', () => placeOrder('buy'));
+$('#sell').addEventListener('click', () => placeOrder('sell'));
+for (const button of $$('.order .quick button')) {
+  button.addEventListener('click', () => {
+    const mark = currentMark();
+    if (mark == null) return;
+    $('#order-qty').value = (currentAccount().maxBuyable(mark) * Number(button.dataset.frac)).toFixed(6);
+  });
+}
+
+let resetArmed = null;
+$('#reset-account').addEventListener('click', (event) => {
+  const button = event.currentTarget;
+  if (resetArmed) {
+    clearTimeout(resetArmed);
+    resetArmed = null;
+    currentAccount().reset();
+    persistAccount(activePane().symbol);
+    updatePaperPanel();
+    renderTradeLog();
+    button.textContent = 'Reset account to 10,000';
+    setStatus('paper account reset');
+    return;
+  }
+  button.textContent = 'Click again to confirm reset';
+  resetArmed = setTimeout(() => {
+    resetArmed = null;
+    button.textContent = 'Reset account to 10,000';
+  }, 4000);
+});
+
+$('#add-alert').addEventListener('click', addAlert);
+$('#alert-price').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') addAlert();
+});
+
+$('#shortcuts-toggle').addEventListener('click', () => {
+  const panel = $('#shortcuts');
+  panel.hidden = !panel.hidden;
+});
+$('#sidebar-toggle').addEventListener('click', () => {
+  $('#sidebar').classList.toggle('open');
+});
+
+window.addEventListener('resize', () => {
+  for (const pane of state.panes) pane.chart.resize();
+  scheduleDraw();
+});
+
+setInterval(() => {
+  if (state.bookVisible) refreshBook();
+}, 30000);
+
+// --- boot ------------------------------------------------------------------
+
+const saved = loadSettings();
+state.scripts = readJSON('opencandle.scripts', []).filter((s) => s && s.id && s.name && s.source);
+buildScriptUI();
+buildToolRail();
+buildIndicatorUI();
+buildIntervalButtons();
+$('#chart-type').value = state.chartType;
+
+const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4) : [{ symbol: saved.symbol, interval: saved.interval }];
+for (const preset of initialPanes) {
+  const pane = createPane({ symbol: preset.symbol || 'BTCUSDT', interval: preset.interval || '1h' });
+  pane.chart.setChartType(state.chartType);
+  loadPane(pane);
+}
+state.layout = state.panes.length;
+applyLayoutClass();
+state.active = 0;
+setActive(state.panes[0]);
+refreshPanels();
+
+window.opencandle = {
+  dataMode,
+  state,
+  activePane,
+  setLayout,
+  setActive,
+  loadPane,
+  setTool,
+  startReplay,
+  stopReplay,
+  stepReplay,
+  startTickReplay,
+  stopTickReplay,
+  applyTick,
+  addAlert,
+  refreshBook,
+};
+
+return {  };
+})();
+</script>
+  </body>
+</html>
