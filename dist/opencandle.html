@@ -1590,6 +1590,42 @@ function composeReport({ symbol, dex, goplus, honeypot, errors = [], checkedAt =
   const checks = [];
   const notes = [];
 
+  // A symbol like BTCUSDT has no DEX contract of its own, and the name search
+  // will happily return somebody else's "BTC" token. Reporting that token's
+  // taxes and holders as if they described the charted asset is worse than
+  // saying nothing, so a price mismatch ends the report here.
+  if (dex && dex.priceMatched === false) {
+    const chain = chainInfo(dex.chainId).label;
+    return {
+      symbol,
+      token: {
+        address: dex.address,
+        chainId: dex.chainId,
+        chain,
+        name: dex.baseName,
+        dex: dex.dexId,
+        pairAddress: dex.pairAddress,
+        priceUsd: dex.priceUsd,
+        liquidityUsd: dex.liquidityUsd,
+        createdAt: dex.createdAt,
+      },
+      verdict: 'unknown',
+      identityMismatch: true,
+      summary: `The closest DEX match is ${dex.baseName || 'a token'} on ${chain}, trading at ${dex.priceUsd ?? 'an unknown price'}. That is not the price on your chart (${referencePrice ?? 'unknown'}), so it is a different token and nothing here was checked. This panel only checks tokens that have a DEX pair trading at the chart price.`,
+      checks: [
+        check('identity', 'Same token as the chart', 'warn', `pair price ${dex.priceUsd ?? 'unknown'} does not match the chart price ${referencePrice ?? 'unknown'}`, 'DexScreener'),
+      ],
+      sources: [
+        { name: 'DexScreener', ok: true },
+        { name: 'GoPlus', ok: false, error: 'not run: the DEX match is a different token' },
+        { name: 'honeypot.is', ok: false, error: 'not run: the DEX match is a different token' },
+      ],
+      notes,
+      checkedAt,
+      disclaimer: 'Free public checks, not an audit. Unknown means no source answered.',
+    };
+  }
+
   if (dex) {
     checks.push(
       check(
@@ -1730,9 +1766,12 @@ function composeReport({ symbol, dex, goplus, honeypot, errors = [], checkedAt =
     summary = 'No source answered, so there is no verdict.';
   } else if (unknown.length) {
     verdict = 'caution';
+    // Do not let a mostly-unanswered report read as reassurance: name what
+    // answered and say plainly that the rest is unknown.
+    const answered = checks.length - unknown.length;
     summary = `${unknown.length} of ${checks.length} checks could not be answered (${unknown
       .map((c) => c.label.toLowerCase())
-      .join(', ')}). What did answer looks clean, but read the gaps.`;
+      .join(', ')}). ${answered} answered; everything else is unknown, not clean.`;
   } else {
     verdict = 'ok';
     summary = 'No red flags in the free sources. That is not an audit: it does not prove the token is safe.';
@@ -1820,7 +1859,9 @@ async function getSecurity({ symbol, force = false, referencePrice = null } = {}
 
   let goplus = null;
   let honeypot = null;
-  if (dex && dex.address && dex.chainId) {
+  // Only scan the contract when the DEX pair actually looks like the token on
+  // the chart; otherwise the checks describe a stranger's token.
+  if (dex && dex.address && dex.chainId && dex.priceMatched !== false) {
     const info = chainInfo(dex.chainId);
     const goPlusUrl = info.id
       ? `https://api.gopluslabs.io/api/v1/token_security/${info.id}?contract_addresses=${dex.address}`
@@ -1844,7 +1885,7 @@ async function getSecurity({ symbol, force = false, referencePrice = null } = {}
 
   // The user's own engine, when it is installed, runs alongside the public APIs.
   // It needs Node to spawn npx, so a browser-only build reports it unavailable.
-  if (!dex || !dex.address) {
+  if (!dex || !dex.address || dex.priceMatched === false) {
     report.localEngine = { status: 'unavailable', error: 'no contract address to scan', findings: [], counts: {} };
   } else if (typeof process === 'undefined' || !process.versions || !process.versions.node) {
     report.localEngine = {

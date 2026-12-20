@@ -157,3 +157,24 @@ test('a lookalike token whose price does not match the chart is flagged', () => 
   assert.equal(identity.status, 'warn');
   assert.match(identity.value, /does not match/);
 });
+
+test('a DEX match at a different price is not reported as the charted token', () => {
+  const report = composeReport({
+    symbol: 'BTCUSDT',
+    dex: { ...parseDexScreener({ pair }), priceMatched: false, priceUsd: '0.0001' },
+    goplus: parseGoPlus(goplusPayload({ is_honeypot: '1' }), '0xabc'),
+    honeypot: parseHoneypot(honeypotPayload({ honeypotResult: { isHoneypot: true } })),
+    referencePrice: 46162.27,
+  });
+  assert.equal(report.identityMismatch, true);
+  assert.equal(report.verdict, 'unknown');
+  assert.match(report.summary, /different token/);
+  assert.equal(report.checks.length, 1);
+  assert.equal(report.checks[0].id, 'identity');
+});
+
+test('a mostly unanswered report says unknown, not clean', () => {
+  const report = composeReport({ symbol: 'TESTUSDT', dex: { ...parseDexScreener({ pair }), priceMatched: true }, goplus: null, honeypot: null });
+  assert.match(report.summary, /unknown, not clean/);
+  assert.doesNotMatch(report.summary, /looks clean/);
+});
