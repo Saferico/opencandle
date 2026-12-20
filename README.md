@@ -2,7 +2,7 @@
 
 A self-hosted charting workbench for crypto markets: candlestick charts, eight indicators, drawing tools, bar-by-bar replay and paper trading. It runs on your machine from one command, with no account, no API key and no paid data plan.
 
-![OpenCandle chart with Bollinger Bands, VWAP, RSI and MACD, a trendline, a horizontal level and a measured move](docs/chart.png)
+![OpenCandle with Bollinger Bands, VWAP, RSI and MACD, a trendline, a ray, a rectangle zone, a measured move, a horizontal level, an alert, and an open paper position](docs/chart.png)
 
 Everything in that screenshot is computed in your browser from public exchange candles: the SMA, EMA, Bollinger Bands and VWAP overlays, the RSI and MACD panes, the volume histogram, the three drawings and the crosshair readout. The sidebar lists the other indicators, and the header lists the eight timeframes.
 
@@ -41,9 +41,13 @@ Useful environment variables:
 
 The bar counter reads `bar 728 / 800`, the badge in the header says `replay`, and everything to the right of the last revealed candle is hidden. Orders fill at that revealed close, so a replay session is a fair test: no looking ahead, no fills at prices you could not have seen.
 
-![Trade log with three paper trades, each with its replay bar number](docs/trades.png)
+Each entry in the trade log carries its side, size, fill price, fee, realised P&L, resulting position and the replay bar it happened on, and every fill is marked on the chart at the bar and price it happened.
 
-Each entry carries its side, size, fill price, fee, realised P&L, resulting position and the replay bar it happened on.
+### Order book
+
+![The order book tab with ten levels a side, size bars and the spread](docs/book.png)
+
+Ten levels a side from the same public provider chain as the candles, with size bars, best bid and ask and the spread, refreshed every two seconds while the tab is open.
 
 ## Indicators
 
