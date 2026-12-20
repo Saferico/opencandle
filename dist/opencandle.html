@@ -257,6 +257,30 @@ main {
   main { grid-template-columns: 40px 1fr; }
   .sidebar { position: absolute; right: 0; top: 52px; bottom: 46px; width: 280px; transform: translateX(100%); transition: transform 0.15s; z-index: 5; }
   .sidebar.open { transform: none; }
+
+  /* The header holds a lot: let it wrap instead of pushing the page sideways. */
+  body { grid-template-rows: auto 1fr auto; }
+  .topbar { flex-wrap: wrap; gap: 8px; padding: 6px 10px; }
+  .topbar .brand { order: 0; }
+  .symbol-form { order: 1; flex: 1 1 160px; }
+  .topbar .quote { order: 2; }
+  .layout-picker { order: 3; }
+  #chart-type { order: 4; }
+  #lang-toggle, #theme-toggle, #sidebar-toggle { order: 5; }
+  .topbar .intervals { order: 6; width: 100%; overflow-x: auto; }
+  .topbar .source { order: 7; width: 100%; justify-content: flex-end; }
+  footer { flex-wrap: wrap; gap: 6px; padding: 4px 8px; }
+  .rail { padding-top: 6px; }
+}
+
+@media (max-width: 560px) {
+  .topbar .brand .tag { display: none; }
+  #chart-type { max-width: 96px; }
+  .layout-picker button { padding: 3px 6px; }
+  .quote #last-price { font-size: 14px; }
+  footer .jump input[type='date'] { width: 110px; }
+  .panel h3 { margin-bottom: 6px; }
+  .sec-actions { flex-direction: column; }
 }
 
 /* order book */
@@ -493,6 +517,27 @@ main {
 }
 [data-theme='light'] #tz-select, [data-theme='light'] #replay-speed { background: #fff; }
 
+/* symbol search menu */
+.symbol-form { position: relative; }
+.symbol-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  margin-top: 2px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.symbol-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
+.symbol-row:hover, .symbol-row.active { background: var(--accent-soft, #1f2836); }
+.symbol-code { font-weight: 600; letter-spacing: 0.3px; }
+.symbol-pair { color: var(--muted); font-size: 11px; margin-left: auto; }
+[data-theme='light'] .symbol-menu { box-shadow: 0 12px 30px rgba(15, 23, 42, 0.15); }
+
 </style>
   </head>
   <body>
@@ -500,7 +545,7 @@ main {
       <div class="brand"><span class="logo">&#9639;</span>OpenCandle<span class="tag">paper only</span></div>
       <form class="symbol-form" id="symbol-form">
         <input id="symbol-input" list="symbol-list" autocomplete="off" spellcheck="false" value="BTCUSDT" aria-label="Symbol" />
-        <datalist id="symbol-list"></datalist>
+        <div class="symbol-menu" id="symbol-menu" hidden></div>
         <button type="submit" data-i18n="load">Load</button>
       </form>
       <div class="layout-picker" id="layout" title="Chart panes">
@@ -1079,11 +1124,19 @@ const YAHOO_RANGES = {
   '1w': { interval: '1wk', range: '10y', ms: 604800e3 },
 };
 
-/** True when a symbol is not an exchange crypto pair and should go to Yahoo. */
+/**
+ * True when a symbol should go to Yahoo rather than an exchange.
+ * A ticker is treated as a stock, index or FX pair when it carries the shapes
+ * those use (`=`, `^`, `.`, `-`) or is a short plain ticker such as AAPL. A long
+ * plain string like NOTAREALCOIN is not a ticker, and must not be sent to
+ * Yahoo, where it would come back as a rate-limit error.
+ */
 function isEquitySymbol(symbol) {
   const raw = String(symbol || '').toUpperCase().replace(/[^A-Z0-9=.^-]/g, '');
   if (!raw) return false;
-  return !/(USDT|USDC|FDUSD|BUSD|TUSD|BTC|ETH|BNB|TRY|EUR|GBP|JPY)$/.test(raw) || raw.includes('=') || raw.startsWith('^');
+  if (/(USDT|USDC|FDUSD|BUSD|TUSD|BTC|ETH|BNB|TRY|EUR|GBP|JPY)$/.test(raw)) return false;
+  if (/[=.^-]/.test(raw)) return true;
+  return /^[A-Z]{1,5}$/.test(raw);
 }
 
 function parseYahooChart(payload, interval) {
@@ -1143,6 +1196,10 @@ async function getEquityCandles({ symbol, interval = '1d' }) {
       });
       if (res.status === 429) {
         lastError = new Error('Yahoo is rate-limiting right now; try again in a minute');
+        continue;
+      }
+      if (res.status === 404) {
+        lastError = new Error(`no such symbol: ${symbol}`);
         continue;
       }
       if (!res.ok) {
@@ -1270,6 +1327,11 @@ async function getCandles({ symbol, interval = '1h', limit = 500, provider = 'au
     }
   }
   const detail = tried.map((t) => `${t.provider}: ${t.error}`).join('; ');
+  // Distinguish "this pair does not exist" from "the network said no".
+  const unknownPair = tried.every((t) => !t.ok && /exist|unknown asset|HTTP 4\d\d|not supported/i.test(String(t.error || '')));
+  if (unknownPair) {
+    throw new Error(`no pair found for ${sym.base} — check the ticker, or pick one from the search box`);
+  }
   throw new Error(`no provider could serve ${sym.pair} ${interval} (${detail})`);
 }
 
@@ -2902,6 +2964,7 @@ class Chart {
     this.security = null;
     this.compares = [];
     this.showSessions = false;
+    this.notice = null;
     this.timeZone = null;
     this.symbolLabel = '';
     this.intervalLabel = '';
@@ -3226,7 +3289,33 @@ class Chart {
     this.drawAxes(L, range);
     this.drawCrosshair(L, range);
     this.drawLegend(L);
+    this.drawNotice(L);
     this.drawSecurityBadge();
+  }
+
+  // When a symbol cannot be loaded, say so on the canvas instead of leaving a
+  // blank rectangle with a one-line status message nobody looks at.
+  drawNotice(L) {
+    if (!this.notice || this.candles.length) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    const cx = (L.plotX0 + L.plotX1) / 2;
+    const cy = (pane.top + pane.bottom) / 2;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = THEME.text;
+    ctx.font = '600 14px ui-sans-serif, system-ui, -apple-system, sans-serif';
+    ctx.fillText(this.notice.title || 'No data', cx, cy - 6);
+    ctx.font = '12px ui-sans-serif, system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = THEME.gridStrong;
+    ctx.fillText(this.notice.hint || '', cx, cy + 16);
+    ctx.restore();
+  }
+
+  resetZoom() {
+    this.count = Math.min(180, Math.max(30, this.candles.length));
+    this.offset = 0;
+    this.render();
   }
 
   setSecurity(report) {
@@ -4054,42 +4143,82 @@ class Chart {
   drawLegend(L) {
     const ctx = this.ctx;
     const bar = this.crosshairBar() || this.lastVisible();
-    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.textAlign = 'left';
-    let x = L.plotX0 + 8;
+    const maxX = L.plotX1 - 6;
+    const x0 = L.plotX0 + 8;
     const y = L.plotY0 + 14;
-    ctx.fillStyle = '#e6edf5';
+    const font = { head: '12px ui-monospace, SFMono-Regular, Menlo, monospace', sub: '11px ui-monospace, SFMono-Regular, Menlo, monospace' };
+    const rows = [];
+    ctx.textAlign = 'left';
+
     const title = `${this.symbolLabel} ${this.intervalLabel}`;
-    ctx.fillText(title, x, y);
-    x += ctx.measureText(title).width + 12;
+    ctx.font = font.head;
+    const head = [{ text: title, color: '#e6edf5', font: font.head, gap: 12 }];
+    let x = x0 + ctx.measureText(title).width + 12;
     if (bar) {
-      const up = bar.c >= bar.o;
-      ctx.fillStyle = up ? THEME.up : THEME.down;
+      const o = formatPrice(bar.o);
+      const h = formatPrice(bar.h);
+      const l = formatPrice(bar.l);
+      const c = formatPrice(bar.c);
       const change = bar.o ? ((bar.c - bar.o) / bar.o) * 100 : 0;
-      const text = `O ${formatPrice(bar.o)}  H ${formatPrice(bar.h)}  L ${formatPrice(bar.l)}  C ${formatPrice(bar.c)}  ${
-        change >= 0 ? '+' : ''
-      }${change.toFixed(2)}%`;
-      ctx.fillText(text, x, y);
+      const pct = `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`;
+      // Narrow screens have less room than the full readout needs, so drop the
+      // trailing fields instead of letting the text run over the price axis.
+      const candidates = [`O ${o}  H ${h}  L ${l}  C ${c}  ${pct}`, `O ${o}  H ${h}  L ${l}  C ${c}`, `C ${c}`];
+      const text = candidates.find((t) => x + ctx.measureText(t).width <= maxX);
+      if (text) head.push({ text, color: bar.c >= bar.o ? THEME.up : THEME.down, font: font.head, gap: 12 });
     }
+    rows.push(head);
+
     // indicator readouts on a second line, only when the pane has room for it
     const paneHeight = L.panes[0].bottom - L.panes[0].top;
-    if (paneHeight < 230) return;
-    let iy = y + 16;
-    let ix = L.plotX0 + 8;
-    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
-    const index = bar ? this.candles.indexOf(bar) : -1;
-    for (const ind of this.indicators) {
-      if (ind.kind !== 'overlay') continue;
-      const values = ind.lines
-        .map((line) => (index >= 0 ? line.values[index] : null))
-        .filter((v) => v != null)
-        .map((v) => formatPrice(v));
-      if (!values.length) continue;
-      ctx.fillStyle = ind.color;
-      const text = `${ind.label}${ind.period ? `(${ind.period})` : ''} ${values.join('  ')}`;
-      ctx.fillText(text, ix, iy);
-      ix += ctx.measureText(text).width + 14;
+    if (paneHeight >= 230) {
+      ctx.font = font.sub;
+      const index = bar ? this.candles.indexOf(bar) : -1;
+      const row = [];
+      let ix = x0;
+      for (const ind of this.indicators) {
+        if (ind.kind !== 'overlay') continue;
+        const values = ind.lines
+          .map((line) => (index >= 0 ? line.values[index] : null))
+          .filter((v) => v != null)
+          .map((v) => formatPrice(v));
+        if (!values.length) continue;
+        const text = `${ind.label}${ind.period ? `(${ind.period})` : ''} ${values.join('  ')}`;
+        const width = ctx.measureText(text).width;
+        if (ix + width > maxX) break;
+        row.push({ text, color: ind.color, font: font.sub, gap: 14 });
+        ix += width + 14;
+      }
+      if (row.length) rows.push(row);
     }
+
+    // A faint plate keeps the readout legible where it sits over dense candles.
+    let plateW = 0;
+    for (const row of rows) {
+      let w = 0;
+      for (const seg of row) { ctx.font = seg.font; w += ctx.measureText(seg.text).width + seg.gap; }
+      plateW = Math.max(plateW, w - 12);
+    }
+    const lineH = 16;
+    const plateH = rows.length * lineH + 4;
+    ctx.save();
+    ctx.fillStyle = 'rgba(9, 12, 18, 0.55)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x0 - 6, y - 13, plateW + 12, plateH, 4);
+    else ctx.rect(x0 - 6, y - 13, plateW + 12, plateH);
+    ctx.fill();
+    ctx.restore();
+
+    rows.forEach((row, i) => {
+      let cx = x0;
+      const ry = y + i * lineH;
+      for (const seg of row) {
+        ctx.font = seg.font;
+        ctx.fillStyle = seg.color;
+        ctx.fillText(seg.text, cx, ry);
+        cx += ctx.measureText(seg.text).width + seg.gap;
+      }
+    });
   }
 
   crosshairBar() {
@@ -4739,6 +4868,10 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
     event.stopPropagation();
     removePane(pane);
   });
+  canvas.addEventListener('dblclick', () => {
+    pane.chart.resetZoom();
+    scheduleDraw();
+  });
   canvas.addEventListener('pointerdown', (event) => {
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (event.pointerType === 'touch') {
@@ -4817,6 +4950,15 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
     },
     { passive: false },
   );
+  // The header can change height at a breakpoint without a window resize, so
+  // watch the canvas itself and keep its backing store matched to its box.
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(() => {
+      pane.chart.resize();
+      scheduleDraw();
+    });
+    observer.observe(canvas);
+  }
   el.addEventListener('pointerdown', () => setActive(pane), true);
   buildPaneIntervals(pane);
   state.panes.push(pane);
@@ -5236,6 +5378,7 @@ async function loadPane(pane) {
   try {
     const body = await data.candles({ symbol: pane.symbol, interval: pane.interval, limit: 800 });
     pane.candles = body.candles;
+    pane.chart.notice = null;
     pane.sourceLabel = `${body.label} · ${body.symbol}`;
     pane.chart.setLabel(body.symbol, pane.interval);
     pane.chart.setChartType(state.chartType);
@@ -5249,6 +5392,7 @@ async function loadPane(pane) {
     updatePaneQuote(pane);
     setStatus(`${body.candles.length} candles`);
     pane.loading = false;
+    pane.failed = false;
     if (pane === activePane()) {
       syncHeader();
       refreshPanels();
@@ -5256,10 +5400,20 @@ async function loadPane(pane) {
     }
     openStream(pane);
     scheduleDraw();
+    return true;
   } catch (err) {
     pane.loading = false;
+    pane.failed = true;
     setStatus(err.message, 'error');
     pane.els.quote.textContent = 'no data';
+    pane.els.symbol.textContent = `${pane.symbol} ${pane.interval}`;
+    pane.chart.setData([]);
+    pane.chart.notice = {
+      title: `Could not load ${pane.symbol}`,
+      hint: `${err.message}. Type another ticker above, or pick one from the list.`,
+    };
+    scheduleDraw();
+    return false;
   }
 }
 
@@ -6526,17 +6680,94 @@ $('#symbol-form').addEventListener('submit', (event) => {
 });
 
 let symbolTimer = null;
+let symbolResults = [];
+let symbolActive = -1;
+
+function renderSymbolMenu() {
+  const menu = $('#symbol-menu');
+  if (!menu) return;
+  if (!symbolResults.length) {
+    menu.hidden = true;
+    menu.innerHTML = '';
+    return;
+  }
+  menu.innerHTML = symbolResults
+    .map(
+      (item, index) =>
+        `<div class="symbol-row ${index === symbolActive ? 'active' : ''}" data-symbol="${item.symbol}">
+          <span class="symbol-code">${item.symbol}</span>
+          <span class="symbol-pair">${item.base || ''}${item.quote ? ` / ${item.quote}` : ''}</span>
+        </div>`,
+    )
+    .join('');
+  menu.hidden = false;
+  for (const row of menu.querySelectorAll('.symbol-row')) {
+    row.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      pickSymbol(row.dataset.symbol);
+    });
+  }
+}
+
+function pickSymbol(symbol) {
+  if (!symbol) return;
+  $('#symbol-input').value = symbol;
+  symbolResults = [];
+  symbolActive = -1;
+  renderSymbolMenu();
+  $('#symbol-form').requestSubmit();
+}
+
+function moveSymbolActive(delta) {
+  if (!symbolResults.length) return;
+  symbolActive = (symbolActive + delta + symbolResults.length) % symbolResults.length;
+  renderSymbolMenu();
+}
+
 $('#symbol-input').addEventListener('input', (event) => {
   clearTimeout(symbolTimer);
   const query = event.target.value.trim();
+  if (query.length < 1) {
+    symbolResults = [];
+    renderSymbolMenu();
+    return;
+  }
   symbolTimer = setTimeout(async () => {
     try {
       const body = await data.symbols(query);
-      $('#symbol-list').innerHTML = (body.symbols || []).map((s) => `<option value="${s.symbol}"></option>`).join('');
+      const list = (body.symbols || []).slice(0, 8);
+      // Put the most liquid quote first so the obvious pair is the first row.
+      const rank = (item) => ['USDT', 'USDC', 'FDUSD', 'USD', 'BTC', 'ETH', 'EUR', 'TRY'].indexOf(item.quote);
+      symbolResults = list.sort((a, b) => (rank(a) + 99) % 99 - ((rank(b) + 99) % 99)).slice(0, 8);
+      symbolActive = symbolResults.length ? 0 : -1;
+      renderSymbolMenu();
     } catch {
       /* suggestions are a convenience, not a dependency */
     }
-  }, 180);
+  }, 140);
+});
+
+$('#symbol-input').addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    moveSymbolActive(1);
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    moveSymbolActive(-1);
+  } else if (event.key === 'Enter' && symbolActive >= 0 && symbolResults[symbolActive]) {
+    event.preventDefault();
+    pickSymbol(symbolResults[symbolActive].symbol);
+  } else if (event.key === 'Escape') {
+    symbolResults = [];
+    renderSymbolMenu();
+  }
+});
+
+$('#symbol-input').addEventListener('blur', () => {
+  setTimeout(() => {
+    symbolResults = [];
+    renderSymbolMenu();
+  }, 150);
 });
 
 $('#chart-type').addEventListener('change', (event) => {
@@ -6720,14 +6951,22 @@ $('#sessions-toggle').classList.toggle('active', state.sessions);
 $('#tz-select').value = state.timeZone;
 
 const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4) : [{ symbol: saved.symbol, interval: saved.interval }];
-for (const preset of initialPanes) {
-  const pane = createPane({ symbol: preset.symbol || 'BTCUSDT', interval: preset.interval || '1h' });
-  pane.chart.setChartType(state.chartType);
-  pane.compares = Array.isArray(preset.compares) ? preset.compares.filter((c) => c && c.symbol).slice(0, 4) : [];
-  pane.chart.showSessions = state.sessions;
-  pane.chart.timeZone = state.timeZone === 'local' ? null : state.timeZone;
-  loadPane(pane);
-}
+(async () => {
+  for (const [index, preset] of initialPanes.entries()) {
+    const pane = createPane({ symbol: preset.symbol || 'BTCUSDT', interval: preset.interval || '1h' });
+    pane.chart.setChartType(state.chartType);
+    pane.compares = Array.isArray(preset.compares) ? preset.compares.filter((c) => c && c.symbol).slice(0, 4) : [];
+    pane.chart.showSessions = state.sessions;
+    pane.chart.timeZone = state.timeZone === 'local' ? null : state.timeZone;
+    const ok = await loadPane(pane);
+    // A saved symbol that no longer resolves must not leave the app on a dead pane.
+    if (!ok && index === 0 && pane.symbol !== 'BTCUSDT') {
+      pane.symbol = 'BTCUSDT';
+      setStatus(`${preset.symbol} did not load, showing BTCUSDT instead`, 'error');
+      await loadPane(pane);
+    }
+  }
+})();
 state.layout = state.panes.length;
 applyLayoutClass();
 state.active = 0;

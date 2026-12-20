@@ -248,6 +248,30 @@ main {
   main { grid-template-columns: 40px 1fr; }
   .sidebar { position: absolute; right: 0; top: 52px; bottom: 46px; width: 280px; transform: translateX(100%); transition: transform 0.15s; z-index: 5; }
   .sidebar.open { transform: none; }
+
+  /* The header holds a lot: let it wrap instead of pushing the page sideways. */
+  body { grid-template-rows: auto 1fr auto; }
+  .topbar { flex-wrap: wrap; gap: 8px; padding: 6px 10px; }
+  .topbar .brand { order: 0; }
+  .symbol-form { order: 1; flex: 1 1 160px; }
+  .topbar .quote { order: 2; }
+  .layout-picker { order: 3; }
+  #chart-type { order: 4; }
+  #lang-toggle, #theme-toggle, #sidebar-toggle { order: 5; }
+  .topbar .intervals { order: 6; width: 100%; overflow-x: auto; }
+  .topbar .source { order: 7; width: 100%; justify-content: flex-end; }
+  footer { flex-wrap: wrap; gap: 6px; padding: 4px 8px; }
+  .rail { padding-top: 6px; }
+}
+
+@media (max-width: 560px) {
+  .topbar .brand .tag { display: none; }
+  #chart-type { max-width: 96px; }
+  .layout-picker button { padding: 3px 6px; }
+  .quote #last-price { font-size: 14px; }
+  footer .jump input[type='date'] { width: 110px; }
+  .panel h3 { margin-bottom: 6px; }
+  .sec-actions { flex-direction: column; }
 }
 
 /* order book */
@@ -483,3 +507,24 @@ main {
   padding: 2px 4px;
 }
 [data-theme='light'] #tz-select, [data-theme='light'] #replay-speed { background: #fff; }
+
+/* symbol search menu */
+.symbol-form { position: relative; }
+.symbol-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  margin-top: 2px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.symbol-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
+.symbol-row:hover, .symbol-row.active { background: var(--accent-soft, #1f2836); }
+.symbol-code { font-weight: 600; letter-spacing: 0.3px; }
+.symbol-pair { color: var(--muted); font-size: 11px; margin-left: auto; }
+[data-theme='light'] .symbol-menu { box-shadow: 0 12px 30px rgba(15, 23, 42, 0.15); }

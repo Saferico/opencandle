@@ -195,6 +195,10 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
     event.stopPropagation();
     removePane(pane);
   });
+  canvas.addEventListener('dblclick', () => {
+    pane.chart.resetZoom();
+    scheduleDraw();
+  });
   canvas.addEventListener('pointerdown', (event) => {
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (event.pointerType === 'touch') {
@@ -273,6 +277,15 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
     },
     { passive: false },
   );
+  // The header can change height at a breakpoint without a window resize, so
+  // watch the canvas itself and keep its backing store matched to its box.
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver(() => {
+      pane.chart.resize();
+      scheduleDraw();
+    });
+    observer.observe(canvas);
+  }
   el.addEventListener('pointerdown', () => setActive(pane), true);
   buildPaneIntervals(pane);
   state.panes.push(pane);
@@ -692,6 +705,7 @@ async function loadPane(pane) {
   try {
     const body = await data.candles({ symbol: pane.symbol, interval: pane.interval, limit: 800 });
     pane.candles = body.candles;
+    pane.chart.notice = null;
     pane.sourceLabel = `${body.label} · ${body.symbol}`;
     pane.chart.setLabel(body.symbol, pane.interval);
     pane.chart.setChartType(state.chartType);
@@ -705,6 +719,7 @@ async function loadPane(pane) {
     updatePaneQuote(pane);
     setStatus(`${body.candles.length} candles`);
     pane.loading = false;
+    pane.failed = false;
     if (pane === activePane()) {
       syncHeader();
       refreshPanels();
@@ -712,10 +727,20 @@ async function loadPane(pane) {
     }
     openStream(pane);
     scheduleDraw();
+    return true;
   } catch (err) {
     pane.loading = false;
+    pane.failed = true;
     setStatus(err.message, 'error');
     pane.els.quote.textContent = 'no data';
+    pane.els.symbol.textContent = `${pane.symbol} ${pane.interval}`;
+    pane.chart.setData([]);
+    pane.chart.notice = {
+      title: `Could not load ${pane.symbol}`,
+      hint: `${err.message}. Type another ticker above, or pick one from the list.`,
+    };
+    scheduleDraw();
+    return false;
   }
 }
 
@@ -1982,17 +2007,94 @@ $('#symbol-form').addEventListener('submit', (event) => {
 });
 
 let symbolTimer = null;
+let symbolResults = [];
+let symbolActive = -1;
+
+function renderSymbolMenu() {
+  const menu = $('#symbol-menu');
+  if (!menu) return;
+  if (!symbolResults.length) {
+    menu.hidden = true;
+    menu.innerHTML = '';
+    return;
+  }
+  menu.innerHTML = symbolResults
+    .map(
+      (item, index) =>
+        `<div class="symbol-row ${index === symbolActive ? 'active' : ''}" data-symbol="${item.symbol}">
+          <span class="symbol-code">${item.symbol}</span>
+          <span class="symbol-pair">${item.base || ''}${item.quote ? ` / ${item.quote}` : ''}</span>
+        </div>`,
+    )
+    .join('');
+  menu.hidden = false;
+  for (const row of menu.querySelectorAll('.symbol-row')) {
+    row.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      pickSymbol(row.dataset.symbol);
+    });
+  }
+}
+
+function pickSymbol(symbol) {
+  if (!symbol) return;
+  $('#symbol-input').value = symbol;
+  symbolResults = [];
+  symbolActive = -1;
+  renderSymbolMenu();
+  $('#symbol-form').requestSubmit();
+}
+
+function moveSymbolActive(delta) {
+  if (!symbolResults.length) return;
+  symbolActive = (symbolActive + delta + symbolResults.length) % symbolResults.length;
+  renderSymbolMenu();
+}
+
 $('#symbol-input').addEventListener('input', (event) => {
   clearTimeout(symbolTimer);
   const query = event.target.value.trim();
+  if (query.length < 1) {
+    symbolResults = [];
+    renderSymbolMenu();
+    return;
+  }
   symbolTimer = setTimeout(async () => {
     try {
       const body = await data.symbols(query);
-      $('#symbol-list').innerHTML = (body.symbols || []).map((s) => `<option value="${s.symbol}"></option>`).join('');
+      const list = (body.symbols || []).slice(0, 8);
+      // Put the most liquid quote first so the obvious pair is the first row.
+      const rank = (item) => ['USDT', 'USDC', 'FDUSD', 'USD', 'BTC', 'ETH', 'EUR', 'TRY'].indexOf(item.quote);
+      symbolResults = list.sort((a, b) => (rank(a) + 99) % 99 - ((rank(b) + 99) % 99)).slice(0, 8);
+      symbolActive = symbolResults.length ? 0 : -1;
+      renderSymbolMenu();
     } catch {
       /* suggestions are a convenience, not a dependency */
     }
-  }, 180);
+  }, 140);
+});
+
+$('#symbol-input').addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    moveSymbolActive(1);
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    moveSymbolActive(-1);
+  } else if (event.key === 'Enter' && symbolActive >= 0 && symbolResults[symbolActive]) {
+    event.preventDefault();
+    pickSymbol(symbolResults[symbolActive].symbol);
+  } else if (event.key === 'Escape') {
+    symbolResults = [];
+    renderSymbolMenu();
+  }
+});
+
+$('#symbol-input').addEventListener('blur', () => {
+  setTimeout(() => {
+    symbolResults = [];
+    renderSymbolMenu();
+  }, 150);
 });
 
 $('#chart-type').addEventListener('change', (event) => {
@@ -2176,14 +2278,22 @@ $('#sessions-toggle').classList.toggle('active', state.sessions);
 $('#tz-select').value = state.timeZone;
 
 const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4) : [{ symbol: saved.symbol, interval: saved.interval }];
-for (const preset of initialPanes) {
-  const pane = createPane({ symbol: preset.symbol || 'BTCUSDT', interval: preset.interval || '1h' });
-  pane.chart.setChartType(state.chartType);
-  pane.compares = Array.isArray(preset.compares) ? preset.compares.filter((c) => c && c.symbol).slice(0, 4) : [];
-  pane.chart.showSessions = state.sessions;
-  pane.chart.timeZone = state.timeZone === 'local' ? null : state.timeZone;
-  loadPane(pane);
-}
+(async () => {
+  for (const [index, preset] of initialPanes.entries()) {
+    const pane = createPane({ symbol: preset.symbol || 'BTCUSDT', interval: preset.interval || '1h' });
+    pane.chart.setChartType(state.chartType);
+    pane.compares = Array.isArray(preset.compares) ? preset.compares.filter((c) => c && c.symbol).slice(0, 4) : [];
+    pane.chart.showSessions = state.sessions;
+    pane.chart.timeZone = state.timeZone === 'local' ? null : state.timeZone;
+    const ok = await loadPane(pane);
+    // A saved symbol that no longer resolves must not leave the app on a dead pane.
+    if (!ok && index === 0 && pane.symbol !== 'BTCUSDT') {
+      pane.symbol = 'BTCUSDT';
+      setStatus(`${preset.symbol} did not load, showing BTCUSDT instead`, 'error');
+      await loadPane(pane);
+    }
+  }
+})();
 state.layout = state.panes.length;
 applyLayoutClass();
 state.active = 0;

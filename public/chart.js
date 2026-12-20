@@ -62,6 +62,7 @@ export class Chart {
     this.security = null;
     this.compares = [];
     this.showSessions = false;
+    this.notice = null;
     this.timeZone = null;
     this.symbolLabel = '';
     this.intervalLabel = '';
@@ -386,7 +387,33 @@ export class Chart {
     this.drawAxes(L, range);
     this.drawCrosshair(L, range);
     this.drawLegend(L);
+    this.drawNotice(L);
     this.drawSecurityBadge();
+  }
+
+  // When a symbol cannot be loaded, say so on the canvas instead of leaving a
+  // blank rectangle with a one-line status message nobody looks at.
+  drawNotice(L) {
+    if (!this.notice || this.candles.length) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    const cx = (L.plotX0 + L.plotX1) / 2;
+    const cy = (pane.top + pane.bottom) / 2;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = THEME.text;
+    ctx.font = '600 14px ui-sans-serif, system-ui, -apple-system, sans-serif';
+    ctx.fillText(this.notice.title || 'No data', cx, cy - 6);
+    ctx.font = '12px ui-sans-serif, system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = THEME.gridStrong;
+    ctx.fillText(this.notice.hint || '', cx, cy + 16);
+    ctx.restore();
+  }
+
+  resetZoom() {
+    this.count = Math.min(180, Math.max(30, this.candles.length));
+    this.offset = 0;
+    this.render();
   }
 
   setSecurity(report) {
@@ -1214,42 +1241,82 @@ export class Chart {
   drawLegend(L) {
     const ctx = this.ctx;
     const bar = this.crosshairBar() || this.lastVisible();
-    ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.textAlign = 'left';
-    let x = L.plotX0 + 8;
+    const maxX = L.plotX1 - 6;
+    const x0 = L.plotX0 + 8;
     const y = L.plotY0 + 14;
-    ctx.fillStyle = '#e6edf5';
+    const font = { head: '12px ui-monospace, SFMono-Regular, Menlo, monospace', sub: '11px ui-monospace, SFMono-Regular, Menlo, monospace' };
+    const rows = [];
+    ctx.textAlign = 'left';
+
     const title = `${this.symbolLabel} ${this.intervalLabel}`;
-    ctx.fillText(title, x, y);
-    x += ctx.measureText(title).width + 12;
+    ctx.font = font.head;
+    const head = [{ text: title, color: '#e6edf5', font: font.head, gap: 12 }];
+    let x = x0 + ctx.measureText(title).width + 12;
     if (bar) {
-      const up = bar.c >= bar.o;
-      ctx.fillStyle = up ? THEME.up : THEME.down;
+      const o = formatPrice(bar.o);
+      const h = formatPrice(bar.h);
+      const l = formatPrice(bar.l);
+      const c = formatPrice(bar.c);
       const change = bar.o ? ((bar.c - bar.o) / bar.o) * 100 : 0;
-      const text = `O ${formatPrice(bar.o)}  H ${formatPrice(bar.h)}  L ${formatPrice(bar.l)}  C ${formatPrice(bar.c)}  ${
-        change >= 0 ? '+' : ''
-      }${change.toFixed(2)}%`;
-      ctx.fillText(text, x, y);
+      const pct = `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`;
+      // Narrow screens have less room than the full readout needs, so drop the
+      // trailing fields instead of letting the text run over the price axis.
+      const candidates = [`O ${o}  H ${h}  L ${l}  C ${c}  ${pct}`, `O ${o}  H ${h}  L ${l}  C ${c}`, `C ${c}`];
+      const text = candidates.find((t) => x + ctx.measureText(t).width <= maxX);
+      if (text) head.push({ text, color: bar.c >= bar.o ? THEME.up : THEME.down, font: font.head, gap: 12 });
     }
+    rows.push(head);
+
     // indicator readouts on a second line, only when the pane has room for it
     const paneHeight = L.panes[0].bottom - L.panes[0].top;
-    if (paneHeight < 230) return;
-    let iy = y + 16;
-    let ix = L.plotX0 + 8;
-    ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
-    const index = bar ? this.candles.indexOf(bar) : -1;
-    for (const ind of this.indicators) {
-      if (ind.kind !== 'overlay') continue;
-      const values = ind.lines
-        .map((line) => (index >= 0 ? line.values[index] : null))
-        .filter((v) => v != null)
-        .map((v) => formatPrice(v));
-      if (!values.length) continue;
-      ctx.fillStyle = ind.color;
-      const text = `${ind.label}${ind.period ? `(${ind.period})` : ''} ${values.join('  ')}`;
-      ctx.fillText(text, ix, iy);
-      ix += ctx.measureText(text).width + 14;
+    if (paneHeight >= 230) {
+      ctx.font = font.sub;
+      const index = bar ? this.candles.indexOf(bar) : -1;
+      const row = [];
+      let ix = x0;
+      for (const ind of this.indicators) {
+        if (ind.kind !== 'overlay') continue;
+        const values = ind.lines
+          .map((line) => (index >= 0 ? line.values[index] : null))
+          .filter((v) => v != null)
+          .map((v) => formatPrice(v));
+        if (!values.length) continue;
+        const text = `${ind.label}${ind.period ? `(${ind.period})` : ''} ${values.join('  ')}`;
+        const width = ctx.measureText(text).width;
+        if (ix + width > maxX) break;
+        row.push({ text, color: ind.color, font: font.sub, gap: 14 });
+        ix += width + 14;
+      }
+      if (row.length) rows.push(row);
     }
+
+    // A faint plate keeps the readout legible where it sits over dense candles.
+    let plateW = 0;
+    for (const row of rows) {
+      let w = 0;
+      for (const seg of row) { ctx.font = seg.font; w += ctx.measureText(seg.text).width + seg.gap; }
+      plateW = Math.max(plateW, w - 12);
+    }
+    const lineH = 16;
+    const plateH = rows.length * lineH + 4;
+    ctx.save();
+    ctx.fillStyle = 'rgba(9, 12, 18, 0.55)';
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x0 - 6, y - 13, plateW + 12, plateH, 4);
+    else ctx.rect(x0 - 6, y - 13, plateW + 12, plateH);
+    ctx.fill();
+    ctx.restore();
+
+    rows.forEach((row, i) => {
+      let cx = x0;
+      const ry = y + i * lineH;
+      for (const seg of row) {
+        ctx.font = seg.font;
+        ctx.fillStyle = seg.color;
+        ctx.fillText(seg.text, cx, ry);
+        cx += ctx.measureText(seg.text).width + seg.gap;
+      }
+    });
   }
 
   crosshairBar() {
