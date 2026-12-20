@@ -93,7 +93,7 @@ Pick a symbol, open the Security tab, and OpenCandle asks three free APIs that n
 
 | Source | What it answers |
 | --- | --- |
-| [DexScreener](https://dexscreener.com) | which token and chain the ticker is, its deepest pair, liquidity, pair age |
+| [DexScreener](https://docs.dexscreener.com) | which token and chain the ticker is, its deepest pair, liquidity, pair age |
 | [GoPlus](https://gopluslabs.io) | honeypot flag, taxes, mint authority, owner privileges, holder concentration, LP lock, verified source |
 | [honeypot.is](https://honeypot.is) | a simulated buy and sell with the taxes and flags it hit |
 
@@ -171,6 +171,8 @@ Scripts are plain JavaScript running in your own page with the same access as th
 Any symbol that is not an exchange crypto pair is sent to Yahoo's public chart endpoint instead: stocks (`AAPL`), ETFs, indices (`^GSPC`), and FX (`EURUSD=X`). No key, no account. `1h`, `4h`, `1d` and `1w` work, and `4h` is built by aggregating Yahoo's 60 minute bars.
 
 Two honest limits. Yahoo's endpoint is unofficial and rate-limits per IP; when it does, the pane says "Yahoo is rate-limiting right now" instead of drawing an empty chart, and crypto keeps working. And the single-file build stays crypto-only, because a page opened from disk cannot read Yahoo cross-origin.
+
+**This path has not been run against a live stock chart yet.** The machine this was built on got rate-limited by Yahoo before a full stock chart could be drawn, so what is proven is the parser against a captured Yahoo response, the 4h aggregation, and the rate-limit error path. The first person to run it on a normal network will be the first to see it live. If it fails there, it fails loudly with Yahoo's message rather than drawing something invented.
 
 ## Market data
 

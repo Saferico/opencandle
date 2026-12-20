@@ -1561,7 +1561,13 @@ const CHECK_MARK = { ok: '\u2713', warn: '!', bad: '\u2715', unknown: '?' };
 function lastCloseOf(pane) {
   const candles = pane && pane.chart ? pane.chart.candles : [];
   const last = candles[candles.length - 1];
-  return last ? last.c : null;
+  if (!last) return null;
+  // While a new symbol is still loading, the chart holds the previous symbol's
+  // candles. Comparing the token against that price would be nonsense, so send
+  // no reference price at all until the pane has caught up.
+  const label = String(pane.chart.symbolLabel || '').toUpperCase();
+  if (label && !label.includes(String(pane.symbol || '').toUpperCase())) return null;
+  return last.c;
 }
 
 async function loadSecurity(pane = activePane(), { force = false } = {}) {
@@ -1920,7 +1926,7 @@ for (const button of $$('#tabs button')) {
     setWatchVisible(button.dataset.panel === 'watch');
     if (button.dataset.panel === 'indicators') renderCompareList();
     if (button.dataset.panel === 'objects') renderObjectList();
-    if (button.dataset.panel === 'security') loadSecurity(activePane());
+    if (button.dataset.panel === 'security' && !activePane().loading) loadSecurity(activePane());
   });
 }
 
