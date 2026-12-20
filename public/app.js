@@ -254,7 +254,7 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
   canvas.addEventListener('pointerup', (event) => {
     pointers.delete(event.pointerId);
     if (pointers.size < 2) pinch = null;
-    onPointerUp(pane);
+    onPointerUp(pane, event);
   });
   canvas.addEventListener('pointercancel', (event) => {
     pointers.delete(event.pointerId);
@@ -1008,6 +1008,9 @@ function onPointerDown(pane, event) {
     }
     if (!pane.chart.pending) {
       pane.chart.pending = { type: state.tool, p1: { t: time, price: p.price }, p2: { t: time, price: p.price } };
+      // Remember where the press started so a drag can finish the shape on
+      // release, the way every other chart does it.
+      drag = { kind: 'create', pane, startX: event.clientX, startY: event.clientY };
       scheduleDraw();
       return;
     }
@@ -1073,7 +1076,19 @@ function onPointerMove(pane, event) {
   scheduleDraw();
 }
 
-function onPointerUp(pane) {
+function onPointerUp(pane, event) {
+  // Two ways to draw a two-point shape: drag it out, or click once for the
+  // first point and again for the second. A press that moved is a drag.
+  if (drag && drag.kind === 'create' && drag.pane === pane && pane.chart.pending && event) {
+    const moved = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+    if (moved > 4) {
+      addDrawing(pane, pane.chart.pending);
+      pane.chart.pending = null;
+      setTool('cursor');
+      drag = null;
+      return;
+    }
+  }
   if (drag && drag.kind === 'draw' && drag.pane === pane) persistDrawings(pane);
   if (drag && drag.kind === 'brush' && drag.pane === pane && pane.chart.pending) {
     if (pane.chart.pending.points.length > 2) addDrawing(pane, pane.chart.pending);
@@ -1133,6 +1148,7 @@ function startReplay() {
   $('#replay-note').textContent = 'The future is hidden. Orders fill at the revealed bar close.';
   setStreamBadge('polling', 'replay');
   updateReplayStatus();
+  updatePaneQuote(pane);
   updateHeaderQuote();
   updatePaperPanel();
   scheduleDraw();
@@ -1170,6 +1186,9 @@ function stepReplay(delta) {
   state.replay.index = next;
   pane.chart.setReplay(next);
   updateReplayStatus();
+  // The pane header quote has to move with the replay bar, or it sits there
+  // showing the live close while the chart is 100 bars back.
+  updatePaneQuote(pane);
   updateHeaderQuote();
   updatePaperPanel();
   scheduleDraw();
@@ -1275,7 +1294,8 @@ function stopTickReplay() {
 
 // --- paper trading ---------------------------------------------------------
 
-const money = (v) => (Number.isFinite(v) ? v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-');
+const money = (v) =>
+  Number.isFinite(v) ? (Math.abs(v) < 0.005 ? 0 : v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-';
 const qtyText = (v) => (Math.abs(v) >= 1 ? v.toFixed(4) : v.toFixed(6)).replace(/0+$/, '').replace(/\.$/, '');
 
 function setSigned(sel, value) {
@@ -1309,6 +1329,16 @@ function syncAllPositions() {
   for (const pane of state.panes) syncPosition(pane);
 }
 
+const QUOTE_SUFFIXES = ['FDUSD', 'USDT', 'USDC', 'BUSD', 'TUSD', 'USD', 'EUR', 'TRY', 'BTC', 'ETH', 'BNB'];
+
+function baseAsset(symbol) {
+  const raw = String(symbol || '').toUpperCase();
+  for (const quote of QUOTE_SUFFIXES) {
+    if (raw.length > quote.length && raw.endsWith(quote)) return raw.slice(0, -quote.length);
+  }
+  return raw;
+}
+
 function updatePaperPanel() {
   const mark = currentMark();
   const acct = currentAccount();
@@ -1321,6 +1351,9 @@ function updatePaperPanel() {
   $('#p-fees').textContent = money(acct.feesPaid);
   setSigned('#p-total', mark == null ? NaN : acct.totalPnl(mark));
   $('#paper-symbol').textContent = activePane().symbol;
+  // The order box takes a base-asset amount, so name the asset instead of
+  // leaving "quantity in BTC" in front of someone trading ETH.
+  $('#order-qty').placeholder = `quantity in ${baseAsset(activePane().symbol)}`;
   syncAllPositions();
   scheduleDraw();
 }
