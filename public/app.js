@@ -10,6 +10,8 @@ const $$ = (sel) => [...document.querySelectorAll(sel)];
 
 const canvas = $('#chart');
 const chart = new Chart(canvas);
+const canvas2 = $('#chart2');
+const chart2 = new Chart(canvas2);
 
 const state = {
   symbol: 'BTCUSDT',
@@ -38,6 +40,9 @@ const state = {
   alerts: [],
   bookVisible: false,
   chartType: 'candles',
+  split: false,
+  interval2: '15m',
+  candles2: [],
 };
 
 const STORAGE = {
@@ -72,6 +77,7 @@ function scheduleDraw() {
     drawQueued = false;
     anchorVwapToView();
     chart.render();
+    if (state.split) chart2.render();
   });
 }
 
@@ -152,13 +158,15 @@ function buildIndicatorUI() {
   }
 }
 
-function recomputeIndicators() {
-  const closes = state.candles.map((c) => c.c);
+const INTERVAL_LIST = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'];
+
+function buildIndicatorList(candles) {
+  const closes = candles.map((c) => c.c);
   const list = [];
   for (const [id, cfg] of Object.entries(state.indicatorConfig)) {
     if (!cfg.on || !closes.length) continue;
     const def = INDICATOR_DEFS[id];
-    const computed = computeIndicator(id, closes, cfg, state.candles);
+    const computed = computeIndicator(id, closes, cfg, candles);
     const period =
       id === 'macd'
         ? `${cfg.fast}/${cfg.slow}/${cfg.signal}`
@@ -169,6 +177,11 @@ function recomputeIndicators() {
             : cfg.period;
     list.push({ id, kind: def.kind, label: def.label, color: def.color, period, ...computed });
   }
+  return list;
+}
+
+function recomputeIndicators() {
+  const list = buildIndicatorList(state.candles);
   state.indicators = list;
   vwapAnchorIndex = -1;
   anchorVwapToView();
@@ -182,6 +195,8 @@ function persistSettings() {
     symbol: state.symbol,
     interval: state.interval,
     chartType: state.chartType,
+    split: state.split,
+    interval2: state.interval2,
     indicatorConfig: state.indicatorConfig,
   });
 }
@@ -192,6 +207,8 @@ function loadSettings() {
     if (saved.symbol) state.symbol = saved.symbol;
     if (saved.interval) state.interval = saved.interval;
     if (saved.chartType) state.chartType = saved.chartType;
+    if (typeof saved.split === 'boolean') state.split = saved.split;
+    if (saved.interval2) state.interval2 = saved.interval2;
     if (saved.indicatorConfig) {
       for (const [id, cfg] of Object.entries(saved.indicatorConfig)) {
         if (state.indicatorConfig[id]) state.indicatorConfig[id] = { ...state.indicatorConfig[id], ...cfg };
@@ -204,7 +221,7 @@ function loadSettings() {
 function buildIntervalButtons() {
   const wrap = $('#intervals');
   wrap.innerHTML = '';
-  for (const interval of ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w']) {
+  for (const interval of INTERVAL_LIST) {
     const b = document.createElement('button');
     b.textContent = interval;
     b.dataset.interval = interval;
@@ -218,6 +235,60 @@ function buildIntervalButtons() {
     });
     wrap.appendChild(b);
   }
+}
+
+function buildIntervalButtons2() {
+  const wrap = $('#intervals2');
+  wrap.innerHTML = '';
+  for (const interval of INTERVAL_LIST) {
+    const button = document.createElement('button');
+    button.textContent = interval;
+    button.className = interval === state.interval2 ? 'active' : '';
+    button.addEventListener('click', () => {
+      if (state.interval2 === interval) return;
+      state.interval2 = interval;
+      for (const other of $$('#intervals2 button')) other.classList.toggle('active', other.textContent === interval);
+      persistSettings();
+      loadData2();
+    });
+    wrap.appendChild(button);
+  }
+}
+
+async function loadData2() {
+  if (!state.split) return;
+  try {
+    const res = await fetch(
+      `/api/candles?symbol=${encodeURIComponent(state.symbol)}&interval=${state.interval2}&limit=800`,
+    );
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    state.candles2 = body.candles;
+    chart2.setLabel(body.symbol, state.interval2);
+    chart2.setChartType(state.chartType);
+    chart2.setData(state.candles2);
+    chart2.setIndicators(buildIndicatorList(state.candles2));
+    chart2.setAlerts(state.alerts);
+    chart2.setPosition({ position: state.account.position, avgEntry: state.account.avgEntry });
+    chart2.setTrades(state.account.trades);
+    chart2.resize();
+    scheduleDraw();
+  } catch (err) {
+    setStatus(err.message, 'error');
+  }
+}
+
+function setSplit(on) {
+  state.split = on;
+  $('#pane2').hidden = !on;
+  $('#split-toggle').classList.toggle('active', on);
+  persistSettings();
+  chart.resize();
+  if (on) {
+    chart2.resize();
+    loadData2();
+  }
+  scheduleDraw();
 }
 
 function loadDrawings() {
@@ -259,6 +330,7 @@ async function loadData() {
     loadAlerts();
     recomputeIndicators();
     loadAccount();
+    if (state.split) loadData2();
     updateQuote();
     setStatus(`${body.candles.length} candles`);
     scheduleDraw();
@@ -665,6 +737,10 @@ function updatePaperPanel() {
   setSigned('#p-total', mark == null ? NaN : acct.totalPnl(mark));
   chart.setPosition({ position: acct.position, avgEntry: acct.avgEntry });
   chart.setTrades(acct.trades);
+  if (state.split) {
+    chart2.setPosition({ position: acct.position, avgEntry: acct.avgEntry });
+    chart2.setTrades(acct.trades);
+  }
   scheduleDraw();
 }
 
@@ -827,12 +903,14 @@ const alertKey = (symbol) => `opencandle.alerts.${symbol}`;
 function loadAlerts() {
   state.alerts = readJSON(alertKey(state.symbol), []);
   chart.setAlerts(state.alerts);
+  if (state.split) chart2.setAlerts(state.alerts);
   renderAlerts();
 }
 
 function saveAlerts() {
   writeJSON(alertKey(state.symbol), state.alerts);
   chart.setAlerts(state.alerts);
+  if (state.split) chart2.setAlerts(state.alerts);
   renderAlerts();
   scheduleDraw();
 }
@@ -929,8 +1007,13 @@ $('#symbol-input').addEventListener('input', (event) => {
 
 window.addEventListener('resize', () => {
   chart.resize();
+  if (state.split) chart2.resize();
   scheduleDraw();
 });
+
+setInterval(() => {
+  if (state.split) loadData2();
+}, 30000);
 
 // A small read-only-ish handle for scripting the app from the console or a
 // headless browser. Handy for screenshots and for poking at state.
@@ -938,13 +1021,17 @@ window.opencandle = { state, chart, loadData, setTool, startReplay, stopReplay, 
 
 loadSettings();
 chart.setChartType(state.chartType);
+buildIntervalButtons2();
+setSplit(state.split);
 $('#chart-type').value = state.chartType;
 $('#chart-type').addEventListener('change', (event) => {
   state.chartType = event.target.value;
   chart.setChartType(state.chartType);
+  if (state.split) chart2.setChartType(state.chartType);
   persistSettings();
   scheduleDraw();
 });
+$('#split-toggle').addEventListener('click', () => setSplit(!state.split));
 $('#sidebar-toggle').addEventListener('click', () => {
   $('#sidebar').classList.toggle('open');
 });

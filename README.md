@@ -31,6 +31,7 @@ Useful environment variables:
 - **Eleven drawing tools**: trendline, ray, horizontal level, vertical line, rectangle zone, Fibonacci retracement, measured move, arrow, ellipse, text note and freehand. Click to place, drag an endpoint or the body to adjust, press Delete to remove, and every drawing is saved per symbol and timeframe in your browser.
 - **Bar replay**: step through history one bar at a time with the future hidden. Play at 650ms per bar, step forward and back, and place paper trades as the bars print.
 - **Paper trading**: a virtual balance of 10,000, market buy and sell at the last visible close, live position, average entry, unrealised and realised P&L, fees, a trade log and a reset that asks twice.
+- **Two-pane split view**: a second timeframe of the same symbol underneath the first, with its own timeframe buttons, indicators, alerts and the open paper position. The top pane is where you draw; the bottom one is a reference.
 - **Order book**: live depth from the same public source as the candles, ten levels a side with size bars, best bid, best ask and the spread, refreshed every two seconds while the Book tab is open.
 - **Price alerts**: set a level above or below the current price, see it drawn on the chart, and get a toast and a desktop notification when it is crossed. Alerts fire on the last price, live or during replay, and stay in your browser.
 - **Live updates** over Server-Sent Events. The server holds a WebSocket to the exchange (or polls when a provider has no socket) and relays each closed or forming candle to the page, so the browser never talks to an exchange directly.
@@ -42,6 +43,12 @@ Useful environment variables:
 The bar counter reads `bar 728 / 800`, the badge in the header says `replay`, and everything to the right of the last revealed candle is hidden. Orders fill at that revealed close, so a replay session is a fair test: no looking ahead, no fills at prices you could not have seen.
 
 Each entry in the trade log carries its side, size, fill price, fee, realised P&L, resulting position and the replay bar it happened on, and every fill is marked on the chart at the bar and price it happened.
+
+### Split view
+
+![Two panes: 1h on top, 4h underneath, both with indicators and the open paper position](docs/split.png)
+
+The second pane is a reference timeframe for the same symbol. Both panes read the same indicator settings, alerts and paper position, so a level you set on the 1h is visible on the 4h too.
 
 ### Order book
 
@@ -111,7 +118,7 @@ An honest list, because "TradingView alternative" carries more weight than one r
 - **Bar replay, not tick replay.** Replay advances by candle, so you cannot see intrabar fills.
 - **Paper only.** No exchange keys, no signed requests, no real orders. There is no code path that could place one.
 - **No accounts or cloud sync.** Drawings and paper accounts live in your browser's `localStorage`; clearing site data clears them. Nothing is sent anywhere except the candle requests to public exchange endpoints.
-- **Single chart per window.** No split layouts or multi-monitor workspaces.
+- **Two panes at most**, stacked, same symbol. The second pane is read-only: no drawing on it, and no independent symbol.
 - **No mobile layout beyond a collapsible sidebar.**
 - **Heuristic VWAP anchor.** VWAP anchors to the first visible bar, not to a session boundary, because crypto has no session.
 
@@ -132,7 +139,7 @@ public/style.css       Dark theme
 public/chart.js        Canvas engine: candles, panes, axes, crosshair, drawings
 public/indicators.js   Indicator maths (shared with the tests)
 public/paper.js        Paper-trading ledger (shared with the tests)
-public/app.js          State, data loading, tools, replay, paper trading, book, alerts
+public/app.js          State, data loading, tools, replay, paper trading, book, alerts, split
 test/                  node --test suites
 ```
 
