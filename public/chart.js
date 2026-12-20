@@ -31,6 +31,8 @@ export class Chart {
     this.indicators = [];
     this.drawings = [];
     this.alerts = [];
+    this.position = null;
+    this.trades = [];
     this.pending = null;
     this.selectedId = null;
     this.crosshair = null;
@@ -87,6 +89,14 @@ export class Chart {
 
   setAlerts(list) {
     this.alerts = Array.isArray(list) ? list : [];
+  }
+
+  setPosition(pos) {
+    this.position = pos;
+  }
+
+  setTrades(list) {
+    this.trades = Array.isArray(list) ? list : [];
   }
 
   setReplay(index) {
@@ -318,6 +328,7 @@ export class Chart {
     this.drawSubPanes(L);
     this.drawDrawings(L, range);
     this.drawAlerts(L, range);
+    this.drawPosition(L, range);
     this.drawAxes(L, range);
     this.drawCrosshair(L, range);
     this.drawLegend(L);
@@ -736,6 +747,59 @@ export class Chart {
       ctx.fillStyle = '#08110f';
       ctx.fillText(text, bx + 6, by + 13);
     }
+  }
+
+  drawPosition(L, range) {
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    const pos = this.position;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+
+    for (const trade of this.trades) {
+      const index = this.indexOfTime(trade.time);
+      if (index < L.start || index >= L.end) continue;
+      const x = this.xForIndex(index, L);
+      const y = this.yForPrice(trade.price, L, range);
+      const up = trade.side === 'buy';
+      ctx.fillStyle = up ? 'rgba(38,166,154,0.95)' : 'rgba(239,83,80,0.95)';
+      ctx.beginPath();
+      if (up) {
+        ctx.moveTo(x, y + 9);
+        ctx.lineTo(x - 4, y + 16);
+        ctx.lineTo(x + 4, y + 16);
+      } else {
+        ctx.moveTo(x, y - 9);
+        ctx.lineTo(x - 4, y - 16);
+        ctx.lineTo(x + 4, y - 16);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    if (pos && pos.position) {
+      const y = this.yForPrice(pos.avgEntry, L, range);
+      const long = pos.position > 0;
+      ctx.strokeStyle = long ? 'rgba(38,166,154,0.85)' : 'rgba(239,83,80,0.85)';
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(L.plotX0, y);
+      ctx.lineTo(L.plotX1, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const size = Math.abs(pos.position) >= 1 ? Math.abs(pos.position).toFixed(4) : Math.abs(pos.position).toFixed(6);
+      const label = `${long ? 'long' : 'short'} ${size.replace(/0+$/, '').replace(/\.$/, '')} @ ${formatPrice(pos.avgEntry)}`;
+      const w = ctx.measureText(label).width + 10;
+      ctx.fillStyle = long ? 'rgba(38,166,154,0.92)' : 'rgba(239,83,80,0.92)';
+      ctx.fillRect(L.plotX0 + 6, y - 9, w, 16);
+      ctx.fillStyle = '#08110f';
+      ctx.fillText(label, L.plotX0 + 11, y + 3);
+    }
+    ctx.restore();
   }
 
   drawAlerts(L, range) {

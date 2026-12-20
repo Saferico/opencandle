@@ -660,6 +660,9 @@ function updatePaperPanel() {
   setSigned('#p-realized', acct.realizedPnl);
   $('#p-fees').textContent = money(acct.feesPaid);
   setSigned('#p-total', mark == null ? NaN : acct.totalPnl(mark));
+  chart.setPosition({ position: acct.position, avgEntry: acct.avgEntry });
+  chart.setTrades(acct.trades);
+  scheduleDraw();
 }
 
 function renderTradeLog() {
