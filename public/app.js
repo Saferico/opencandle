@@ -35,6 +35,8 @@ const state = {
   account: new PaperAccount({ balance: DEFAULT_BALANCE, feeRate: 0.001 }),
   stream: null,
   streamMode: 'websocket',
+  alerts: [],
+  bookVisible: false,
 };
 
 const STORAGE = {
@@ -98,6 +100,17 @@ function setStreamBadge(mode, label) {
   const el = $('#stream-badge');
   el.className = `dot ${mode}`;
   el.textContent = label || mode;
+}
+
+let toastTimer = null;
+function showToast(html, ms = 7000) {
+  const el = $('#toast');
+  el.innerHTML = html;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.hidden = true;
+  }, ms);
 }
 
 // --- indicator panel -------------------------------------------------------
@@ -240,6 +253,7 @@ async function loadData() {
     chart.setLabel(body.symbol, state.interval);
     chart.setData(state.candles);
     loadDrawings();
+    loadAlerts();
     recomputeIndicators();
     loadAccount();
     updateQuote();
@@ -298,6 +312,7 @@ function updateQuote() {
   const chg = $('#last-change');
   chg.textContent = `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`;
   chg.className = `chg ${change >= 0 ? 'up' : 'down'}`;
+  checkAlerts(last.c);
 }
 
 // --- chart interaction -----------------------------------------------------
@@ -679,8 +694,140 @@ for (const button of $$('#tabs button')) {
   button.addEventListener('click', () => {
     for (const other of $$('#tabs button')) other.classList.toggle('active', other === button);
     for (const panel of $$('.panel')) panel.hidden = panel.dataset.panel !== button.dataset.panel;
+    setBookVisible(button.dataset.panel === 'book');
   });
 }
+
+function setBookVisible(visible) {
+  state.bookVisible = visible;
+  if (visible) {
+    refreshBook();
+    if (!bookTimer) bookTimer = setInterval(refreshBook, 2000);
+  } else if (bookTimer) {
+    clearInterval(bookTimer);
+    bookTimer = null;
+  }
+}
+
+// --- order book ------------------------------------------------------------
+
+let bookTimer = null;
+
+async function refreshBook() {
+  if (!state.bookVisible) return;
+  try {
+    const res = await fetch(`/api/depth?symbol=${encodeURIComponent(state.symbol)}&limit=20`);
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    renderBook(body);
+  } catch (err) {
+    $('#book').innerHTML = `<p class="empty">${err.message}</p>`;
+  }
+}
+
+function renderBook(book) {
+  const maxQty = Math.max(...book.bids.map((b) => b[1]), ...book.asks.map((a) => a[1]), 0) || 1;
+  const size = (v) => v.toLocaleString('en-US', { maximumFractionDigits: v >= 100 ? 2 : 4 });
+  const row = (side, price, qty) => {
+    const width = Math.max(2, Math.round((qty / maxQty) * 100));
+    return `<div class="book-row ${side}"><div class="bar" style="width:${width}%"></div><span>${formatPrice(
+      price,
+    )}</span><span>${size(qty)}</span></div>`;
+  };
+  const asks = book.asks.slice(0, 10).reverse();
+  const bids = book.bids.slice(0, 10);
+  const spread = book.spread == null ? '-' : book.spread;
+  const spreadPct = book.spread == null || !book.mid ? '-' : ((book.spread / book.mid) * 100).toFixed(3);
+  $('#book').innerHTML = [
+    ...asks.map(([p, q]) => row('ask', p, q)),
+    `<div class="book-spread"><span>spread ${typeof spread === 'number' ? formatPrice(spread) : spread}</span><span>${spreadPct}%</span></div>`,
+    ...bids.map(([p, q]) => row('bid', p, q)),
+  ].join('');
+  $('#book-note').textContent = `${book.label} \u00b7 ${book.symbol} \u00b7 refreshes every 2s while this tab is open`;
+}
+
+// --- price alerts ----------------------------------------------------------
+
+const alertKey = (symbol) => `opencandle.alerts.${symbol}`;
+
+function loadAlerts() {
+  state.alerts = readJSON(alertKey(state.symbol), []);
+  chart.setAlerts(state.alerts);
+  renderAlerts();
+}
+
+function saveAlerts() {
+  writeJSON(alertKey(state.symbol), state.alerts);
+  chart.setAlerts(state.alerts);
+  renderAlerts();
+  scheduleDraw();
+}
+
+function addAlert() {
+  const price = Number($('#alert-price').value);
+  if (!(price > 0)) {
+    setStatus('enter a price for the alert', 'error');
+    return;
+  }
+  const mark = currentMark();
+  const direction = mark != null && price < mark ? 'below' : 'above';
+  state.alerts.push({ id: `a${Date.now().toString(36)}`, price, direction, triggered: false, createdAt: Date.now() });
+  $('#alert-price').value = '';
+  saveAlerts();
+  if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+  setStatus(`alert set ${direction} ${formatPrice(price)}`);
+}
+
+function renderAlerts() {
+  const wrap = $('#alert-list');
+  if (!state.alerts.length) {
+    wrap.innerHTML = '<p class="empty">No alerts for this symbol.</p>';
+    return;
+  }
+  wrap.innerHTML = [...state.alerts]
+    .reverse()
+    .map(
+      (a) => `<div class="alert-item ${a.triggered ? 'done' : ''}">
+        <span class="dir">${a.direction}</span>
+        <span class="px">${formatPrice(a.price)}</span>
+        <span class="state">${a.triggered ? 'triggered' : 'watching'}</span>
+        <button data-alert="${a.id}">x</button>
+      </div>`,
+    )
+    .join('');
+  for (const button of $$('#alert-list button[data-alert]')) {
+    button.addEventListener('click', () => {
+      state.alerts = state.alerts.filter((a) => a.id !== button.dataset.alert);
+      saveAlerts();
+    });
+  }
+}
+
+function checkAlerts(price) {
+  if (!Number.isFinite(price) || !state.alerts.length) return;
+  const fired = state.alerts.find(
+    (a) => !a.triggered && ((a.direction === 'above' && price >= a.price) || (a.direction === 'below' && price <= a.price)),
+  );
+  if (!fired) return;
+  fired.triggered = true;
+  fired.triggeredAt = Date.now();
+  saveAlerts();
+  const text = `${state.symbol} crossed ${formatPrice(fired.price)} (${fired.direction}), now ${formatPrice(price)}`;
+  showToast(`<strong>Alert</strong> ${text}`);
+  try {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      new Notification('OpenCandle alert', { body: text });
+    }
+  } catch {
+    /* notifications are a nicety, not a dependency */
+  }
+  setStatus(`alert fired at ${formatPrice(price)}`);
+}
+
+$('#add-alert').addEventListener('click', addAlert);
+$('#alert-price').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') addAlert();
+});
 
 $('#symbol-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -713,7 +860,7 @@ window.addEventListener('resize', () => {
 
 // A small read-only-ish handle for scripting the app from the console or a
 // headless browser. Handy for screenshots and for poking at state.
-window.opencandle = { state, chart, loadData, setTool, startReplay, stopReplay, stepReplay };
+window.opencandle = { state, chart, loadData, setTool, startReplay, stopReplay, stepReplay, addAlert, refreshBook };
 
 loadSettings();
 buildIntervalButtons();

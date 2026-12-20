@@ -40,6 +40,8 @@
           <button data-panel="indicators" class="active">Indicators</button>
           <button data-panel="paper">Paper</button>
           <button data-panel="trades">Trades</button>
+          <button data-panel="book">Book</button>
+          <button data-panel="alerts">Alerts</button>
         </div>
         <div class="panels">
           <div class="panel" data-panel="indicators">
@@ -78,6 +80,22 @@
             <h3>Trade log</h3>
             <div id="trade-log"></div>
           </div>
+
+          <div class="panel" data-panel="book" hidden>
+            <h3>Order book</h3>
+            <div id="book" class="book"></div>
+            <p class="hint" id="book-note">Live depth from the same public source as the candles. Refreshes every 2 seconds while this tab is open.</p>
+          </div>
+
+          <div class="panel" data-panel="alerts" hidden>
+            <h3>Price alerts</h3>
+            <div class="alert-form">
+              <input id="alert-price" type="number" step="any" min="0" placeholder="price" aria-label="Alert price" />
+              <button id="add-alert">Add alert</button>
+            </div>
+            <div id="alert-list"></div>
+            <p class="hint">Alerts fire on the last price, live or during replay. They stay in this browser only.</p>
+          </div>
         </div>
       </aside>
     </main>
@@ -99,6 +117,7 @@
       </div>
     </footer>
 
+    <div id="toast" class="toast" hidden></div>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

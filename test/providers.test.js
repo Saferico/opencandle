@@ -79,3 +79,23 @@ test('an unsupported interval or empty symbol fails loudly', async () => {
   await assert.rejects(() => getCandles({ symbol: 'BTCUSDT', interval: '3s' }), /unsupported interval/);
   await assert.rejects(() => getCandles({ symbol: '', interval: '1h' }), /symbol is required/);
 });
+
+test('a book is normalised: bids descending, asks ascending, spread and mid computed', async () => {
+  const { parseBook } = await import('../lib/providers.js');
+  const book = parseBook({
+    bids: [['100', '1'], ['101', '2'], ['99.5', '0.5'], ['bad', '1'], ['98', '0']],
+    asks: [['103', '1.5'], ['102', '1'], ['104', '2']],
+  });
+  assert.deepEqual(book.bids.map((b) => b[0]), [101, 100, 99.5]);
+  assert.deepEqual(book.asks.map((a) => a[0]), [102, 103, 104]);
+  assert.equal(book.bestBid, 101);
+  assert.equal(book.bestAsk, 102);
+  assert.equal(book.spread, 1);
+  assert.equal(book.mid, 101.5);
+  assert.equal(book.bids.length, 3); // the row with a zero size is dropped
+});
+
+test('an empty book is not treated as data', async () => {
+  const { getDepth } = await import('../lib/providers.js');
+  await assert.rejects(() => getDepth({ symbol: '' }), /symbol is required/);
+});

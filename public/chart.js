@@ -28,6 +28,7 @@ export class Chart {
     this.candles = [];
     this.indicators = [];
     this.drawings = [];
+    this.alerts = [];
     this.pending = null;
     this.selectedId = null;
     this.crosshair = null;
@@ -80,6 +81,10 @@ export class Chart {
 
   setDrawings(list) {
     this.drawings = list;
+  }
+
+  setAlerts(list) {
+    this.alerts = Array.isArray(list) ? list : [];
   }
 
   setReplay(index) {
@@ -258,6 +263,7 @@ export class Chart {
     this.drawOverlays(L, range);
     this.drawSubPanes(L);
     this.drawDrawings(L, range);
+    this.drawAlerts(L, range);
     this.drawAxes(L, range);
     this.drawCrosshair(L, range);
     this.drawLegend(L);
@@ -562,6 +568,35 @@ export class Chart {
       ctx.fillStyle = '#08110f';
       ctx.fillText(text, bx + 6, by + 13);
     }
+  }
+
+  drawAlerts(L, range) {
+    if (!this.alerts.length) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    for (const alert of this.alerts) {
+      const y = this.yForPrice(alert.price, L, range);
+      ctx.strokeStyle = alert.triggered ? 'rgba(139,151,168,0.5)' : 'rgba(240,185,11,0.85)';
+      ctx.setLineDash([2, 4]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(L.plotX0, y);
+      ctx.lineTo(L.plotX1, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const label = `${alert.triggered ? 'fired' : 'alert'} ${alert.direction === 'above' ? '\u2191' : '\u2193'} ${formatPrice(alert.price)}`;
+      const w = ctx.measureText(label).width + 10;
+      ctx.fillStyle = alert.triggered ? 'rgba(51,64,79,0.9)' : 'rgba(240,185,11,0.9)';
+      ctx.fillRect(L.plotX0 + 6, y - 8, w, 15);
+      ctx.fillStyle = alert.triggered ? '#c9d4e3' : '#1a1405';
+      ctx.fillText(label, L.plotX0 + 11, y + 3);
+    }
+    ctx.restore();
   }
 
   drawAxes(L, range) {

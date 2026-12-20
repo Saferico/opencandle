@@ -30,6 +30,8 @@ Useful environment variables:
 - **Drawing tools**: trendline, horizontal level and measured move. Click to place, drag an endpoint to adjust, drag the body to move it, press Delete to remove it. Drawings are saved per symbol and timeframe in your browser.
 - **Bar replay**: step through history one bar at a time with the future hidden. Play at 650ms per bar, step forward and back, and place paper trades as the bars print.
 - **Paper trading**: a virtual balance of 10,000, market buy and sell at the last visible close, live position, average entry, unrealised and realised P&L, fees, a trade log and a reset that asks twice.
+- **Order book**: live depth from the same public source as the candles, ten levels a side with size bars, best bid, best ask and the spread, refreshed every two seconds while the Book tab is open.
+- **Price alerts**: set a level above or below the current price, see it drawn on the chart, and get a toast and a desktop notification when it is crossed. Alerts fire on the last price, live or during replay, and stay in your browser.
 - **Live updates** over Server-Sent Events. The server holds a WebSocket to the exchange (or polls when a provider has no socket) and relays each closed or forming candle to the page, so the browser never talks to an exchange directly.
 
 ### Replay and paper trading
@@ -88,19 +90,18 @@ The ledger is [`public/paper.js`](public/paper.js), a plain module with no DOM d
 npm test
 ```
 
-29 tests, run with the Node test runner, no test framework to install:
+31 tests, run with the Node test runner, no test framework to install:
 
 - `test/indicators.test.js`: moving averages, Wilder RSI against the classic worked example, MACD on flat and rising series, Bollinger width and standard deviation, VWAP weighting, ATR, Stochastic, the no-look-ahead property, and the parameter plumbing.
 - `test/paper.test.js`: average entry on adds, partial closes, long-to-short flips, shorts, fees, equity and net P&L, rejected orders that must not mutate state, `maxBuyable`, reset, and a save/restore round trip.
-- `test/providers.test.js`: symbol normalisation (`btc/usdt`, `ETH-USD`, `sol`, `ethbtc`), each provider's candle parser including its ordering quirks, and loud failures for a bad symbol or interval.
+- `test/providers.test.js`: symbol normalisation (`btc/usdt`, `ETH-USD`, `sol`, `ethbtc`), each provider's candle parser including its ordering quirks, order-book normalisation (sorted sides, spread, mid, junk rows dropped), and loud failures for a bad symbol or interval.
 
 ## What this is not
 
 An honest list, because "TradingView alternative" carries more weight than one repository should:
 
-- **No order book or depth of market.** No DOM ladder, no tape.
-- **No price alerts.** Nothing watches a level for you.
-- **Three drawing tools, not eleven.** Trendline, horizontal level and measured move. No Fibonacci retracements, channels, rectangles or text notes.
+- **A basic order book, not a DOM ladder.** Ten levels a side from the public REST book, no per-level heat map, no tape.
+- **Three drawing tools, not eleven.** Trendline, horizontal level and measured move. No Fibonacci retracements, channels, rectangles or text notes yet.
 - **Eight indicators, not hundreds.** No community scripts, no Pine-like language.
 - **Bar replay, not tick replay.** Replay advances by candle, so you cannot see intrabar fills.
 - **Paper only.** No exchange keys, no signed requests, no real orders. There is no code path that could place one.
@@ -126,7 +127,7 @@ public/style.css       Dark theme
 public/chart.js        Canvas engine: candles, panes, axes, crosshair, drawings
 public/indicators.js   Indicator maths (shared with the tests)
 public/paper.js        Paper-trading ledger (shared with the tests)
-public/app.js          State, data loading, tools, replay, paper trading UI
+public/app.js          State, data loading, tools, replay, paper trading, book, alerts
 test/                  node --test suites
 ```
 
