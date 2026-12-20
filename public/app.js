@@ -47,7 +47,7 @@ const state = {
   tool: 'cursor',
   accounts: new Map(),
   alertsBySymbol: new Map(),
-  replay: { active: false, index: null, timer: null },
+  replay: { active: false, index: null, timer: null, speed: 1 },
   tick: { active: false, ticks: [], index: 0, ms: 60e3, timer: null, last: null },
   bookVisible: false,
   streamMode: 'websocket',
@@ -1927,6 +1927,40 @@ $('#chart-type').addEventListener('change', (event) => {
   scheduleDraw();
 });
 
+$('#replay-speed').addEventListener('change', (event) => {
+  state.replay.speed = Number(event.target.value) || 1;
+  if (state.replay.timer) {
+    clearInterval(state.replay.timer);
+    state.replay.timer = null;
+    $('#replay-play').textContent = '\u25b6 Play';
+    $('#replay-play').click();
+  }
+});
+
+$('#replay-jump').addEventListener('click', () => {
+  const pane = activePane();
+  const value = $('#replay-date').value;
+  if (!value || !pane.candles.length) {
+    setStatus('pick a date to jump to', 'error');
+    return;
+  }
+  const target = new Date(`${value}T00:00:00`).getTime();
+  let index = pane.candles.findIndex((c) => c.t >= target);
+  if (index < 0) {
+    setStatus('that date is past the loaded history', 'error');
+    return;
+  }
+  index = Math.max(30, index);
+  if (!state.replay.active) startReplay();
+  state.replay.index = index;
+  pane.chart.setReplay(index);
+  updateReplayStatus();
+  updateHeaderQuote();
+  updatePaperPanel();
+  scheduleDraw();
+  setStatus(`jumped to ${formatTime(pane.candles[index].t, pane.interval, true)}`);
+});
+
 $('#replay-toggle').addEventListener('click', startReplay);
 $('#replay-exit').addEventListener('click', () => stopReplay());
 $('#replay-step').addEventListener('click', () => stepReplay(1));
@@ -1939,7 +1973,8 @@ $('#replay-play').addEventListener('click', () => {
     return;
   }
   $('#replay-play').textContent = '\u275a\u275a Pause';
-  state.replay.timer = setInterval(() => stepReplay(1), 650);
+  const tickMs = Math.max(60, 650 * (state.replay.speed || 1));
+  state.replay.timer = setInterval(() => stepReplay(1), tickMs);
 });
 
 $('#tick-toggle').addEventListener('click', startTickReplay);

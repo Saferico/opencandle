@@ -196,6 +196,10 @@
     <footer class="replay-bar" id="replay-bar">
       <button id="replay-toggle" data-i18n="replay_bars">Start bar replay</button>
       <button id="tick-toggle" data-i18n="replay_ticks">Start tick replay</button>
+      <label class="jump"><span data-i18n="jump_to">Jump to</span>
+        <input type="date" id="replay-date" aria-label="Jump to date" />
+        <button id="replay-jump">Go</button>
+      </label>
       <div class="controls" id="tick-controls" hidden>
         <button id="tick-play">&#9654; Play</button>
         <button id="tick-step" title="Next trade">Tick &#9654;</button>
@@ -207,6 +211,13 @@
         <button id="replay-play">&#9654; Play</button>
         <button id="replay-step" title="Step forward">Step &#9654;</button>
         <span id="replay-status">-</span>
+        <select id="replay-speed" aria-label="Replay speed">
+          <option value="4">0.25x</option>
+          <option value="2">0.5x</option>
+          <option value="1" selected>1x</option>
+          <option value="0.5">2x</option>
+          <option value="0.25">4x</option>
+        </select>
         <button id="replay-exit">Exit replay</button>
       </div>
       <span class="replay-note" id="replay-note">Replay hides the future so you can trade the past bar by bar.</span>
