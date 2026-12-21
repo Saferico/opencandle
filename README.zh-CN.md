@@ -14,6 +14,7 @@
 ![OpenCandle 正在运行：BTCUSDT 一小时图，叠加布林带、VWAP、RSI 与 MACD，画着一条趋势线和一个区间；随后启动逐根回放，在已揭示的那根 K 线上成交一笔模拟买单，模拟账户面板同步更新](docs/hero.gif)
 
 [▶ demo.mp4](docs/demo.mp4) · 24.2 s · 1280x800 · H.264 · no audio
+[⚖ 与其他方案对比](docs/COMPARISON.md)
 
 *从运行中的应用逐帧录制，不是拼出来的：打开指标、画图、启动逐根回放、在回放中成交一笔模拟单。*
 
