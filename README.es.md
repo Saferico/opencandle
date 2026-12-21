@@ -13,6 +13,8 @@
 
 ![OpenCandle en marcha: un gráfico de BTCUSDT en 1h con bandas de Bollinger, VWAP, RSI y MACD, una línea de tendencia y una zona dibujadas, y después la repetición iniciada con una compra en papel ejecutada en la barra revelada mientras se actualiza el panel de la cuenta](docs/hero.gif)
 
+[▶ demo.mp4](docs/demo.mp4) · 24.2 s · 1280x800 · H.264 · no audio
+
 *Grabado de la aplicación en marcha, fotograma a fotograma, no es un montaje: indicadores activados, dibujos colocados, repetición iniciada y una orden en papel ejecutada durante la repetición.*
 
 ## Por qué existe

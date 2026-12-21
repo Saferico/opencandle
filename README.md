@@ -13,6 +13,8 @@
 
 ![OpenCandle running: a BTCUSDT 1h chart with Bollinger Bands, VWAP, RSI and MACD, a trendline and a zone drawn on it, then bar replay started and a paper buy filled at the revealed bar while the paper account panel updates](docs/hero.gif)
 
+[▶ demo.mp4](docs/demo.mp4) · 24.2 s · 1280x800 · H.264 · no audio
+
 *Recorded from the running app, frame by frame, not mocked up: indicators on, drawings placed, bar replay started, a paper order filled during the replay.*
 
 ## Why this exists
