@@ -1,10 +1,10 @@
 # OpenCandle
 
-**English** · [العربية](README.ar.md) · [中文](README.zh-CN.md) · [Español](README.es.md)
+**English** · [العربية](README.ar.md) · [中文](README.zh-CN.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md)
 
 **Self-hosted candlestick charts, bar replay and paper trading in one local page, with no account, no API key and nothing to install but Node.**
 
-![version](https://img.shields.io/badge/version-0.1.0-2ea44f)
+[![version](https://img.shields.io/badge/version-0.1.0-2ea44f)](https://github.com/Saferico/opencandle/releases/tag/v0.1.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
 ![tests](https://img.shields.io/badge/tests-62%20passing-2ea44f)
@@ -85,6 +85,44 @@ Every number below was measured on the code in this repository, on the machine n
 
 Machine: one vCPU on an Intel Xeon Platinum 8375C, 2 GB RAM, Linux, Node 22.24.0. The two network numbers depend on the exchange answering, not on the app: from a different network they will be different, and on a US network Binance answers `451` and the provider chain falls through to OKX, Kraken or Coinbase instead.
 
+## How it works
+
+The diagram below is generated from the module tree by `docs/gen-architecture.mjs`: the nodes are the files in this repository and the arrows are the imports that actually exist between them. The same graph, with a line count per module, is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+```mermaid
+flowchart TD
+  subgraph lib["lib"]
+    lib_audit_mcp_js["audit-mcp.js"]
+    lib_providers_js["providers.js"]
+    lib_security_js["security.js"]
+  end
+  subgraph public["public"]
+    public_app_js["app.js"]
+    public_chart_js["chart.js"]
+    public_data_js["data.js"]
+    public_i18n_js["i18n.js"]
+    public_indicators_js["indicators.js"]
+    public_paper_js["paper.js"]
+    public_scripts_js["scripts.js"]
+  end
+  subgraph root["root"]
+    build_mjs["build.mjs"]
+    server_js["server.js"]
+  end
+  lib_security_js --> lib_audit_mcp_js
+  public_app_js --> public_chart_js
+  public_app_js --> public_indicators_js
+  public_app_js --> public_paper_js
+  public_app_js --> public_scripts_js
+  public_app_js --> public_data_js
+  public_app_js --> public_i18n_js
+  public_data_js --> lib_providers_js
+  public_data_js --> lib_security_js
+  public_scripts_js --> public_indicators_js
+  server_js --> lib_security_js
+  server_js --> lib_providers_js
+```
+
 ## Architecture
 
 One process, no dependencies, no build step for the server. The browser owns the pixels; the server owns the network.
@@ -138,6 +176,8 @@ Nothing below is claimed as done. This is the order the gaps above would be clos
 - [ ] A saved-drawings export that can be re-imported on another machine
 - [ ] More aggregate-trade history for tick replay, from a provider that serves it
 - [ ] Optional authentication for people who want to bind the server to a LAN address
+
+A longer guide — quickstart, a worked example, the FAQ and troubleshooting — is in [docs/GUIDE.md](docs/GUIDE.md).
 
 ## Contributing
 

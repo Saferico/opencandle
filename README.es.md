@@ -4,7 +4,7 @@
 
 **Gráficos de velas, repetición barra a barra y trading en papel alojados por ti, en una sola página local: sin cuenta, sin clave de API y sin nada que instalar salvo Node.**
 
-![version](https://img.shields.io/badge/version-0.1.0-2ea44f)
+[![version](https://img.shields.io/badge/version-0.1.0-2ea44f)](https://github.com/Saferico/opencandle/releases/tag/v0.1.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
 ![tests](https://img.shields.io/badge/tests-62%20passing-2ea44f)
@@ -85,6 +85,44 @@ Cada cifra de abajo se midió sobre el código de este repositorio, en la máqui
 
 Máquina: un vCPU Intel Xeon Platinum 8375C, 2 GB de RAM, Linux, Node 22.24.0. Las dos cifras de red dependen de que el exchange responda, no de la aplicación: en otra red serán distintas, y en una red estadounidense Binance responde `451` y la cadena pasa a OKX, Kraken o Coinbase.
 
+## Cómo funciona
+
+El diagrama de abajo se genera desde el árbol de módulos con `docs/gen-architecture.mjs`: los nodos son los archivos de este repositorio y las flechas son las importaciones que existen de verdad entre ellos. El mismo grafo, con el número de líneas por módulo, está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+```mermaid
+flowchart TD
+  subgraph lib["lib"]
+    lib_audit_mcp_js["audit-mcp.js"]
+    lib_providers_js["providers.js"]
+    lib_security_js["security.js"]
+  end
+  subgraph public["public"]
+    public_app_js["app.js"]
+    public_chart_js["chart.js"]
+    public_data_js["data.js"]
+    public_i18n_js["i18n.js"]
+    public_indicators_js["indicators.js"]
+    public_paper_js["paper.js"]
+    public_scripts_js["scripts.js"]
+  end
+  subgraph root["root"]
+    build_mjs["build.mjs"]
+    server_js["server.js"]
+  end
+  lib_security_js --> lib_audit_mcp_js
+  public_app_js --> public_chart_js
+  public_app_js --> public_indicators_js
+  public_app_js --> public_paper_js
+  public_app_js --> public_scripts_js
+  public_app_js --> public_data_js
+  public_app_js --> public_i18n_js
+  public_data_js --> lib_providers_js
+  public_data_js --> lib_security_js
+  public_scripts_js --> public_indicators_js
+  server_js --> lib_security_js
+  server_js --> lib_providers_js
+```
+
 ## Arquitectura
 
 Un proceso, sin dependencias, sin paso de compilación para el servidor. El navegador es dueño de los píxeles; el servidor, de la red.
@@ -138,6 +176,8 @@ Nada de lo de abajo se presenta como hecho. Es el orden en que se cerrarían los
 - [ ] Una exportación de dibujos que se pueda reimportar en otra máquina
 - [ ] Más histórico de operaciones agregadas para la repetición, de un proveedor que lo sirva
 - [ ] Autenticación opcional para quien quiera exponer el servidor en la red local
+
+Una guía más larga — inicio rápido, un ejemplo trabajado, las preguntas frecuentes y la resolución de problemas — está en [docs/GUIDE.md](docs/GUIDE.md).
 
 ## Contribuir
 

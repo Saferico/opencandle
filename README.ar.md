@@ -1,10 +1,10 @@
 # OpenCandle
 
-[English](README.md) · **العربية** · [中文](README.zh-CN.md) · [Español](README.es.md)
+[English](README.md) · **العربية** · [中文](README.zh-CN.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md)
 
 **شارت شموع تستضيفه بنفسك، مع إعادة تشغيل تاريخي وتداول ورقي، في صفحة واحدة على جهازك: بلا حساب، بلا مفتاح API، وبلا شيء تُثبّته سوى Node.**
 
-![version](https://img.shields.io/badge/version-0.1.0-2ea44f)
+[![version](https://img.shields.io/badge/version-0.1.0-2ea44f)](https://github.com/Saferico/opencandle/releases/tag/v0.1.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
 ![tests](https://img.shields.io/badge/tests-62%20passing-2ea44f)
@@ -85,6 +85,44 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 
 الجهاز: نواة واحدة من Intel Xeon Platinum 8375C، و2 جيجابايت رام، وLinux، وNode 22.24.0. الرقمان الشبكيان يعتمدان على استجابة البورصة لا على التطبيق: من شبكة أخرى سيكونان مختلفين، ومن شبكة أمريكية يجيب Binance بـ`451` فتنتقل السلسلة إلى OKX أو Kraken أو Coinbase.
 
+## كيف يعمل
+
+المخطط أدناه مولَّد من شجرة الوحدات بواسطة `docs/gen-architecture.mjs`: العُقد هي ملفات هذا المستودع والأسهم هي الاستيرادات الموجودة فعلًا بينها. والمخطط نفسه، مع عدد أسطر كل وحدة، في [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+```mermaid
+flowchart TD
+  subgraph lib["lib"]
+    lib_audit_mcp_js["audit-mcp.js"]
+    lib_providers_js["providers.js"]
+    lib_security_js["security.js"]
+  end
+  subgraph public["public"]
+    public_app_js["app.js"]
+    public_chart_js["chart.js"]
+    public_data_js["data.js"]
+    public_i18n_js["i18n.js"]
+    public_indicators_js["indicators.js"]
+    public_paper_js["paper.js"]
+    public_scripts_js["scripts.js"]
+  end
+  subgraph root["root"]
+    build_mjs["build.mjs"]
+    server_js["server.js"]
+  end
+  lib_security_js --> lib_audit_mcp_js
+  public_app_js --> public_chart_js
+  public_app_js --> public_indicators_js
+  public_app_js --> public_paper_js
+  public_app_js --> public_scripts_js
+  public_app_js --> public_data_js
+  public_app_js --> public_i18n_js
+  public_data_js --> lib_providers_js
+  public_data_js --> lib_security_js
+  public_scripts_js --> public_indicators_js
+  server_js --> lib_security_js
+  server_js --> lib_providers_js
+```
+
 ## البنية
 
 عملية واحدة، بلا اعتماديات، وبلا خطوة بناء للسيرفر. المتصفح يملك البكسل، والسيرفر يملك الشبكة.
@@ -138,6 +176,8 @@ test/                  node --test suites over indicators, ledger, providers, se
 - [ ] تصدير رسومات قابل لإعادة الاستيراد على جهاز آخر
 - [ ] تاريخ أطول للصفقات المجمّعة لإعادة التشغيل، من مصدر يقدّمه
 - [ ] مصادقة اختيارية لمن يريد ربط السيرفر بعنوان الشبكة المحلية
+
+دليل أطول — بداية سريعة، ومثال عملي، والأسئلة الشائعة، وحل المشكلات — في [docs/GUIDE.md](docs/GUIDE.md).
 
 ## المساهمة
 

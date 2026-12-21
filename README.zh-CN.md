@@ -1,10 +1,10 @@
 # OpenCandle
 
-[English](README.md) · [العربية](README.ar.md) · **中文** · [Español](README.es.md)
+[English](README.md) · [العربية](README.ar.md) · **中文** · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md)
 
 **自托管的 K 线图、逐根回放和模拟交易，全部在本地一个页面里：不需要账号，不需要 API 密钥，除了 Node 什么都不用装。**
 
-![version](https://img.shields.io/badge/version-0.1.0-2ea44f)
+[![version](https://img.shields.io/badge/version-0.1.0-2ea44f)](https://github.com/Saferico/opencandle/releases/tag/v0.1.0)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
 ![tests](https://img.shields.io/badge/tests-62%20passing-2ea44f)
@@ -85,6 +85,44 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 
 机器：单核 Intel Xeon Platinum 8375C，2 GB 内存，Linux，Node 22.24.0。两个网络相关的数字取决于交易所是否应答，不取决于应用本身：换一个网络就会不同，在美国网络上 Binance 返回 `451`，数据源链会退到 OKX、Kraken 或 Coinbase。
 
+## 工作原理
+
+下图由 `docs/gen-architecture.mjs` 从模块树生成：节点是本仓库的文件，箭头是它们之间真实存在的引用。同一张图连同每个模块的行数在 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
+```mermaid
+flowchart TD
+  subgraph lib["lib"]
+    lib_audit_mcp_js["audit-mcp.js"]
+    lib_providers_js["providers.js"]
+    lib_security_js["security.js"]
+  end
+  subgraph public["public"]
+    public_app_js["app.js"]
+    public_chart_js["chart.js"]
+    public_data_js["data.js"]
+    public_i18n_js["i18n.js"]
+    public_indicators_js["indicators.js"]
+    public_paper_js["paper.js"]
+    public_scripts_js["scripts.js"]
+  end
+  subgraph root["root"]
+    build_mjs["build.mjs"]
+    server_js["server.js"]
+  end
+  lib_security_js --> lib_audit_mcp_js
+  public_app_js --> public_chart_js
+  public_app_js --> public_indicators_js
+  public_app_js --> public_paper_js
+  public_app_js --> public_scripts_js
+  public_app_js --> public_data_js
+  public_app_js --> public_i18n_js
+  public_data_js --> lib_providers_js
+  public_data_js --> lib_security_js
+  public_scripts_js --> public_indicators_js
+  server_js --> lib_security_js
+  server_js --> lib_providers_js
+```
+
 ## 架构
 
 一个进程，没有依赖，服务器不需要构建步骤。浏览器负责像素，服务器负责网络。
@@ -138,6 +176,8 @@ test/                  node --test suites over indicators, ledger, providers, se
 - [ ] 可以在另一台机器上重新导入的画线导出
 - [ ] 更长的逐笔回放历史，来自能提供它的数据源
 - [ ] 想把服务器绑到局域网地址的人可用的可选鉴权
+
+更长的指南——快速开始、一个完整示例、常见问题和故障排查——在 [docs/GUIDE.md](docs/GUIDE.md)。
 
 ## 参与贡献
 
