@@ -325,9 +325,22 @@ function graphSvg(mods) {
   const width = pad * 2 + (maxLevel + 1) * nodeW + maxLevel * gapX;
   const height = pad * 2 + rows * (nodeH + gapY) - gapY;
 
+  // Order each column by the average position of the modules it imports, so
+  // the arrows cross as little as possible. Right to left, because every
+  // arrow points from a module to something in a column further right.
+  const rowOf = new Map();
+  for (const col of [...columns.keys()].sort((a, b) => b - a)) {
+    const list = columns.get(col);
+    const centre = (m) => {
+      const rows = m.deps.map((dep) => rowOf.get(dep)).filter((row) => row !== undefined);
+      return rows.length ? rows.reduce((total, row) => total + row, 0) / rows.length : Number.MAX_SAFE_INTEGER;
+    };
+    list.sort((a, b) => centre(a) - centre(b) || a.file.localeCompare(b.file));
+    list.forEach((m, row) => rowOf.set(m.file, row));
+  }
+
   const pos = new Map();
   for (const [col, list] of columns) {
-    list.sort((a, b) => a.file.localeCompare(b.file));
     const x = pad + col * (nodeW + gapX);
     const total = list.length * (nodeH + gapY) - gapY;
     const top = pad + (height - pad * 2 - total) / 2;
@@ -357,7 +370,7 @@ function graphSvg(mods) {
     const folder = m.file.includes('/') ? m.file.split('/')[0] : 'root';
     const color = FOLDER_COLOR[folder] || '#475569';
     const label = m.file.split('/').pop();
-    parts.push(`<g><rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="6" fill="${color}14" stroke="${color}" stroke-width="1.3"/>`);
+    parts.push(`<g><rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="6" fill="var(--bg-soft)" stroke="${color}" stroke-width="1.3"/>`);
     parts.push(`<text x="${x + nodeW / 2}" y="${y + nodeH / 2 + 4}" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">${esc(label)}</text></g>`);
   }
 
