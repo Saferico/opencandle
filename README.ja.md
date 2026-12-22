@@ -4,10 +4,10 @@
 
 **セルフホストのローソク足チャート、バーリプレイ、ペーパートレードを 1 つのローカルページに。アカウントなし、API キーなし、Node 以外にインストールするものはありません。**
 
-[![version](https://img.shields.io/badge/version-0.1.0-2ea44f)](https://github.com/Saferico/opencandle/releases/tag/v0.1.0)
+[![version](https://img.shields.io/badge/version-0.2.0-2ea44f)](CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-62%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-74%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
@@ -32,7 +32,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 
 <http://localhost:8787> を開きます。設定はこれだけです：Node 20 以上、`npm install` の手順なし、ダウンロードする依存なし。サーバーは Node の標準ライブラリだけを使い、フロントエンドは素の ES モジュールです。
 
-**Node がない場合** [`dist/opencandle.html`](dist/opencandle.html)（277 KB）をダウンロードしてダブルクリックしてください。その 1 ファイルがアプリの全部です：公開取引所の API と直接話し、サーバーもインストールもアカウントも要りません。
+**Node がない場合** [`dist/opencandle.html`](dist/opencandle.html)（278 KB）をダウンロードしてダブルクリックしてください。その 1 ファイルがアプリの全部です：公開取引所の API と直接話し、サーバーもインストールもアカウントも要りません。
 
 | 変数 | 既定値 | 何をするか |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | ページ読み込みからチャート描画まで | **776 ms**（5 回の中央値） | ヘッドレス Chrome、ナビゲーション開始からヘッダーに提供元ラベル（`Binance · BTCUSDT`）が出るまでを計測。データが届いてチャートが描かれた状態です |
 | 25 のインジケーターすべて、1,000 本 | **3.0 ms** | 同じ 1,000 本に対して全インジケーターの `computeIndicator` を 1 回、20 回の中央値、Node 上 |
 | 最も遅い単一インジケーター | **一目均衡表、0.50 ms** | 同じ実行。次が ADX/DMI の 0.46 ms、ケルトナーの 0.32 ms |
-| テストスイート | **62 テスト、604 ms** | `npm test`、Node テストランナー自身の計測 |
+| テストスイート | **74 テスト、428 ms** | `npm test`、Node テストランナー自身の計測 |
 | 単一ファイルのビルド | **276,828 バイト** | `npm run build` が生成した `dist/opencandle.html` を `stat` |
 | コード | **JS 6,978 行**、CSS 531 行、HTML 256 行、テスト 804 行 | `public/`、`lib/`、`server.js`、`build.mjs` に `wc -l`。テストは別に数えた |
 | 実行時依存 | **0** | `package.json` に `dependencies` も `devDependencies` もありません。`npm install` の手順はありません |
@@ -190,7 +190,7 @@ test/                  インジケーター、台帳、提供元、安全性、
 npm test
 ```
 
-62 テスト、導入するフレームワークなし、およそ 0.5 秒。インジケーターを足すなら他のテストの隣にテストを置き、先読みしない性質を保ってください。提供元、パーサー、判定に触れたら、何を壊したかを教えるテストがあります。
+74 テスト、導入するフレームワークなし、およそ 0.5 秒。インジケーターを足すなら他のテストの隣にテストを置き、先読みしない性質を保ってください。提供元、パーサー、判定に触れたら、何を壊したかを教えるテストがあります。
 
 ハウスルール：実行時依存ゼロ（標準ライブラリのみ）、サーバーにビルド手順なし、1 機能 1 pull request、そしてこの README の数値は、その数値が測っているものを変えた同じ pull request で測り直すこと。[CONTRIBUTING.md](CONTRIBUTING.md) も参照。
 

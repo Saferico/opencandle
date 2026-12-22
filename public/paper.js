@@ -72,7 +72,8 @@ export class PaperAccount {
     if (cash < -EPS) {
       throw new Error(`not enough cash: need ${(quantity * px + fee).toFixed(2)}, have ${this.cash.toFixed(2)}`);
     }
-    if (position < 0 && Math.abs(position) * px > equityBefore + EPS) {
+    const shortGrows = position < 0 && -position > Math.max(0, -this.position) + EPS;
+    if (shortGrows && Math.abs(position) * px > equityBefore + EPS) {
       throw new Error(
         `not enough collateral for that short: ${(Math.abs(position) * px).toFixed(2)} notional against ${equityBefore.toFixed(2)} equity`,
       );

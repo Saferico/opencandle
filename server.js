@@ -17,6 +17,7 @@ import {
   getAggTrades,
   getQuotes,
   getDepth,
+  isEquitySymbol,
   normalizeSymbol,
   resolveProvider,
   searchSymbols,
@@ -24,6 +25,7 @@ import {
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(ROOT, 'public');
+const VERSION = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8')).version;
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
 
@@ -38,9 +40,27 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
+// Sent with every response: no MIME sniffing, no framing by other sites, no referrer leak.
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
+};
+
+// The server binds to loopback, but a page on another site can still point a
+// hostname it controls at 127.0.0.1 (DNS rebinding). Answer only to Host
+// headers that name this machine, unless the operator chose a public bind.
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+function hostAllowed(req) {
+  if (HOST !== '127.0.0.1' && HOST !== 'localhost' && HOST !== '::1') return true;
+  const host = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+  return LOOPBACK_HOSTS.has(host);
+}
+
 function json(res, status, body) {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
+    ...SECURITY_HEADERS,
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
     'content-length': Buffer.byteLength(payload),
@@ -58,6 +78,7 @@ async function serveStatic(res, pathname) {
   try {
     const body = await readFile(filePath);
     res.writeHead(200, {
+      ...SECURITY_HEADERS,
       'content-type': MIME[path.extname(filePath)] || 'application/octet-stream',
       'cache-control': 'no-cache',
       'content-length': body.length,
@@ -74,7 +95,7 @@ async function handleCandles(url, res) {
     const result = await getCandles({
       symbol: params.get('symbol') || 'BTCUSDT',
       interval: params.get('interval') || '1h',
-      limit: Math.min(Number(params.get('limit') || 600), 1000),
+      limit: Math.min(Math.max(Math.floor(Number(params.get('limit'))) || 600, 1), 1000),
       provider: params.get('provider') || 'auto',
     });
     json(res, 200, result);
@@ -125,6 +146,27 @@ async function handleStream(req, res, url) {
   if (!sym) {
     send('error', { message: 'a symbol is required' });
     res.end();
+    return;
+  }
+
+  // Stocks, FX and indices come from Yahoo, which has no socket: poll it gently.
+  if (isEquitySymbol(symbol)) {
+    send('ready', { provider: 'yahoo', label: 'Yahoo Finance', symbol: symbol.toUpperCase(), interval });
+    send('status', { mode: 'polling' });
+    const pollEquity = async () => {
+      if (closed) return;
+      try {
+        const result = await getCandles({ symbol, interval, limit: 2 });
+        const last = result.candles[result.candles.length - 1];
+        if (last) send('candle', last);
+      } catch {
+        /* transient; the next tick retries */
+      }
+    };
+    pollTimer = setInterval(pollEquity, 30000);
+    heartbeat = setInterval(() => {
+      if (!closed) res.write(': keep-alive\n\n');
+    }, 20000);
     return;
   }
 
@@ -190,7 +232,7 @@ async function handleStream(req, res, url) {
 
 async function handleSymbols(url, res) {
   try {
-    const list = await searchSymbols(url.searchParams.get('q') || '', Number(url.searchParams.get('limit') || 12));
+    const list = await searchSymbols(url.searchParams.get('q') || '', url.searchParams.get('limit') || 12);
     json(res, 200, { symbols: list });
   } catch (err) {
     json(res, 502, { error: err.message });
@@ -198,7 +240,11 @@ async function handleSymbols(url, res) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  if (!hostAllowed(req)) {
+    res.writeHead(421, { ...SECURITY_HEADERS, 'content-type': 'text/plain; charset=utf-8' }).end('unexpected host');
+    return;
+  }
+  const url = new URL(req.url, 'http://localhost');
   try {
     if (url.pathname === '/api/candles') return await handleCandles(url, res);
     if (url.pathname === '/api/stream') return await handleStream(req, res, url);
@@ -253,7 +299,7 @@ const server = http.createServer(async (req, res) => {
         providers: PROVIDER_ORDER.map((name) => ({ id: name, label: PROVIDERS[name].label })),
         defaultSymbol: 'BTCUSDT',
         defaultInterval: '1h',
-        version: '0.1.0',
+        version: VERSION,
       });
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -261,7 +307,8 @@ const server = http.createServer(async (req, res) => {
     }
     return await serveStatic(res, url.pathname);
   } catch (err) {
-    json(res, 500, { error: err.message });
+    if (res.headersSent) res.end();
+    else json(res, 500, { error: err.message });
   }
 });
 

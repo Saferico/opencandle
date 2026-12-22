@@ -31,6 +31,25 @@ linked under **Sources**. Where the vendor's page does not say something, the ce
 - **Support and longevity.** One maintainer here versus a company with a support organisation and a release cadence.
 - **Mobile.** KLineChart advertises mobile support; OpenCandle is a desktop-first web app.
 
+## Other free and self-hosted tools
+
+Fetched on 22 December 2026 from each project's own page. A blank in the source is written as "not described".
+
+| | **OpenCandle** | OpenTerminalUI [4] | Freqtrade + FreqUI [5] | OpenCharts [6] | TradingView plans [7] |
+|---|---|---|---|---|---|
+| What it is | Charting, replay and paper trading in one page | Research terminal for equities, derivatives and quant work | Crypto trading bot with a web UI | Desktop charting app | Hosted charting |
+| Licence | MIT | MIT | Open source | Not named on the page | Proprietary |
+| Install | `npm start`, or open one HTML file | Docker, or Python 3.11+ and Node 20+, an installer that creates secrets and an admin login | Python 3.12+, Docker recommended | Windows .exe only | Account in the browser |
+| Paper trading | Yes, per symbol, 0.1% fee | Yes, with slippage and cost analysis | Dry-run of a bot strategy | Not described | Not described on the pricing page |
+| Bar replay | Yes, bar and tick, future hidden | Listed, no detail | Not described | Not described | 6 months of 1-minute data on Essential ($12.95/mo), 1 year on Plus; tick replay 7 days, Ultimate only |
+| Token contract checks next to the chart | Yes (DexScreener, GoPlus, honeypot.is) | No (filings analysis instead) | No | No | No |
+| Needs a key or account to start | No | No, optional keys add data | Exchange config for live trading | Exchange key for depth or orders | Yes |
+
+What this means in practice: OpenTerminalUI is the closest open-source rival and goes further on equities,
+screening and backtesting, but it is a multi-service install with an admin login. Freqtrade is for running
+bots, not for reading a chart by hand. OpenCandle's lane is the one nobody else covers: zero install, zero
+dependencies, bar and tick replay for free, and the contract behind the ticker checked in the same window.
+
 ## Sources
 
 1. TradingView, "Free Charting Library" comparison and FAQ (licence table, personal-use and registered-company
@@ -39,3 +58,11 @@ linked under **Sources**. Where the vendor's page does not say something, the ce
    https://github.com/tradingview/lightweight-charts
 3. klinecharts/KLineChart README, Apache 2.0, "Lightweight k-line chart that can be highly customized. Zero
    dependencies. Support mobile.": https://github.com/klinecharts/KLineChart
+4. Hitheshkaranth/OpenTerminalUI README (MIT, paper portfolios, data sources, optional keys, install):
+   https://github.com/Hitheshkaranth/OpenTerminalUI
+5. freqtrade/freqtrade README ("a free and open source crypto trading bot written in Python", dry-run, Python >= 3.12):
+   https://github.com/freqtrade/freqtrade
+6. cu3j3n18/OpenCharts README (Windows installer, 20+ indicators, exchange API key for depth and orders):
+   https://github.com/cu3j3n18/OpenCharts
+7. TradingView, "How much data is available for Bar Replay?" and pricing page (Essential $12.95/mo billed annually,
+   1 chart per tab on Basic): https://www.tradingview.com/support/solutions/43000692816 and https://www.tradingview.com/pricing/

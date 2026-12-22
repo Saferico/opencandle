@@ -8,10 +8,17 @@
 
 const isDirect = () => typeof location !== 'undefined' && (location.protocol === 'file:' || window.OPEN_CANDLE_DIRECT === true);
 
-async function getJSON(url) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+async function getJSON(url, timeoutMs = 20000) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  const text = await res.text();
+  let body = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    /* not JSON: an HTML error page from a proxy, or a truncated body */
+  }
+  if (!res.ok) throw new Error((body && body.error) || `HTTP ${res.status}`);
+  if (body == null) throw new Error('the server answered with something that is not JSON');
   return body;
 }
 
@@ -34,6 +41,8 @@ const serverBackend = {
         ...(params.price ? { price: String(params.price) } : {}),
         ...(params.force ? { force: '1' } : {}),
       })}`,
+      // The optional local engine may take up to 120 s on a large contract.
+      135000,
     ),
   stream({ symbol, interval }, handlers) {
     const url = `/api/stream?${new URLSearchParams({ symbol, interval })}`;
@@ -41,7 +50,12 @@ const serverBackend = {
     source.addEventListener('ready', (event) => handlers.onReady && handlers.onReady(JSON.parse(event.data)));
     source.addEventListener('status', (event) => handlers.onStatus && handlers.onStatus(JSON.parse(event.data).mode));
     source.addEventListener('candle', (event) => handlers.onCandle(JSON.parse(event.data)));
-    source.addEventListener('error', () => handlers.onStatus && handlers.onStatus('error'));
+    source.addEventListener('error', (event) => {
+      // An 'error' event with data is the server saying no (no provider, bad
+      // symbol). Close it, or EventSource reconnects and asks again every 3 s.
+      if (event && event.data) source.close();
+      handlers.onStatus && handlers.onStatus('error');
+    });
     return { close: () => source.close() };
   },
 };

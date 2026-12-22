@@ -276,8 +276,10 @@ export class Chart {
     }
     if (!Number.isFinite(min) || !Number.isFinite(max)) return { min: 0, max: 1 };
     if (min === max) {
-      min -= 1;
-      max += 1;
+      // A flat series: pad by 1% of the price so a 1e-8 token is not squashed into a ±1 range.
+      const p = Math.abs(min) * 0.01 || 1;
+      min -= p;
+      max += p;
     }
     const pad = (max - min) * 0.06;
     return { min: min - pad, max: max + pad };
@@ -377,13 +379,11 @@ export class Chart {
         const cy = (p1.y + p2.y) / 2;
         const rx = Math.max(1, Math.abs(p2.x - p1.x) / 2);
         const ry = Math.max(1, Math.abs(p2.y - p1.y) / 2);
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(201,212,227,0.06)';
-        ctx.fill();
-        ctx.strokeStyle = color;
-        ctx.stroke();
-        ctx.fillStyle = color;
+        // Hit when the pointer is on the outline or inside the ellipse.
+        const k = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+        const tol = near / Math.min(rx, ry);
+        if (k <= (1 + tol) ** 2) return { drawing: d, handle: null };
+        continue;
       }
 
       if (d.type === 'rect' || d.type === 'ellipse') {
@@ -705,7 +705,7 @@ export class Chart {
 
     if (type === 'pnf') {
       // Point & Figure: X for a rising column, O for a falling one.
-      const box = this.boxSize || Math.max(1e-8, (range.max - range.min) / 40);
+      const box = this.candles && this.candles.length ? brickSizeOf(this.candles) : Math.max(1e-8, (range.max - range.min) / 40);
       const radius = Math.max(2, Math.min(L.barW * 0.45, 7));
       bars.forEach((b, i) => {
         if (!b) return;
@@ -1466,7 +1466,8 @@ export function buildSeries(type, candles) {
     let level = candles[0].c;
     for (let i = 0; i < candles.length; i++) {
       const price = candles[i].c;
-      const boxes = Math.round((price - level) / box);
+      // A box counts only once the price has actually reached it.
+      const boxes = Math.trunc((price - level) / box);
       if (Math.abs(boxes) >= 1) {
         const next = level + boxes * box;
         out[i] = { t: candles[i].t, o: level, c: next, h: Math.max(level, next), l: Math.min(level, next), v: candles[i].v };
@@ -1508,6 +1509,10 @@ export function niceTicks(min, max, target) {
 export function formatPrice(value) {
   if (!Number.isFinite(value)) return '-';
   const abs = Math.abs(value);
+  // Sub-cent tokens keep four significant digits instead of rounding to 0.0000000.
+  if (abs > 0 && abs < 0.01) {
+    return value.toLocaleString('en-US', { minimumSignificantDigits: 4, maximumSignificantDigits: 4 });
+  }
   const digits = abs >= 1000 ? 2 : abs >= 100 ? 2 : abs >= 1 ? 3 : abs >= 0.01 ? 5 : 7;
   return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }

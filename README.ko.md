@@ -4,10 +4,10 @@
 
 **셀프 호스팅 캔들 차트, 바 리플레이, 페이퍼 트레이딩을 하나의 로컬 페이지에. 계정 없음, API 키 없음, Node 말고 설치할 것 없음.**
 
-[![version](https://img.shields.io/badge/version-0.1.0-2ea44f)](https://github.com/Saferico/opencandle/releases/tag/v0.1.0)
+[![version](https://img.shields.io/badge/version-0.2.0-2ea44f)](CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-62%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-74%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
@@ -32,7 +32,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 
 <http://localhost:8787>을 엽니다. 설정은 이것이 전부입니다: Node 20 이상, `npm install` 단계 없음, 내려받을 의존성 없음. 서버는 Node 표준 라이브러리만 쓰고, 프런트엔드는 순수 ES 모듈입니다.
 
-**Node가 없다면** [`dist/opencandle.html`](dist/opencandle.html)(277 KB)을 내려받아 더블클릭하세요. 그 한 파일이 앱 전체입니다: 공개 거래소 API와 직접 통신하며 서버도 설치도 계정도 필요 없습니다.
+**Node가 없다면** [`dist/opencandle.html`](dist/opencandle.html)(278 KB)을 내려받아 더블클릭하세요. 그 한 파일이 앱 전체입니다: 공개 거래소 API와 직접 통신하며 서버도 설치도 계정도 필요 없습니다.
 
 | 변수 | 기본값 | 하는 일 |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 페이지 로드에서 차트 그려짐까지 | **776 ms** (5회 중앙값) | 헤드리스 Chrome, 내비게이션 시작부터 헤더에 제공자 라벨(`Binance · BTCUSDT`)이 나타날 때까지. 데이터가 도착해 차트가 그려진 상태입니다 |
 | 25개 지표 전부, 1,000봉 | **3.0 ms** | 같은 1,000봉에 모든 지표의 `computeIndicator`를 한 번, 20회 중앙값, Node에서 |
 | 가장 느린 단일 지표 | **일목균형표, 0.50 ms** | 같은 실행. 다음이 ADX/DMI 0.46 ms, 켈트너 0.32 ms |
-| 테스트 묶음 | **62개 테스트, 604 ms** | `npm test`, Node 테스트 러너 자체 측정 |
+| 테스트 묶음 | **74개 테스트, 428 ms** | `npm test`, Node 테스트 러너 자체 측정 |
 | 단일 파일 빌드 | **276,828바이트** | `npm run build`가 만든 `dist/opencandle.html`을 `stat` |
 | 코드 | **JS 6,978줄**, CSS 531줄, HTML 256줄, 테스트 804줄 | `public/`, `lib/`, `server.js`, `build.mjs`에 `wc -l`. 테스트는 따로 셈 |
 | 실행 시 의존성 | **0** | `package.json`에 `dependencies`도 `devDependencies`도 없습니다. `npm install` 단계가 없습니다 |
@@ -190,7 +190,7 @@ test/                  지표, 장부, 제공자, 안전성, 스크립트의 nod
 npm test
 ```
 
-62개 테스트, 설치할 프레임워크 없음, 약 0.5초. 지표를 더하면 다른 테스트 옆에 테스트를 두고 미래를 보지 않는 성질을 유지하세요. 제공자, 파서, 판정을 건드리면 무엇을 깨뜨렸는지 알려 주는 테스트가 있습니다.
+74개 테스트, 설치할 프레임워크 없음, 약 0.5초. 지표를 더하면 다른 테스트 옆에 테스트를 두고 미래를 보지 않는 성질을 유지하세요. 제공자, 파서, 판정을 건드리면 무엇을 깨뜨렸는지 알려 주는 테스트가 있습니다.
 
 집안 규칙: 실행 시 의존성 0(표준 라이브러리만), 서버 빌드 단계 없음, pull request 하나에 기능 하나, 그리고 이 README의 수치는 그 수치가 재는 것을 바꾼 같은 pull request에서 다시 재기. [CONTRIBUTING.md](CONTRIBUTING.md)도 보세요.
 

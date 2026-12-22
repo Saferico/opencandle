@@ -92,13 +92,20 @@ export function macd(values, fast = 12, slow = 26, signalPeriod = 9) {
   return { line, signal, hist };
 }
 
-/** Volume-weighted average price, anchored at the first loaded candle. */
-export function vwap(candles) {
+/** Volume-weighted average price, reset at the start of each session (the UTC day by default). */
+export function vwap(candles, sessionMs = 86400000) {
   const out = new Array(candles.length).fill(null);
   let pv = 0;
   let vol = 0;
+  let session = null;
   for (let i = 0; i < candles.length; i++) {
     const c = candles[i];
+    const s = sessionMs && Number.isFinite(c.t) ? Math.floor(c.t / sessionMs) : 0;
+    if (s !== session) {
+      session = s;
+      pv = 0;
+      vol = 0;
+    }
     const typical = (c.h + c.l + c.c) / 3;
     const v = Number.isFinite(c.v) ? c.v : 0;
     pv += typical * v;
@@ -312,7 +319,7 @@ export function adx(candles, period = 14) {
     dxValues[i] = sum ? (Math.abs(pdi - mdi) / sum) * 100 : 0;
   }
   let first = period * 2;
-  if (first >= n) return { adx: adxLine, plusDI, minusDI };
+  if (first > n) return { adx: adxLine, plusDI, minusDI };
   let sum = 0;
   for (let i = period; i < period * 2; i++) sum += dxValues[i] || 0;
   let prev = sum / period;
@@ -378,10 +385,13 @@ export function psar(candles, step = 0.02, max = 0.2) {
   let accel = step;
   for (let i = 1; i < candles.length; i++) {
     sar = sar + accel * (extreme - sar);
+    const p1 = candles[i - 1];
+    const p2 = candles[Math.max(0, i - 2)];
     if (rising) {
+      sar = Math.min(sar, p1.l, p2.l);
       if (candles[i].l < sar) {
         rising = false;
-        sar = extreme;
+        sar = Math.max(extreme, candles[i].h);
         extreme = candles[i].l;
         accel = step;
       } else if (candles[i].h > extreme) {
@@ -389,9 +399,10 @@ export function psar(candles, step = 0.02, max = 0.2) {
         accel = Math.min(max, accel + step);
       }
     } else {
+      sar = Math.max(sar, p1.h, p2.h);
       if (candles[i].h > sar) {
         rising = true;
-        sar = extreme;
+        sar = Math.min(extreme, candles[i].l);
         extreme = candles[i].h;
         accel = step;
       } else if (candles[i].l < extreme) {
@@ -443,7 +454,7 @@ export function mfi(candles, period = 14) {
       if (typical > prevTypical) positive += flow[k];
       else if (typical < prevTypical) negative += flow[k];
     }
-    out[i] = negative === 0 ? 100 : 100 - 100 / (1 + positive / negative);
+    out[i] = positive + negative === 0 ? null : negative === 0 ? 100 : 100 - 100 / (1 + positive / negative);
   }
   return out;
 }

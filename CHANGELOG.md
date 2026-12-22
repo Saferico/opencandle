@@ -2,6 +2,43 @@
 
 All notable changes to OpenCandle. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers match the badge in the README and the git tags.
 
+## [0.2.0] - 2026-12-22
+
+A review release: every item below was reproduced before it was fixed, and each fix has a regression test in `test/fixes.test.js` (74 tests in total, up from 62).
+
+### Security
+
+- The token security panel escaped nothing it printed. A token named with HTML on DexScreener could run script in the page. Every value that reaches the page from an exchange, a scanner, the local engine, saved settings or your own text is now escaped.
+- The server answers only to `localhost` / `127.0.0.1` Host headers when bound to loopback, which closes DNS rebinding, and sends `nosniff`, `DENY` framing and `no-referrer` on every response.
+- Only well-formed contract addresses (0x + 40 hex, or a Solana mint) are sent to GoPlus, honeypot.is and the local engine, URL-encoded.
+- The security and engine caches are now bounded instead of growing for as long as the server runs.
+
+### Fixed
+
+- **Bar replay no longer leaks the future.** Indicators, custom scripts and indicator alerts are computed on the revealed bars only; before, Ichimoku's lagging line showed the next 26 closes during replay.
+- Alerts crossed during replay are shown but stay armed for the live market, instead of being used up by a bar from last week.
+- Replay stays on the pane it started on when another pane is clicked; tick replay stops cleanly when the symbol or interval changes.
+- A slow answer for the previous symbol can no longer land on the chart of the symbol picked after it, and a security report for the old symbol is no longer stamped on the new one.
+- Saved two- and four-pane layouts reload as two and four panes.
+- Clicking a pane that holds an ellipse threw an error and froze panning on that pane.
+- Paper trading: a losing short can now be partly covered (only full covers worked).
+- Parabolic SAR follows Wilder's rule that it may not move inside the previous two bars; before, it flipped on strong trend bars.
+- VWAP resets each UTC day instead of depending on how much history happened to be loaded.
+- MFI on flat or volumeless data is unknown instead of 100 (overbought); ADX shows its first value one bar earlier.
+- Point & Figure no longer fills a box the price never reached, and draws marks at the box size it was built with.
+- Sub-cent tokens keep four significant digits (0.00000001234 instead of 0.0000000), and a flat tiny-price series is no longer squashed into a ±1 range.
+- Security verdict: missing GoPlus fields, Solana-shaped GoPlus answers and a failed honeypot.is simulation now read as unknown, never as ok. The report no longer crashes when only honeypot.is gives a tax.
+- A watchlist that mixes stocks and coins quotes both; before, the stocks were dropped.
+- Bare coin tickers (SOL, DOGE, LINK...) open the coin instead of a stock with the same ticker.
+- Stocks get a live feed (polled every 30 s) instead of an error stream the browser retried every 3 s.
+- Proxy error pages show as `HTTP 502` instead of a JSON parse error; a scan with the local engine is given 135 s instead of 20 s.
+- Bad `limit` values are clamped instead of being forwarded to the exchange; the order book does not poll while the tab is hidden.
+- Windows: an engine on PATH as `.cmd` now starts; `OPENCANDLE_AUDIT_ENGINE` accepts a JSON array for paths with spaces.
+
+### Changed
+
+- `docs/COMPARISON.md` adds OpenTerminalUI, Freqtrade, OpenCharts and TradingView's replay limits, with sources.
+
 ## [0.1.0] - 2026-12-21
 
 First tagged release. The repository has 43 commits behind this tag; the list below is what a reader of the README would notice, not a transcript of every commit.
@@ -27,4 +64,5 @@ First tagged release. The repository has 43 commits behind this tag; the list be
 - Readouts no longer keep stale values when a symbol fails to load, and no longer lie during replay.
 - The share card keeps its axis inside the frame; chain names are shown cleanly.
 
+[0.2.0]: https://github.com/Saferico/opencandle/compare/v0.1.0...main
 [0.1.0]: https://github.com/Saferico/opencandle/releases/tag/v0.1.0

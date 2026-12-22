@@ -1,6 +1,6 @@
 {
   "name": "opencandle",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Self-hosted open-source charting workbench: candlesticks, indicators, drawing tools, bar replay and paper trading. No account, no API key, no cloud.",
   "type": "module",
   "license": "MIT",

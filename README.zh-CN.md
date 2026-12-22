@@ -4,10 +4,10 @@
 
 **自托管的 K 线图、逐根回放和模拟交易，全部在本地一个页面里：不需要账号，不需要 API 密钥，除了 Node 什么都不用装。**
 
-[![version](https://img.shields.io/badge/version-0.1.0-2ea44f)](https://github.com/Saferico/opencandle/releases/tag/v0.1.0)
+[![version](https://img.shields.io/badge/version-0.2.0-2ea44f)](CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-62%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-74%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
@@ -32,7 +32,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 
 打开 <http://localhost:8787>。安装就这些：Node 20 或更新，没有 `npm install` 这一步，没有任何依赖要下载。服务端只用 Node 标准库，前端是原生 ES 模块。
 
-**没有 Node？** 下载 [`dist/opencandle.html`](dist/opencandle.html)（277 KB）双击打开。这一个文件就是整个应用：它从页面直接访问公开交易所接口，没有服务器、不用安装、不用账号。
+**没有 Node？** 下载 [`dist/opencandle.html`](dist/opencandle.html)（278 KB）双击打开。这一个文件就是整个应用：它从页面直接访问公开交易所接口，没有服务器、不用安装、不用账号。
 
 | 变量 | 默认值 | 作用 |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 从打开页面到图表画好 | **776 毫秒**（5 次中位数） | 无头 Chrome，从导航开始计时到顶部的数据源名称（`Binance · BTCUSDT`）出现，也就是数据已到、图已画 |
 | 25 个指标跑 1,000 根 | **3.0 毫秒** | 在 Node 里对每个指标用同一批 K 线跑一遍 `computeIndicator`，20 次中位数 |
 | 最慢的单个指标 | **一目均衡表 0.50 毫秒** | 同一次测量；其后是 ADX/DMI 0.46 毫秒、Keltner 0.32 毫秒 |
-| 测试套件 | **62 个测试，604 毫秒** | `npm test`，采用 Node 测试运行器自己的计时 |
+| 测试套件 | **74 个测试，428 毫秒** | `npm test`，采用 Node 测试运行器自己的计时 |
 | 单文件构建 | **276,828 字节** | `npm run build` 之后 `stat dist/opencandle.html` |
 | 代码量 | **6,978 行 JS**、531 行 CSS、256 行 HTML、804 行测试 | `wc -l` 统计 `public/`、`lib/`、`server.js` 和 `build.mjs` |
 | 运行时依赖 | **0** | `package.json` 里没有 `dependencies` 也没有 `devDependencies`，没有 `npm install` 这一步 |
@@ -190,7 +190,7 @@ test/                  node --test suites over indicators, ledger, providers, se
 npm test
 ```
 
-62 个测试，不用装框架，大约半秒。加一个指标就把它旁边的测试一起加上，并保持不看未来的性质。改了数据源、解析器或结论逻辑，会有测试告诉你弄坏了什么。
+74 个测试，不用装框架，大约半秒。加一个指标就把它旁边的测试一起加上，并保持不看未来的性质。改了数据源、解析器或结论逻辑，会有测试告诉你弄坏了什么。
 
 规矩：运行时零依赖（只用标准库），服务器不要构建步骤，一个 pull request 一个功能；如果你改动了某个数字所测的东西，就在同一个 pull request 里重新测量这个 README 里的数字。见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 

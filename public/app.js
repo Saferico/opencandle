@@ -9,6 +9,10 @@ import { data, dataMode } from './data.js';
 import { applyLanguage, STRINGS, t } from './i18n.js';
 
 const $ = (sel) => document.querySelector(sel);
+// Everything that reaches innerHTML from an exchange, DexScreener, GoPlus, the
+// local engine, localStorage or the user's own text goes through esc first.
+const esc = (value) =>
+  String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 
 const INTERVAL_LIST = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w'];
@@ -47,7 +51,7 @@ const state = {
   tool: 'cursor',
   accounts: new Map(),
   alertsBySymbol: new Map(),
-  replay: { active: false, index: null, timer: null, speed: 1 },
+  replay: { active: false, index: null, timer: null, speed: 1, pane: null, fired: new Set() },
   tick: { active: false, ticks: [], index: 0, ms: 60e3, timer: null, last: null },
   bookVisible: false,
   sessions: false,
@@ -428,7 +432,7 @@ function persistScripts() {
 function buildScriptUI() {
   const select = $('#script-example');
   select.innerHTML = '<option value="">load an example...</option>' +
-    SCRIPT_EXAMPLES.map((ex, i) => `<option value="${i}">${ex.name}</option>`).join('');
+    SCRIPT_EXAMPLES.map((ex, i) => `<option value="${i}">${esc(ex.name)}</option>`).join('');
   select.addEventListener('change', () => {
     const example = SCRIPT_EXAMPLES[Number(select.value)];
     if (!example) return;
@@ -481,11 +485,11 @@ function renderScripts() {
   wrap.innerHTML = state.scripts
     .map(
       (script) => `<div class="script-item">
-        <span class="swatch" style="background:${script.color}"></span>
-        <span class="name">${script.name}</span>
+        <span class="swatch" style="background:${esc(script.color)}"></span>
+        <span class="name">${esc(script.name)}</span>
         <span class="tag">${script.pane ? 'pane' : 'overlay'}</span>
-        <button data-script-toggle="${script.id}">${script.on ? 'on' : 'off'}</button>
-        <button data-script-delete="${script.id}">x</button>
+        <button data-script-toggle="${esc(script.id)}">${script.on ? 'on' : 'off'}</button>
+        <button data-script-delete="${esc(script.id)}">x</button>
       </div>`,
     )
     .join('');
@@ -510,8 +514,20 @@ function renderScripts() {
   }
 }
 
+/**
+ * The candles a pane may know about right now. During bar replay that is only
+ * the revealed bars, so indicators, scripts and alerts cannot read the future
+ * (Ichimoku's lagging line, for one, would otherwise show the next 26 closes).
+ */
+function knownCandles(pane) {
+  if (state.replay.active && state.replay.index != null && (!state.replay.pane || state.replay.pane === pane)) {
+    return pane.candles.slice(0, state.replay.index + 1);
+  }
+  return pane.candles;
+}
+
 function recomputeIndicators(pane) {
-  pane.indicators = buildIndicatorList(pane.candles);
+  pane.indicators = buildIndicatorList(knownCandles(pane));
   pane.chart.setIndicators(pane.indicators);
   pane.vwapAnchor = -1;
   anchorVwap(pane);
@@ -639,13 +655,13 @@ function renderCompareList(pane = activePane()) {
   }
   wrap.innerHTML = pane.compares
     .map(
-      (compare) => `<div class="watch-row ${(pane.compareErrors || []).includes(compare.symbol) ? 'failed' : ''}" data-compare="${compare.symbol}">
-        <span class="watch-symbol"><span class="swatch" style="background:${compare.color}"></span> ${compare.symbol}${
+      (compare) => `<div class="watch-row ${(pane.compareErrors || []).includes(compare.symbol) ? 'failed' : ''}" data-compare="${esc(compare.symbol)}">
+        <span class="watch-symbol"><span class="swatch" style="background:${esc(compare.color)}"></span> ${esc(compare.symbol)}${
           (pane.compareErrors || []).includes(compare.symbol) ? ' <em>(no data)</em>' : ''
         }</span>
         <span></span>
         <span></span>
-        <button class="watch-remove" data-remove-compare="${compare.symbol}" title="Remove">x</button>
+        <button class="watch-remove" data-remove-compare="${esc(compare.symbol)}" title="Remove">x</button>
       </div>`,
     )
     .join('');
@@ -706,11 +722,16 @@ function persistAlerts(symbol) {
 
 async function loadPane(pane) {
   closeStream(pane);
+  haltTicks();
   stopReplay(true);
   pane.loading = true;
+  // Only the newest request may write to the pane: a slow answer for the
+  // previous symbol must not land on the chart of the one picked after it.
+  const token = (pane.loadToken = (pane.loadToken || 0) + 1);
   setStatus('loading candles...');
   try {
     const body = await data.candles({ symbol: pane.symbol, interval: pane.interval, limit: 800 });
+    if (token !== pane.loadToken) return false;
     pane.candles = body.candles;
     pane.chart.notice = null;
     pane.sourceLabel = `${body.label} · ${body.symbol}`;
@@ -737,6 +758,7 @@ async function loadPane(pane) {
     scheduleDraw();
     return true;
   } catch (err) {
+    if (token !== pane.loadToken) return false;
     pane.loading = false;
     pane.failed = true;
     setStatus(err.message, 'error');
@@ -912,10 +934,10 @@ function renderObjectList(pane = activePane()) {
   }
   wrap.innerHTML = pane.drawings
     .map(
-      (d) => `<div class="object-row ${d.id === pane.chart.selectedId ? 'selected' : ''}" data-object="${d.id}">
-        <span class="swatch" style="background:${d.color || '#c9d4e3'}"></span>
-        <span class="object-name">${DRAWING_LABELS[d.type] || d.type}${d.text ? `: ${d.text}` : ''}</span>
-        <button class="watch-remove" data-delete-object="${d.id}" title="Delete">x</button>
+      (d) => `<div class="object-row ${d.id === pane.chart.selectedId ? 'selected' : ''}" data-object="${esc(d.id)}">
+        <span class="swatch" style="background:${esc(d.color || '#c9d4e3')}"></span>
+        <span class="object-name">${esc(DRAWING_LABELS[d.type] || d.type)}${d.text ? `: ${esc(d.text)}` : ''}</span>
+        <button class="watch-remove" data-delete-object="${esc(d.id)}" title="Delete">x</button>
       </div>`,
     )
     .join('');
@@ -1148,7 +1170,10 @@ function startReplay() {
   const start = Math.max(30, pane.candles.length - 120);
   state.replay.active = true;
   state.replay.index = start;
+  state.replay.pane = pane;
+  state.replay.fired = new Set();
   pane.chart.setReplay(start);
+  recomputeIndicators(pane);
   $('#replay-toggle').hidden = true;
   $('#tick-toggle').hidden = true;
   $('#replay-controls').hidden = false;
@@ -1164,10 +1189,16 @@ function startReplay() {
 
 function stopReplay(silent = false) {
   if (state.replay.timer) clearInterval(state.replay.timer);
+  const wasActive = state.replay.active;
+  const replayPane = state.replay.pane;
   state.replay.timer = null;
   state.replay.active = false;
   state.replay.index = null;
+  state.replay.pane = null;
+  state.replay.fired = new Set();
   for (const pane of state.panes) pane.chart.setReplay(null);
+  // Bring the indicators back to the full history the replay was hiding.
+  if (wasActive && !silent && replayPane && replayPane.candles.length) recomputeIndicators(replayPane);
   $('#replay-toggle').hidden = false;
   $('#tick-toggle').hidden = false;
   $('#replay-controls').hidden = true;
@@ -1183,8 +1214,9 @@ function stopReplay(silent = false) {
 }
 
 function stepReplay(delta) {
-  const pane = activePane();
   if (!state.replay.active) return;
+  // The replay belongs to the pane it started on, even if another pane is clicked meanwhile.
+  const pane = state.replay.pane || activePane();
   const next = clamp(state.replay.index + delta, 29, pane.candles.length - 1);
   if (next === state.replay.index && delta > 0) {
     if (state.replay.timer) clearInterval(state.replay.timer);
@@ -1193,6 +1225,7 @@ function stepReplay(delta) {
   }
   state.replay.index = next;
   pane.chart.setReplay(next);
+  recomputeIndicators(pane);
   updateReplayStatus();
   // The pane header quote has to move with the replay bar, or it sits there
   // showing the live close while the chart is 100 bars back.
@@ -1230,6 +1263,8 @@ async function startTickReplay() {
     pane.chart.setReplay(base.length - 1);
     state.replay.active = true;
     state.replay.index = base.length - 1;
+    state.replay.pane = pane;
+    state.replay.fired = new Set();
 
     $('#tick-toggle').hidden = true;
     $('#replay-toggle').hidden = true;
@@ -1250,7 +1285,7 @@ function applyTick() {
     stopTickReplay();
     return false;
   }
-  const pane = activePane();
+  const pane = state.replay.pane || activePane();
   const tick = state.tick.ticks[state.tick.index++];
   state.tick.last = tick;
   const bucket = Math.floor(tick.t / state.tick.ms) * state.tick.ms;
@@ -1259,6 +1294,7 @@ function applyTick() {
   if (!last || bucket > last.t) {
     pane.chart.upsertCandle({ t: bucket, o: tick.price, h: tick.price, l: tick.price, c: tick.price, v: tick.qty });
     pane.candles = pane.chart.candles;
+    state.replay.index = pane.candles.length - 1;
     recomputeIndicators(pane);
   } else {
     last.h = Math.max(last.h, tick.price);
@@ -1283,8 +1319,9 @@ function updateTickStatus() {
     : '-';
 }
 
-function stopTickReplay() {
-  if (!state.tick.active) return;
+/** Stop the tick replay's timer and controls without reloading anything. */
+function haltTicks() {
+  if (!state.tick.active) return false;
   if (state.tick.timer) clearInterval(state.tick.timer);
   state.tick.timer = null;
   state.tick.active = false;
@@ -1296,8 +1333,16 @@ function stopTickReplay() {
   $('#replay-note').textContent = t(uiLang(), 'replay_hint');
   state.replay.active = false;
   state.replay.index = null;
+  state.replay.pane = null;
+  return true;
+}
+
+function stopTickReplay() {
+  if (!state.tick.active) return;
+  const pane = state.replay.pane || activePane();
+  haltTicks();
   setStreamBadge(state.streamMode === 'websocket' ? 'live' : 'polling', state.streamMode === 'websocket' ? 'live ws' : 'live');
-  loadPane(activePane());
+  loadPane(pane);
 }
 
 // --- paper trading ---------------------------------------------------------
@@ -1388,7 +1433,7 @@ function renderTradeLog() {
           <span class="px">@ ${formatPrice(t.price)}</span>
           ${pnl}
         </div>
-        <div class="trade-meta">${time} &middot; fee ${money(t.fee)} &middot; ${pos}${t.note ? ` &middot; ${t.note}` : ''}</div>
+        <div class="trade-meta">${time} &middot; fee ${money(t.fee)} &middot; ${pos}${t.note ? ` &middot; ${esc(t.note)}` : ''}</div>
       </div>`;
     })
     .join('');
@@ -1458,7 +1503,7 @@ function renderAlertLog() {
   wrap.innerHTML = log
     .map((entry) => {
       const when = new Date(entry.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-      return `<div class="alert-log-row"><span class="when">${when}</span><span>${entry.message}</span></div>`;
+      return `<div class="alert-log-row"><span class="when">${when}</span><span>${esc(entry.message)}</span></div>`;
     })
     .join('');
 }
@@ -1466,8 +1511,9 @@ function renderAlertLog() {
 /** Newest value of one configured indicator on a pane, or null. */
 function indicatorValue(pane, id) {
   const cfg = state.indicatorConfig[id];
-  if (!cfg || !pane.candles.length) return null;
-  const computed = computeIndicator(id, pane.candles.map((c) => c.c), cfg, pane.candles);
+  const candles = knownCandles(pane);
+  if (!cfg || !candles.length) return null;
+  const computed = computeIndicator(id, candles.map((c) => c.c), cfg, candles);
   const line = computed.lines && computed.lines[0];
   if (!line) return null;
   for (let i = line.values.length - 1; i >= 0; i--) if (line.values[i] != null) return line.values[i];
@@ -1475,11 +1521,18 @@ function indicatorValue(pane, id) {
 }
 
 function fireAlert(pane, alert, text) {
+  // An alert crossed during replay is shown, but stays armed for the live market:
+  // a level hit 100 bars ago must not use up the alert set for tomorrow.
+  if (state.replay.active) {
+    state.replay.fired.add(alert.id);
+    showToast(`<strong>Alert (replay)</strong> ${esc(text)}`);
+    return;
+  }
   alert.triggered = true;
   alert.triggeredAt = Date.now();
   persistAlerts(pane.symbol);
   pane.chart.setAlerts(alertsFor(pane.symbol));
-  showToast(`<strong>Alert</strong> ${text}`);
+  showToast(`<strong>Alert</strong> ${esc(text)}`);
   try {
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       new Notification('OpenCandle alert', { body: text });
@@ -1500,7 +1553,7 @@ function checkAlerts(pane, price) {
 
   if (Number.isFinite(price)) {
     const priceAlert = list.find(
-      (a) => !a.triggered && (!a.kind || a.kind === 'price') && ((a.direction === 'above' && price >= a.price) || (a.direction === 'below' && price <= a.price)),
+      (a) => !a.triggered && !(state.replay.active && state.replay.fired.has(a.id)) && (!a.kind || a.kind === 'price') && ((a.direction === 'above' && price >= a.price) || (a.direction === 'below' && price <= a.price)),
     );
     if (priceAlert) {
       fireAlert(pane, priceAlert, `${pane.symbol} crossed ${formatPrice(priceAlert.price)} (${priceAlert.direction}), now ${formatPrice(price)}`);
@@ -1510,6 +1563,7 @@ function checkAlerts(pane, price) {
 
   for (const alert of list) {
     if (alert.triggered || alert.kind !== 'indicator') continue;
+    if (state.replay.active && state.replay.fired.has(alert.id)) continue;
     const value = indicatorValue(pane, alert.indicator);
     if (value == null) continue;
     const hit = alert.direction === 'above' ? value >= alert.level : value <= alert.level;
@@ -1566,10 +1620,10 @@ function renderAlerts() {
       const label = a.kind === 'indicator' ? `${(INDICATOR_DEFS[a.indicator] && INDICATOR_DEFS[a.indicator].label) || a.indicator}` : 'price';
       const level = a.kind === 'indicator' ? a.level : formatPrice(a.price);
       return `<div class="alert-item ${a.triggered ? 'done' : ''}">
-        <span class="dir">${a.direction}</span>
-        <span class="px">${label} ${level}</span>
+        <span class="dir">${esc(a.direction)}</span>
+        <span class="px">${esc(label)} ${esc(level)}</span>
         <span class="state">${a.triggered ? 'triggered' : 'watching'}</span>
-        <button data-alert="${a.id}">x</button>
+        <button data-alert="${esc(a.id)}">x</button>
       </div>`;
     })
     .join('');
@@ -1602,12 +1656,14 @@ function setBookVisible(visible) {
 }
 
 async function refreshBook() {
+  // Nobody is looking: skip the request instead of polling an exchange every 2s.
+  if (typeof document !== 'undefined' && document.hidden) return;
   if (!state.bookVisible) return;
   try {
     const body = await data.depth({ symbol: activePane().symbol, limit: 20 });
     renderBook(body);
   } catch (err) {
-    $('#book').innerHTML = `<p class="empty">${err.message}</p>`;
+    $('#book').innerHTML = `<p class="empty">${esc(err.message)}</p>`;
   }
 }
 
@@ -1673,9 +1729,14 @@ async function loadSecurity(pane = activePane(), { force = false } = {}) {
   try {
     const report = await data.security({ symbol, price, force });
     securityCache.set(key, { at: Date.now(), report });
+    // The symbol changed while this check ran: the report belongs to the old one.
+    if (pane.symbol !== symbol) {
+      if (securityTabOpen()) setTimeout(() => loadSecurity(pane), 0);
+      return;
+    }
     applySecurity(pane, report);
   } catch (err) {
-    if (body) body.innerHTML = `<p class="sec-summary">Could not check ${symbol}: ${err.message}</p>`;
+    if (body) body.innerHTML = `<p class="sec-summary">Could not check ${esc(symbol)}: ${esc(err.message)}</p>`;
   } finally {
     securityBusy = false;
   }
@@ -1700,51 +1761,51 @@ function renderSecurity(report) {
   const checks = (report.checks || [])
     .map(
       (check) =>
-        `<div class="sec-check" data-status="${check.status}"><span class="sec-mark">${CHECK_MARK[check.status] || '?'}</span><span class="sec-label">${check.label}</span><span class="sec-value">${check.value}</span></div>`,
+        `<div class="sec-check" data-status="${esc(check.status)}"><span class="sec-mark">${CHECK_MARK[check.status] || '?'}</span><span class="sec-label">${esc(check.label)}</span><span class="sec-value">${esc(check.value)}</span></div>`,
     )
     .join('');
   const sources = (report.sources || [])
-    .map((source) => `${source.name}: ${source.ok ? 'answered' : 'no answer'}`)
+    .map((source) => `${esc(source.name)}: ${source.ok ? 'answered' : 'no answer'}`)
     .join(' \u00b7 ');
   const when = new Date(report.checkedAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   body.innerHTML = `
-    <div class="sec-verdict" data-verdict="${report.verdict}">
-      <b>${VERDICT_TEXT[report.verdict] || report.verdict}</b>
-      <span>${report.summary}</span>
+    <div class="sec-verdict" data-verdict="${esc(report.verdict)}">
+      <b>${esc(VERDICT_TEXT[report.verdict] || report.verdict)}</b>
+      <span>${esc(report.summary)}</span>
     </div>
     ${
       token
-        ? `<div class="sec-token"><b>${token.name || report.symbol}</b> on ${chainName(token.chain)}${
-            token.dex ? ` \u00b7 ${token.dex}` : ''
-          }${token.bridgedNote ? `<br /><em>${token.bridgedNote}</em>` : ''}<br /><code>${token.address}</code></div>`
+        ? `<div class="sec-token"><b>${esc(token.name || report.symbol)}</b> on ${esc(chainName(token.chain))}${
+            token.dex ? ` \u00b7 ${esc(token.dex)}` : ''
+          }${token.bridgedNote ? `<br /><em>${esc(token.bridgedNote)}</em>` : ''}<br /><code>${esc(token.address)}</code></div>`
         : '<div class="sec-token">The token behind this symbol was not identified, so the contract checks below have nothing to read.</div>'
     }
     <div class="sec-checks">${checks}</div>
     ${renderLocalEngine(report.localEngine)}
     <p class="hint">${sources} \u00b7 checked ${when}</p>
-    <p class="hint">${report.disclaimer || ''}</p>`;
+    <p class="hint">${esc(report.disclaimer || '')}</p>`;
 }
 
 function renderLocalEngine(engine) {
   if (!engine) return '';
   if (engine.status !== 'ok') {
     const why = engine.error || 'not installed';
-    return `<div class="sec-local" data-status="${engine.status}">
+    return `<div class="sec-local" data-status="${esc(engine.status)}">
       <div class="sec-local-head"><b>Local engine</b><span>saferico-audit-mcp</span></div>
-      <p class="hint">${engine.status === 'unavailable' ? 'Not available here' : 'The scan did not finish'}: ${why}. The public checks above still apply.</p>
+      <p class="hint">${engine.status === 'unavailable' ? 'Not available here' : 'The scan did not finish'}: ${esc(why)}. The public checks above still apply.</p>
     </div>`;
   }
   const counts = engine.counts || {};
   const chips = ['critical', 'high', 'medium', 'low']
     .filter((severity) => Number(counts[severity]) > 0)
-    .map((severity) => `<span class="sev sev-${severity}">${counts[severity]} ${severity}</span>`)
+    .map((severity) => `<span class="sev sev-${severity}">${esc(counts[severity])} ${severity}</span>`)
     .join('');
   const findings = (engine.findings || [])
     .slice(0, 5)
-    .map((finding) => `<li><span class="sev sev-${finding.severity}">${finding.severity}</span> ${finding.title}</li>`)
+    .map((finding) => `<li><span class="sev sev-${esc(finding.severity)}">${esc(finding.severity)}</span> ${esc(finding.title)}</li>`)
     .join('');
   return `<div class="sec-local" data-status="ok">
-    <div class="sec-local-head"><b>Local engine</b><span>saferico-audit-mcp${engine.score != null ? ` \u00b7 code score ${engine.score}` : ''}</span></div>
+    <div class="sec-local-head"><b>Local engine</b><span>saferico-audit-mcp${engine.score != null ? ` \u00b7 code score ${esc(engine.score)}` : ''}</span></div>
     <div class="sec-chips">${chips || '<span class="sev sev-none">no findings</span>'}</div>
     ${findings ? `<ul class="sec-findings">${findings}</ul>` : ''}
     <p class="hint">Static analysis of the verified source, run on this machine. It reads code, not the market, so it does not change the verdict above.</p>
@@ -1869,11 +1930,11 @@ function renderWatchlist(quotes = new Map()) {
       const quote = quotes.get(symbol);
       const change = quote && Number.isFinite(quote.changePct) ? quote.changePct : null;
       const price = quote && Number.isFinite(quote.price) ? formatPrice(quote.price) : '-';
-      return `<div class="watch-row" data-symbol="${symbol}">
-        <span class="watch-symbol">${symbol}</span>
+      return `<div class="watch-row" data-symbol="${esc(symbol)}">
+        <span class="watch-symbol">${esc(symbol)}</span>
         <span class="watch-price">${price}</span>
         <span class="watch-change ${change == null ? '' : change >= 0 ? 'up' : 'down'}">${change == null ? '-' : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`}</span>
-        <button class="watch-remove" data-remove="${symbol}" title="Remove ${symbol}">x</button>
+        <button class="watch-remove" data-remove="${esc(symbol)}" title="Remove ${esc(symbol)}">x</button>
       </div>`;
     })
     .join('');
@@ -1908,7 +1969,7 @@ async function refreshWatchlist() {
     renderWatchlist(quotes);
   } catch (err) {
     const wrap = $('#watch-list');
-    if (wrap && !wrap.querySelector('.watch-row')) wrap.innerHTML = `<p class="empty">${err.message}</p>`;
+    if (wrap && !wrap.querySelector('.watch-row')) wrap.innerHTML = `<p class="empty">${esc(err.message)}</p>`;
   }
 }
 
@@ -2116,9 +2177,9 @@ function renderSymbolMenu() {
   menu.innerHTML = symbolResults
     .map(
       (item, index) =>
-        `<div class="symbol-row ${index === symbolActive ? 'active' : ''}" data-symbol="${item.symbol}">
-          <span class="symbol-code">${item.symbol}</span>
-          <span class="symbol-pair">${item.base || ''}${item.quote ? ` / ${item.quote}` : ''}</span>
+        `<div class="symbol-row ${index === symbolActive ? 'active' : ''}" data-symbol="${esc(item.symbol)}">
+          <span class="symbol-code">${esc(item.symbol)}</span>
+          <span class="symbol-pair">${esc(item.base || '')}${item.quote ? ` / ${esc(item.quote)}` : ''}</span>
         </div>`,
     )
     .join('');
@@ -2391,6 +2452,9 @@ const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4)
       setStatus(`${failedSymbol} did not load, showing BTCUSDT instead`, 'error');
       persistSettings();
     }
+    // Panes 2-4 are created after an await, so the grid has to follow each one.
+    state.layout = state.panes.length;
+    applyLayoutClass();
   }
 })();
 state.layout = state.panes.length;

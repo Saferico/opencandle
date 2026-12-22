@@ -4,10 +4,10 @@
 
 **Self-hosted candlestick charts, bar replay and paper trading in one local page, with no account, no API key and nothing to install but Node.**
 
-[![version](https://img.shields.io/badge/version-0.1.0-2ea44f)](https://github.com/Saferico/opencandle/releases/tag/v0.1.0)
+[![version](https://img.shields.io/badge/version-0.2.0-2ea44f)](CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-62%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-74%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
@@ -32,7 +32,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 
 Open <http://localhost:8787>. That is the whole setup: Node 20 or newer, no `npm install` step, no dependencies to download. The server uses only the Node standard library and the front end is plain ES modules.
 
-**No Node?** Download [`dist/opencandle.html`](dist/opencandle.html) (277 KB) and double-click it. That single file is the whole app: it talks to the public exchange APIs directly from the page, with no server, no install and no account.
+**No Node?** Download [`dist/opencandle.html`](dist/opencandle.html) (278 KB) and double-click it. That single file is the whole app: it talks to the public exchange APIs directly from the page, with no server, no install and no account.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ Every number below was measured on the code in this repository, on the machine n
 | Page load to a drawn chart | **776 ms** (median of 5) | headless Chrome, timer from navigation start until the provider label (`Binance · BTCUSDT`) appears in the header, so data has arrived and the chart has drawn |
 | All 25 indicators, 1,000 bars | **3.0 ms** | one pass of `computeIndicator` over every indicator on the same 1,000 bars, median of 20 passes, in Node |
 | Slowest single indicator | **Ichimoku, 0.50 ms** | same run; next are ADX/DMI at 0.46 ms and Keltner at 0.32 ms |
-| Test suite | **62 tests, 604 ms** | `npm test`, the Node test runner's own timing |
+| Test suite | **74 tests, 428 ms** | `npm test`, the Node test runner's own timing |
 | Single-file build | **276,828 bytes** | `stat dist/opencandle.html`, produced by `npm run build` |
 | Code | **6,978 lines of JS**, 531 CSS, 256 HTML, 804 of tests | `wc -l` over `public/`, `lib/`, `server.js` and `build.mjs`; tests counted separately |
 | Runtime dependencies | **0** | `package.json` has no `dependencies` and no `devDependencies`; there is no `npm install` step |
@@ -190,7 +190,7 @@ The suite is the contract:
 npm test
 ```
 
-62 tests, no framework to install, about half a second. If you add an indicator, add its test next to the others and keep the no-look-ahead property. If you touch a provider, a parser or a verdict, there is a test that will tell you what you broke.
+74 tests, no framework to install, about half a second. If you add an indicator, add its test next to the others and keep the no-look-ahead property. If you touch a provider, a parser or a verdict, there is a test that will tell you what you broke.
 
 House rules: zero runtime dependencies (the standard library only), no build step for the server, one feature per pull request, and the README's numbers get re-measured in the same pull request if you change what they measure. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
