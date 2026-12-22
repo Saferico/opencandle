@@ -2,6 +2,23 @@
 
 All notable changes to OpenCandle. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers match the badge in the README and the git tags.
 
+## [0.5.0] - 2026-12-22
+
+Alerts that reach you with the tab closed, safer custom scripts, and the chart reading patterns and levels for you. 223 tests (54 new).
+
+### Added
+
+- **Server alerts** (Alerts tab): stored by the Node process in `~/.opencandle/alerts.json` (mode 600, or `OPENCANDLE_DATA`), checked every minute against the public candles, sent once to Telegram, Discord, Slack or any HTTPS webhook. "Rises to", "falls to" and "crosses". The page only ever sees which channels are set, never a token. Writes need the app's own header and origin, so another website cannot add alerts or change where they go.
+- **Sandboxed scripts**: custom indicators and strategies run in a Web Worker with network, storage and messaging globals removed, are stopped after 1.5 s, and their results are re-checked on the page. The worker file is served with a `default-src 'none'` CSP. `runBacktest` accepts precomputed `signals`.
+- **Candlestick patterns** (Patterns button): 17 patterns marked on their bar, scaled by ATR so tiny bars don't count, never using a bar that had not closed.
+- **Support and resistance** (S/R button): confirmed swing highs and lows clustered by 0.6 × ATR, weighted by touches and recency.
+- **Screener**: market breadth for the scanned list and a return-correlation heatmap of up to 20 symbols.
+- **All paper accounts**: every paper account in the browser, valued at the latest price, with the total.
+
+### Fixed
+
+- The installed app (service worker) now caches every module, and a test fails if a new one is left out.
+
 ## [0.4.0] - 2026-12-22
 
 Backtests you can trust a little more, alerts on drawings, and the quality-of-life pieces a daily charting tool needs. 169 tests (41 new).
@@ -102,7 +119,8 @@ First tagged release. The repository has 43 commits behind this tag; the list be
 - Readouts no longer keep stale values when a symbol fails to load, and no longer lie during replay.
 - The share card keeps its axis inside the frame; chain names are shown cleanly.
 
-[0.4.0]: https://github.com/Saferico/opencandle/compare/v0.1.0...main
+[0.5.0]: https://github.com/Saferico/opencandle/compare/v0.1.0...main
+[0.4.0]: https://github.com/Saferico/opencandle/commit/6d3d7aa
 [0.3.0]: https://github.com/Saferico/opencandle/commit/9229494
 [0.2.0]: https://github.com/Saferico/opencandle/commit/49ff178
 [0.1.0]: https://github.com/Saferico/opencandle/releases/tag/v0.1.0

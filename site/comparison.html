@@ -64,6 +64,9 @@
 <tr><td>Limit / stop orders, SL / TP</td><td>Yes, in paper trading and replay</td><td>Paper orders with risk limits</td><td>Not described for dry-run</td><td>Not described</td><td>Strategy orders on the chart; paper trading not described on the fetched pages</td></tr>
 <tr><td>Out-of-sample test / Monte Carlo</td><td>Yes, walk-forward with a degradation score, and 1,000-run Monte Carlo</td><td>Not described</td><td>Not described on the README</td><td>Not described</td><td>Forward testing on live data [8]</td></tr>
 <tr><td>Screener</td><td>Yes, top 30 pairs or watchlist, 10 filters</td><td>Yes, broader, equities</td><td>Not described</td><td>Not described</td><td>Not described on the fetched pages</td></tr>
+<tr><td>Alerts with the browser closed</td><td>Yes, from the local server to Telegram, Discord, Slack or a webhook</td><td>Alerts listed, delivery not described</td><td>Telegram control is its own feature</td><td>Desktop notifications</td><td>Webhook alerts, which need two-factor sign-in on the account [9]</td></tr>
+<tr><td>Custom scripts isolated from your data</td><td>Yes, Web Worker, no storage or network, 1.5 s limit</td><td>Not described</td><td>Python on your machine</td><td>PineScript import, isolation not described</td><td>Pine Script runs on TradingView's servers</td></tr>
+<tr><td>Candlestick patterns / auto support and resistance</td><td>Yes, 17 patterns and clustered levels, no look-ahead</td><td>Not described</td><td>Not described</td><td>Not described</td><td>Not described on the fetched pages</td></tr>
 <tr><td>Token contract checks next to the chart</td><td>Yes (DexScreener, GoPlus, honeypot.is)</td><td>No (filings analysis instead)</td><td>No</td><td>No</td><td>No</td></tr>
 <tr><td>Needs a key or account to start</td><td>No</td><td>No, optional keys add data</td><td>Exchange config for live trading</td><td>Exchange key for depth or orders</td><td>Yes</td></tr>
 </tbody></table></div>
@@ -78,6 +81,7 @@
 <li>cu3j3n18/OpenCharts README (Windows installer, 20+ indicators, exchange API key for depth and orders): https://github.com/cu3j3n18/OpenCharts</li>
 <li>TradingView, "How much data is available for Bar Replay?" and pricing page (Essential $12.95/mo billed annually, 1 chart per tab on Basic): https://www.tradingview.com/support/solutions/43000692816 and https://www.tradingview.com/pricing/</li>
 <li>TradingView, "What are strategies, backtesting and forward testing?" ("Strategies are specific scripts, written in Pine Script language", Strategy Report with Metrics and List of Trades): https://www.tradingview.com/support/solutions/43000562362-what-are-strategies-backtesting-and-forward-testing/</li>
+<li>TradingView, "How to configure webhook alerts" ("webhook alerts are only allowed when 2-factor authentication is enabled"): https://www.tradingview.com/support/solutions/43000529348-how-to-configure-webhook-alerts/</li>
 </ol>
     </article>
     <nav class="pager">

@@ -2,7 +2,7 @@
 // network. Network first for the app's own files, so an update is never hidden
 // behind a stale copy; the cache is only the fallback. Market data (/api/...)
 // is never cached: a stale price is worse than no price.
-const CACHE = 'opencandle-v0.4.0';
+const CACHE = 'opencandle-v0.5.0';
 const SHELL = [
   '/',
   '/index.html',
@@ -19,6 +19,9 @@ const SHELL = [
   '/backtest.js',
   '/screener.js',
   '/workspace.js',
+  '/sandbox.js',
+  '/script-worker.js',
+  '/patterns.js',
 ];
 
 self.addEventListener('install', (event) => {

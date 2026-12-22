@@ -13,14 +13,21 @@ const MODULES = [
   'public/indicators.js',
   'public/paper.js',
   'public/scripts.js',
+  'public/sandbox.js',
   'public/backtest.js',
   'public/screener.js',
   'public/workspace.js',
+  'public/patterns.js',
   'public/chart.js',
   'public/i18n.js',
   'public/data.js',
   'public/app.js',
 ];
+
+// The script sandbox's worker, as a classic script: the same modules, bundled
+// the same way, run from a Blob URL (see public/sandbox.js). script-worker.js is
+// the one source of the worker's logic in both modes.
+const WORKER_MODULES = ['public/indicators.js', 'public/scripts.js', 'public/script-worker.js'];
 
 const EXPORT_PATTERNS = [
   [/^export\s+(async\s+)?function\s+([A-Za-z0-9_$]+)/gm, (m, asyncKw, name) => `${asyncKw || ''}function ${name}`],
@@ -60,16 +67,9 @@ function moduleKey(from, currentDir) {
   return resolved;
 }
 
-async function build() {
-  // Every module app.js pulls in has to be bundled, or the single file breaks
-  // at load. Fail the build instead of shipping that.
-  const appSource = await readFile(path.join(ROOT, 'public/app.js'), 'utf8');
-  for (const [, from] of appSource.matchAll(/^import\s+\{[^}]+\}\s+from\s+'([^']+)';?$/gm)) {
-    const key = moduleKey(from, 'public');
-    if (!MODULES.includes(key)) throw new Error(`build.mjs: ${key} is imported by app.js but not in MODULES`);
-  }
+async function bundleModules(files) {
   const parts = [];
-  for (const file of MODULES) {
+  for (const file of files) {
     const source = await readFile(path.join(ROOT, file), 'utf8');
     const { body, imported, exported } = transform(source);
     const dir = path.dirname(file);
@@ -78,12 +78,37 @@ async function build() {
       .join('\n');
     parts.push(`__m['${file}'] = (function () {\n${prelude}\n${body}\nreturn { ${exported.join(', ')} };\n})();`);
   }
+  return parts;
+}
+
+async function build() {
+  // Every module app.js pulls in has to be bundled, or the single file breaks
+  // at load. Fail the build instead of shipping that.
+  const appSource = await readFile(path.join(ROOT, 'public/app.js'), 'utf8');
+  for (const [, from] of appSource.matchAll(/^import\s+\{[^}]+\}\s+from\s+'([^']+)';?$/gm)) {
+    const key = moduleKey(from, 'public');
+    if (!MODULES.includes(key)) throw new Error(`build.mjs: ${key} is imported by app.js but not in MODULES`);
+  }
+  const parts = await bundleModules(MODULES);
+  const workerParts = await bundleModules(WORKER_MODULES);
+  // A worker has to know what it imports, the same as the page does.
+  for (const file of WORKER_MODULES) {
+    const source = await readFile(path.join(ROOT, file), 'utf8');
+    for (const { from } of transform(source).imported) {
+      const key = moduleKey(from, path.dirname(file));
+      if (!WORKER_MODULES.includes(key)) throw new Error(`build.mjs: ${key} is imported by ${file} but not in WORKER_MODULES`);
+    }
+  }
+  const workerSource = `'use strict';\nconst __m = {};\n${workerParts.join('\n\n')}\n`;
+  // As a string literal inside the page's <script>: escape "<" so nothing in it
+  // can close the script element.
+  const workerLiteral = JSON.stringify(workerSource).replace(/</g, '\\u003c');
 
   const css = await readFile(path.join(ROOT, 'public/style.css'), 'utf8');
   const html = await readFile(path.join(ROOT, 'public/index.html'), 'utf8');
   const favicon = await readFile(path.join(ROOT, 'public/favicon.svg'), 'utf8');
 
-  const bundle = `window.OPEN_CANDLE_DIRECT = true;\nconst __m = {};\n${parts.join('\n\n')}`;
+  const bundle = `window.OPEN_CANDLE_DIRECT = true;\nwindow.__OC_WORKER_SRC = ${workerLiteral};\nconst __m = {};\n${parts.join('\n\n')}`;
 
   // Replacer functions, not strings: a string replacement would eat "$$" and
   // other "$" sequences that the bundled source legitimately contains.

@@ -118,6 +118,8 @@
               <button class="sell" id="sell" data-i18n="sell">Sell</button>
             </div>
             <button id="set-bracket" title="Attach the stop loss and take profit above to the open position">Set SL / TP on position</button>
+            <button id="portfolio-btn" title="Every paper account in this browser, valued at the latest price">All paper accounts</button>
+            <div id="portfolio-out"></div>
             <h3 style="margin-top: 12px">Pending orders</h3>
             <div id="order-list"></div>
             <button class="danger" id="reset-account" data-i18n="reset_account">Reset account to 10,000</button>
@@ -187,7 +189,12 @@
               <button id="sc-run">Scan</button>
               <span id="sc-status" class="hint"></span>
             </div>
+            <div class="script-actions" style="margin-top: 6px">
+              <button id="sc-corr" title="Correlation of returns between the scanned symbols">Correlation</button>
+            </div>
+            <p class="hint" id="sc-breadth"></p>
             <div id="sc-results"></div>
+            <div id="sc-corr-out"></div>
             <p class="hint">Each symbol is loaded from the same public sources as the chart, four at a time. Click a row to open it on the focused pane. Click a column title to sort.</p>
           </div>
 
@@ -210,7 +217,7 @@
               <p class="script-error" id="script-error"></p>
             </div>
             <div id="script-list"></div>
-            <p class="hint">A script is plain JavaScript defining <code>function calc(data, helpers)</code> and returning an array of numbers, or <code>{ pane: true, lines: [{ values }] }</code>. It runs in this page against the candles you loaded. <code>data</code> has open, high, low, close, volume and time; <code>helpers</code> has sma, ema, rsi, macd, stdev, bollinger, vwap, atr and stochastic.</p>
+            <p class="hint">A script is plain JavaScript defining <code>function calc(data, helpers)</code> and returning an array of numbers, or <code>{ pane: true, lines: [{ values }] }</code>. It runs in a separate worker against the candles you loaded, with no access to the page, your storage or the network, and is stopped if it runs longer than 1.5 s. <code>data</code> has open, high, low, close, volume and time; <code>helpers</code> has sma, ema, rsi, macd, stdev, bollinger, vwap, atr and stochastic.</p>
           </div>
 
           <div class="panel" data-panel="objects" hidden>
@@ -273,6 +280,39 @@
             <div id="alert-log" class="alert-log"></div>
             <button id="alert-log-clear">Clear the log</button>
             <p class="hint">Price alerts fire on the last price; indicator alerts fire on the newest value of the indicator on this pane. Both are checked live and during replay, and both stay in this browser.</p>
+
+            <h3 style="margin-top: 16px">Server alerts <span class="panel-tag">tab closed is fine</span></h3>
+            <div id="srv-alerts-box">
+              <div class="alert-form">
+                <select id="srv-direction" aria-label="Server alert direction">
+                  <option value="above">rises to</option>
+                  <option value="below">falls to</option>
+                  <option value="cross">crosses</option>
+                </select>
+                <input id="srv-price" type="number" step="any" placeholder="price" aria-label="Server alert price" />
+                <button id="srv-add">Add</button>
+              </div>
+              <input id="srv-note" placeholder="note sent with the alert (optional)" aria-label="Server alert note" maxlength="200" style="width: 100%; margin-bottom: 6px" />
+              <div id="srv-list"></div>
+              <details id="srv-channels">
+                <summary>Where alerts are sent</summary>
+                <div class="bt-params" style="grid-template-columns: 1fr">
+                  <label>Telegram bot token <input id="ch-tg-token" type="password" autocomplete="off" placeholder="from @BotFather" /></label>
+                  <label>Telegram chat id <input id="ch-tg-chat" autocomplete="off" placeholder="e.g. 123456789 or @mychannel" /></label>
+                  <label>Discord webhook <input id="ch-discord" autocomplete="off" placeholder="https://discord.com/api/webhooks/..." /></label>
+                  <label>Slack webhook <input id="ch-slack" autocomplete="off" placeholder="https://hooks.slack.com/services/..." /></label>
+                  <label>Any webhook (HTTPS, JSON POST) <input id="ch-webhook" autocomplete="off" placeholder="https://..." /></label>
+                </div>
+                <div class="script-actions">
+                  <button id="ch-save">Save</button>
+                  <button id="ch-test">Send a test</button>
+                </div>
+                <p class="hint" id="ch-status"></p>
+                <p class="hint">Saved on this computer only, in ~/.opencandle/alerts.json, readable by your user alone. Leave a field empty and save to remove it. The page never gets a token back, only which channels are set.</p>
+              </details>
+              <p class="hint" id="srv-note-status">The OpenCandle server checks these every minute with the public candles, whether a tab is open or not, and sends each one once.</p>
+            </div>
+            <p class="hint" id="srv-unavailable" hidden>Server alerts need the Node server (npm start). The single-file version has no server to keep watching.</p>
           </div>
         </div>
       </aside>
@@ -281,6 +321,8 @@
     <footer class="replay-bar" id="replay-bar">
       <button id="sessions-toggle" title="Shade the Asia, London and New York sessions">Sessions</button>
       <button id="log-toggle" title="Logarithmic price scale: equal distances are equal percent moves">Log</button>
+      <button id="patterns-toggle" title="Mark candlestick patterns (engulfing, hammer, stars, soldiers...) on the bars they formed">Patterns</button>
+      <button id="levels-toggle" title="Draw support and resistance levels found from swing highs and lows">S/R</button>
       <button id="vp-toggle" title="Volume by price for the bars in view, with the point of control and the 70% value area">Volume profile</button>
       <select id="tz-select" aria-label="Chart timezone" title="Chart timezone">
         <option value="local">local time</option>

@@ -46,6 +46,9 @@ Fetched on 22 December 2026 from each project's own page. A blank in the source 
 | Limit / stop orders, SL / TP | Yes, in paper trading and replay | Paper orders with risk limits | Not described for dry-run | Not described | Strategy orders on the chart; paper trading not described on the fetched pages |
 | Out-of-sample test / Monte Carlo | Yes, walk-forward with a degradation score, and 1,000-run Monte Carlo | Not described | Not described on the README | Not described | Forward testing on live data [8] |
 | Screener | Yes, top 30 pairs or watchlist, 10 filters | Yes, broader, equities | Not described | Not described | Not described on the fetched pages |
+| Alerts with the browser closed | Yes, from the local server to Telegram, Discord, Slack or a webhook | Alerts listed, delivery not described | Telegram control is its own feature | Desktop notifications | Webhook alerts, which need two-factor sign-in on the account [9] |
+| Custom scripts isolated from your data | Yes, Web Worker, no storage or network, 1.5 s limit | Not described | Python on your machine | PineScript import, isolation not described | Pine Script runs on TradingView's servers |
+| Candlestick patterns / auto support and resistance | Yes, 17 patterns and clustered levels, no look-ahead | Not described | Not described | Not described | Not described on the fetched pages |
 | Token contract checks next to the chart | Yes (DexScreener, GoPlus, honeypot.is) | No (filings analysis instead) | No | No | No |
 | Needs a key or account to start | No | No, optional keys add data | Exchange config for live trading | Exchange key for depth or orders | Yes |
 
@@ -73,3 +76,5 @@ checked in the same window.
    1 chart per tab on Basic): https://www.tradingview.com/support/solutions/43000692816 and https://www.tradingview.com/pricing/
 8. TradingView, "What are strategies, backtesting and forward testing?" ("Strategies are specific scripts, written in Pine Script language", Strategy Report with Metrics and List of Trades):
    https://www.tradingview.com/support/solutions/43000562362-what-are-strategies-backtesting-and-forward-testing/
+9. TradingView, "How to configure webhook alerts" ("webhook alerts are only allowed when 2-factor authentication is enabled"):
+   https://www.tradingview.com/support/solutions/43000529348-how-to-configure-webhook-alerts/

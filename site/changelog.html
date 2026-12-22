@@ -30,9 +30,24 @@
     <article class="md">
 <h1 id="changelog">Changelog<a class="anchor" href="#changelog" aria-label="Link to this section">#</a></h1>
 <p>All notable changes to OpenCandle. The format follows <a href="https://keepachangelog.com/en/1.1.0/" rel="noopener">Keep a Changelog</a>, and the version numbers match the badge in the README and the git tags.</p>
+<h2 id="050---2026-12-22">[0.5.0] - 2026-12-22<a class="anchor" href="#050---2026-12-22" aria-label="Link to this section">#</a></h2>
+<p>Alerts that reach you with the tab closed, safer custom scripts, and the chart reading patterns and levels for you. 223 tests (54 new).</p>
+<h3 id="added">Added<a class="anchor" href="#added" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Server alerts</strong> (Alerts tab): stored by the Node process in <code>~/.opencandle/alerts.json</code> (mode 600, or <code>OPENCANDLE_DATA</code>), checked every minute against the public candles, sent once to Telegram, Discord, Slack or any HTTPS webhook. "Rises to", "falls to" and "crosses". The page only ever sees which channels are set, never a token. Writes need the app's own header and origin, so another website cannot add alerts or change where they go.</li>
+<li><strong>Sandboxed scripts</strong>: custom indicators and strategies run in a Web Worker with network, storage and messaging globals removed, are stopped after 1.5 s, and their results are re-checked on the page. The worker file is served with a <code>default-src 'none'</code> CSP. <code>runBacktest</code> accepts precomputed <code>signals</code>.</li>
+<li><strong>Candlestick patterns</strong> (Patterns button): 17 patterns marked on their bar, scaled by ATR so tiny bars don't count, never using a bar that had not closed.</li>
+<li><strong>Support and resistance</strong> (S/R button): confirmed swing highs and lows clustered by 0.6 × ATR, weighted by touches and recency.</li>
+<li><strong>Screener</strong>: market breadth for the scanned list and a return-correlation heatmap of up to 20 symbols.</li>
+<li><strong>All paper accounts</strong>: every paper account in the browser, valued at the latest price, with the total.</li>
+</ul>
+<h3 id="fixed">Fixed<a class="anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
+<ul>
+<li>The installed app (service worker) now caches every module, and a test fails if a new one is left out.</li>
+</ul>
 <h2 id="040---2026-12-22">[0.4.0] - 2026-12-22<a class="anchor" href="#040---2026-12-22" aria-label="Link to this section">#</a></h2>
 <p>Backtests you can trust a little more, alerts on drawings, and the quality-of-life pieces a daily charting tool needs. 169 tests (41 new).</p>
-<h3 id="added">Added<a class="anchor" href="#added" aria-label="Link to this section">#</a></h3>
+<h3 id="added-2">Added<a class="anchor" href="#added-2" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Walk-forward test</strong> (Backtest tab): the optimizer picks settings on the first part of the history (70% by default), then those settings run on the rest they never saw, with a degradation score (out-of-sample growth rate over in-sample). <code>runBacktest</code> gains a <code>startIndex</code> option for it.</li>
 <li><strong>Monte Carlo</strong>: 1,000 seeded reshuffles of the last backtest's trades, with the 5 / 50 / 95% final equity, median and 1-in-20 drawdown, and the chance of ending at a loss.</li>
@@ -44,14 +59,14 @@
 <li><strong>Bybit and Gate.io</strong> in the public data chain: Binance → OKX → Bybit → Gate.io → Kraken → Coinbase.</li>
 <li><strong>Installable app (PWA)</strong>: a manifest and a network-first service worker for the app's own files. Market data is never cached.</li>
 </ul>
-<h3 id="fixed">Fixed<a class="anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
+<h3 id="fixed-2">Fixed<a class="anchor" href="#fixed-2" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>Ctrl and Cmd shortcuts no longer switch drawing tools (Ctrl+C used to pick a tool).</li>
 <li>Indicator and drawing alerts no longer draw a stray line at no price.</li>
 </ul>
 <h2 id="030---2026-12-22">[0.3.0] - 2026-12-22<a class="anchor" href="#030---2026-12-22" aria-label="Link to this section">#</a></h2>
 <p>The features people reach for TradingView, FX Replay or OpenTerminalUI to get, now in the same local page. 128 tests (54 new), and a jsdom run of the single-file build clicks through every new panel.</p>
-<h3 id="added-2">Added<a class="anchor" href="#added-2" aria-label="Link to this section">#</a></h3>
+<h3 id="added-3">Added<a class="anchor" href="#added-3" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Strategy backtester</strong> (Backtest tab). Six built-in strategies (MA cross, RSI mean reversion, MACD cross, Bollinger reversion, Donchian breakout, Supertrend) or a custom <code>signals(data, helpers)</code> script. Fee, slippage, position size, shorts, stop loss and take profit. Signals on a close fill at the next bar's open; a bar touching both stop and target counts as the stop. Net profit against buy &amp; hold, max drawdown, win rate, profit factor, average and largest trades, Sharpe, exposure, an equity curve, every trade drawn on the chart, CSV export, and a grid optimizer over two parameters. In bar replay it only sees the revealed bars.</li>
 <li><strong>Pending paper orders.</strong> Limit and stop orders, stop loss and take profit on an order or on the open position, drawn on the chart and listed with a cancel button. They fill when a later bar touches them, at the open when it gaps through, live, in bar replay and in tick replay.</li>
@@ -73,7 +88,7 @@
 <li>Only well-formed contract addresses (0x + 40 hex, or a Solana mint) are sent to GoPlus, honeypot.is and the local engine, URL-encoded.</li>
 <li>The security and engine caches are now bounded instead of growing for as long as the server runs.</li>
 </ul>
-<h3 id="fixed-2">Fixed<a class="anchor" href="#fixed-2" aria-label="Link to this section">#</a></h3>
+<h3 id="fixed-3">Fixed<a class="anchor" href="#fixed-3" aria-label="Link to this section">#</a></h3>
 <ul>
 <li><strong>Bar replay no longer leaks the future.</strong> Indicators, custom scripts and indicator alerts are computed on the revealed bars only; before, Ichimoku's lagging line showed the next 26 closes during replay.</li>
 <li>Alerts crossed during replay are shown but stay armed for the live market, instead of being used up by a bar from last week.</li>
@@ -101,7 +116,7 @@
 </ul>
 <h2 id="010---2026-12-21">[0.1.0] - 2026-12-21<a class="anchor" href="#010---2026-12-21" aria-label="Link to this section">#</a></h2>
 <p>First tagged release. The repository has 43 commits behind this tag; the list below is what a reader of the README would notice, not a transcript of every commit.</p>
-<h3 id="added-3">Added<a class="anchor" href="#added-3" aria-label="Link to this section">#</a></h3>
+<h3 id="added-4">Added<a class="anchor" href="#added-4" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>Candlestick workbench that runs as one local page: eight chart types, 25 indicators, eleven drawing tools, price alerts, a watchlist and a compare overlay.</li>
 <li>Bar replay with the future hidden, and tick replay from the exchange's aggregate trades applied to the forming candle.</li>
@@ -116,13 +131,13 @@
 <ul>
 <li>The README's screenshots are now captures of the running app rather than rendered HTML, and every number in it was measured on this tree.</li>
 </ul>
-<h3 id="fixed-3">Fixed<a class="anchor" href="#fixed-3" aria-label="Link to this section">#</a></h3>
+<h3 id="fixed-4">Fixed<a class="anchor" href="#fixed-4" aria-label="Link to this section">#</a></h3>
 <ul>
 <li>The security panel no longer vouches for the wrong token when two tokens share a ticker.</li>
 <li>Readouts no longer keep stale values when a symbol fails to load, and no longer lie during replay.</li>
 <li>The share card keeps its axis inside the frame; chain names are shown cleanly.</li>
 </ul>
-<p>[0.4.0]: https://github.com/Saferico/opencandle/compare/v0.1.0...main [0.3.0]: https://github.com/Saferico/opencandle/commit/9229494 [0.2.0]: https://github.com/Saferico/opencandle/commit/49ff178 [0.1.0]: https://github.com/Saferico/opencandle/releases/tag/v0.1.0</p>
+<p>[0.5.0]: https://github.com/Saferico/opencandle/compare/v0.1.0...main [0.4.0]: https://github.com/Saferico/opencandle/commit/6d3d7aa [0.3.0]: https://github.com/Saferico/opencandle/commit/9229494 [0.2.0]: https://github.com/Saferico/opencandle/commit/49ff178 [0.1.0]: https://github.com/Saferico/opencandle/releases/tag/v0.1.0</p>
     </article>
     <nav class="pager">
   <a class="prev" href="comparison.html"><span>Previous</span>Comparison</a>

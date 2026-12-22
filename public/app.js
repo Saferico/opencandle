@@ -5,10 +5,12 @@ import { Chart, formatPrice, formatTime, setChartLocale, setChartTheme, drawingL
 import { INDICATOR_DEFS, computeIndicator, vwap } from './indicators.js';
 import { PaperAccount, DEFAULT_BALANCE } from './paper.js';
 import { runScript, SCRIPT_EXAMPLES } from './scripts.js';
+import { runInSandbox, sandboxAvailable } from './sandbox.js';
 import { data, dataMode } from './data.js';
 import { STRATEGIES, runBacktest, optimize, tradesToCSV, STRATEGY_SCRIPT_EXAMPLE, walkForward, monteCarlo, scanStrategy } from './backtest.js';
 import { screenMetrics, SCREENS, applyScreen, mapLimit } from './screener.js';
 import { readWorkspace, WORKSPACE_PREFIX } from './workspace.js';
+import { candlePatterns, supportResistance, correlationMatrix, marketBreadth } from './patterns.js';
 import { applyLanguage, STRINGS, t } from './i18n.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -394,15 +396,15 @@ function buildIndicatorList(candles) {
     list.push({ id, kind: def.kind, label: def.label, color: cfg.color || def.color, period, ...computed });
   }
   for (const script of state.scripts) {
-    if (!script.on) continue;
-    const result = runScript(script.source, candles, { color: script.color, label: script.name });
-    if (!result.ok) continue;
+    if (!script.on || !candles.length) continue;
+    const result = scriptResult(script, candles);
+    if (!result || !result.ok) continue;
     // An overlay shares the price scale. If the values are nowhere near price,
     // drawing them there would flatten the candles, so give them their own pane.
-    if (!result.pane && !isPriceScale(result.lines[0].values, candles)) result.pane = true;
+    const inPane = result.pane || !isPriceScale(result.lines[0].values, candles);
     list.push({
       id: `script:${script.id}`,
-      kind: result.pane ? 'pane' : 'overlay',
+      kind: inPane ? 'pane' : 'overlay',
       label: script.name,
       color: script.color,
       period: '',
@@ -410,6 +412,89 @@ function buildIndicatorList(candles) {
     });
   }
   return list;
+}
+
+// --- script sandbox cache ----------------------------------------------------
+// Scripts run in a worker (sandbox.js), which is asynchronous, while the list
+// above is rebuilt synchronously on every candle update. So results are cached
+// per script and candle state; a miss returns the last result for the same
+// series (padded to the current length) and starts one run in the background,
+// which redraws the panes it applies to when it lands. One run per script and
+// series at a time: newer requests replace the queued one instead of piling up.
+
+const SCRIPT_CACHE_MAX = 200;
+const scriptCache = new Map(); // full key -> result
+const scriptLatest = new Map(); // lane -> { length, result } (last ok result)
+const scriptLanes = new Map(); // lane -> { key, next: { key, candles, script } | null }
+
+const sourceHashes = new WeakMap(); // script object -> { source, hash }
+
+function sourceHash(script) {
+  const memo = sourceHashes.get(script);
+  if (memo && memo.source === script.source) return memo.hash;
+  const text = script.source;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  const hash = (h >>> 0).toString(36);
+  sourceHashes.set(script, { source: text, hash });
+  return hash;
+}
+
+function scriptKeys(script, candles) {
+  const first = candles[0];
+  const last = candles[candles.length - 1];
+  // The first bar stands for the series, so two panes never borrow each other's lines.
+  const lane = `${script.id}|${sourceHash(script)}|${script.color}|${script.name}|${first.t}|${first.o}|${first.c}`;
+  // The last bar's prices are in the key so the forming bar's value keeps up with ticks.
+  return { lane, key: `${lane}|${candles.length}|${last.t}|${last.o}|${last.h}|${last.l}|${last.c}` };
+}
+
+function rememberScriptResult(lane, key, length, result) {
+  scriptCache.delete(key);
+  scriptCache.set(key, result);
+  while (scriptCache.size > SCRIPT_CACHE_MAX) scriptCache.delete(scriptCache.keys().next().value);
+  if (result.ok) {
+    scriptLatest.delete(lane);
+    scriptLatest.set(lane, { length, result });
+    while (scriptLatest.size > SCRIPT_CACHE_MAX) scriptLatest.delete(scriptLatest.keys().next().value);
+  }
+}
+
+function startScriptRun(lane, key, candles, script) {
+  scriptLanes.set(lane, { key, next: null });
+  runInSandbox('indicator', script.source, candles, { color: script.color, label: script.name }).then((result) => {
+    rememberScriptResult(lane, key, candles.length, result);
+    const entry = scriptLanes.get(lane);
+    if (entry && entry.next) startScriptRun(lane, entry.next.key, entry.next.candles, entry.next.script);
+    else scriptLanes.delete(lane);
+    // Redraw only panes still showing this series with this script on.
+    if (!state.scripts.some((s) => s.id === script.id && s.on)) return;
+    let drew = false;
+    for (const pane of state.panes) {
+      const known = knownCandles(pane);
+      if (!known.length || scriptKeys(script, known).lane !== lane) continue;
+      recomputeIndicators(pane);
+      drew = true;
+    }
+    if (drew) scheduleDraw();
+  });
+}
+
+function scriptResult(script, candles) {
+  // No worker here at all (very old browsers): run on this thread, as before.
+  if (!sandboxAvailable()) return runScript(script.source, candles, { color: script.color, label: script.name });
+  const { lane, key } = scriptKeys(script, candles);
+  if (scriptCache.has(key)) return scriptCache.get(key);
+  const busy = scriptLanes.get(lane);
+  if (!busy) startScriptRun(lane, key, candles, script);
+  else if (busy.key !== key) busy.next = { key, candles, script };
+  // Meanwhile: the last good result for this series, if it was computed on no
+  // more bars than we have now (a longer one could show bars replay hides).
+  const latest = scriptLatest.get(lane);
+  if (!latest || latest.length > candles.length) return null;
+  if (latest.length === candles.length) return latest.result;
+  const pad = new Array(candles.length - latest.length).fill(null);
+  return { ...latest.result, lines: latest.result.lines.map((line) => ({ ...line, values: line.values.concat(pad) })) };
 }
 
 // --- custom indicator scripts ----------------------------------------------
@@ -452,7 +537,7 @@ function buildScriptUI() {
   renderScripts();
 }
 
-function addScript() {
+async function addScript() {
   const name = $('#script-name').value.trim();
   const source = $('#script-source').value.trim();
   const error = $('#script-error');
@@ -465,7 +550,15 @@ function addScript() {
     return;
   }
   const pane = activePane();
-  const check = runScript(source, pane.candles.length ? pane.candles : [], { color: '#38bdf8' });
+  const button = $('#script-add');
+  button.disabled = true;
+  error.textContent = '';
+  let check;
+  try {
+    check = await runInSandbox('indicator', source, pane.candles.length ? pane.candles : [], { color: '#38bdf8' });
+  } finally {
+    button.disabled = false;
+  }
   if (!check.ok) {
     error.textContent = check.error;
     return;
@@ -534,7 +627,9 @@ function knownCandles(pane) {
 }
 
 function recomputeIndicators(pane) {
-  pane.indicators = buildIndicatorList(knownCandles(pane));
+  const known = knownCandles(pane);
+  pane.indicators = buildIndicatorList(known);
+  if (state.showPatterns || state.showLevels || (pane.chart.patterns && pane.chart.patterns.length) || (pane.chart.levels && pane.chart.levels.length)) applyChartStudies(pane, known);
   pane.chart.setIndicators(pane.indicators);
   pane.vwapAnchor = -1;
   anchorVwap(pane);
@@ -602,6 +697,8 @@ function persistSettings() {
     sessions: state.sessions,
     volumeProfile: Boolean(state.volumeProfile),
     logScale: Boolean(state.logScale),
+    showPatterns: Boolean(state.showPatterns),
+    showLevels: Boolean(state.showLevels),
     timeZone: state.timeZone,
     indicatorConfig: state.indicatorConfig,
     panes: state.panes.map((p) => ({ symbol: p.symbol, interval: p.interval, compares: p.compares.map((c) => ({ symbol: c.symbol, color: c.color })) })),
@@ -620,6 +717,8 @@ function loadSettings() {
   if (typeof saved.sessions === 'boolean') state.sessions = saved.sessions;
   if (typeof saved.volumeProfile === 'boolean') state.volumeProfile = saved.volumeProfile;
   if (typeof saved.logScale === 'boolean') state.logScale = saved.logScale;
+  if (typeof saved.showPatterns === 'boolean') state.showPatterns = saved.showPatterns;
+  if (typeof saved.showLevels === 'boolean') state.showLevels = saved.showLevels;
   if (saved.timeZone) state.timeZone = saved.timeZone;
   const first = (Array.isArray(saved.panes) && saved.panes[0]) || {};
   return {
@@ -2390,10 +2489,24 @@ function clearBacktestView() {
 const pctText = (v, dp = 2) => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v.toFixed(dp)}%` : '-');
 const signedClass = (v) => (Number.isFinite(v) ? (v >= 0 ? 'up' : 'down') : '');
 
-function runBacktestNow() {
+let backtestRun = 0;
+
+async function runBacktestNow() {
   const pane = activePane();
   const candles = knownCandles(pane);
-  const result = runBacktest(candles, backtestOptions());
+  const options = backtestOptions();
+  const run = ++backtestRun;
+  if (options.script != null) {
+    // A custom strategy runs in the sandbox; the engine then trades its signals here.
+    const res = await runInSandbox('signals', options.script, candles);
+    if (run !== backtestRun) return; // a newer run started meanwhile
+    if (!res.ok) {
+      $('#bt-error').textContent = res.error;
+      return;
+    }
+    options.signals = res.signals;
+  }
+  const result = runBacktest(candles, options);
   if (!result.ok) {
     $('#bt-error').textContent = result.error;
     return;
@@ -2596,9 +2709,13 @@ async function runScreener() {
       const body = await data.candles({ symbol, interval, limit: 300 });
       done += 1;
       status.textContent = `scanned ${done} / ${symbols.length}`;
-      return { symbol, metrics: screenMetrics(body.candles) };
+      return { symbol, metrics: screenMetrics(body.candles), candles: body.candles };
     });
     screener.rows = results.filter((row) => row && row.metrics);
+    screener.series = Object.fromEntries(screener.rows.map((row) => [row.symbol, row.candles]));
+    for (const row of screener.rows) delete row.candles;
+    renderBreadth();
+    $('#sc-corr-out').innerHTML = '';
     screener.interval = interval;
     const failed = symbols.length - screener.rows.length;
     status.textContent = `${screener.rows.length} scanned on ${interval}${failed ? `, ${failed} did not load` : ''}${note}`;
@@ -2863,6 +2980,222 @@ async function runStrategyScanNow() {
   }
 }
 
+// --- server alerts (checked by the Node process, tab open or not) ------------
+
+const serverApi = async (method, path, body) => {
+  const res = await fetch(path, {
+    method,
+    headers: { 'content-type': 'application/json', 'x-opencandle': '1' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let parsed = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    /* not JSON */
+  }
+  if (!res.ok) throw new Error((parsed && parsed.error) || `HTTP ${res.status}`);
+  return parsed;
+};
+
+async function refreshServerAlerts() {
+  if (dataMode !== 'server') {
+    $('#srv-alerts-box').hidden = true;
+    $('#srv-unavailable').hidden = false;
+    return;
+  }
+  try {
+    const body = await serverApi('GET', '/api/server-alerts');
+    const list = body.alerts || [];
+    $('#srv-list').innerHTML = list.length
+      ? [...list]
+          .reverse()
+          .map(
+            (a) => `<div class="alert-item ${a.triggered ? 'done' : ''}">
+        <span class="dir">${esc(a.direction)}</span>
+        <span class="px">${esc(a.symbol)} ${esc(formatPrice(a.price))}${a.note ? ` · ${esc(a.note)}` : ''}</span>
+        <span class="state">${a.triggered ? 'sent' : 'watching'}</span>
+        <button data-srv-alert="${esc(a.id)}">x</button>
+      </div>`,
+          )
+          .join('')
+      : '<p class="empty">No server alerts yet.</p>';
+    for (const button of $$('#srv-list [data-srv-alert]')) {
+      button.addEventListener('click', async () => {
+        try {
+          await serverApi('DELETE', `/api/server-alerts?id=${encodeURIComponent(button.dataset.srvAlert)}`);
+          refreshServerAlerts();
+        } catch (err) {
+          setStatus(err.message, 'error');
+        }
+      });
+    }
+    const ch = body.channels || {};
+    const set = Object.entries(ch).filter(([, v]) => v).map(([k, v]) => `${k} (${v})`);
+    $('#ch-status').textContent = set.length ? `Sending to: ${set.join(', ')}` : 'No channel set yet: alerts are kept and marked sent, but go nowhere.';
+  } catch (err) {
+    $('#srv-list').innerHTML = `<p class="empty">${esc(err.message)}</p>`;
+  }
+}
+
+async function addServerAlert() {
+  const pane = activePane();
+  const price = Number($('#srv-price').value);
+  if (!(price > 0)) {
+    setStatus('enter the price for the server alert', 'error');
+    return;
+  }
+  const last = pane.chart.lastVisible();
+  try {
+    await serverApi('POST', '/api/server-alerts', {
+      symbol: pane.symbol,
+      direction: $('#srv-direction').value,
+      price,
+      note: $('#srv-note').value,
+      lastPrice: last ? last.c : null,
+    });
+    $('#srv-price').value = '';
+    $('#srv-note').value = '';
+    setStatus(`server alert set on ${pane.symbol}`);
+    refreshServerAlerts();
+  } catch (err) {
+    setStatus(err.message, 'error');
+  }
+}
+
+async function saveChannels() {
+  const body = {};
+  const field = (sel, key) => {
+    const el = $(sel);
+    // An untouched field keeps what the server has; an emptied one removes it.
+    if (el.dataset.touched === '1') body[key] = el.value.trim();
+  };
+  field('#ch-webhook', 'webhookUrl');
+  field('#ch-discord', 'discordUrl');
+  field('#ch-slack', 'slackUrl');
+  if ($('#ch-tg-token').dataset.touched === '1' || $('#ch-tg-chat').dataset.touched === '1') {
+    body.telegramToken = $('#ch-tg-token').value.trim();
+    body.telegramChatId = $('#ch-tg-chat').value.trim();
+  }
+  try {
+    await serverApi('POST', '/api/notify/config', body);
+    for (const sel of ['#ch-webhook', '#ch-discord', '#ch-slack', '#ch-tg-token', '#ch-tg-chat']) {
+      $(sel).value = '';
+      $(sel).dataset.touched = '';
+    }
+    refreshServerAlerts();
+    setStatus('alert delivery saved');
+  } catch (err) {
+    $('#ch-status').textContent = err.message;
+  }
+}
+
+async function testChannels() {
+  try {
+    const body = await serverApi('POST', '/api/notify/test', {});
+    $('#ch-status').textContent = (body.results || []).map((r) => `${r.channel}: ${r.ok ? 'sent' : `failed (${r.error})`}`).join(' · ');
+  } catch (err) {
+    $('#ch-status').textContent = err.message;
+  }
+}
+
+// --- patterns and levels on the chart -----------------------------------------
+
+function applyChartStudies(pane, candles) {
+  pane.chart.setPatterns(state.showPatterns ? candlePatterns(candles) : []);
+  pane.chart.setLevels(state.showLevels ? supportResistance(candles) : []);
+}
+
+// --- correlation and breadth (screener) -----------------------------------------
+
+function renderBreadth() {
+  const el = $('#sc-breadth');
+  if (!screener.rows.length) {
+    el.textContent = '';
+    return;
+  }
+  const b = marketBreadth(screener.rows.map((row) => ({ symbol: row.symbol, changePct: row.metrics.changePct, aboveSma200: row.metrics.aboveSma200 })));
+  el.textContent = `Breadth: ${b.advancers} up, ${b.decliners} down${b.unchanged ? `, ${b.unchanged} flat` : ''} on the last bar · median ${pctText(b.medianChangePct)}${
+    b.pctAbove200 != null ? ` · ${b.pctAbove200.toFixed(0)}% above their 200-bar average` : ''
+  }`;
+}
+
+function renderCorrelation() {
+  const out = $('#sc-corr-out');
+  const series = screener.series || {};
+  const symbols = Object.keys(series).slice(0, 20);
+  if (symbols.length < 2) {
+    out.innerHTML = '<p class="empty">Scan first: the correlation uses the scanned symbols (up to 20).</p>';
+    return;
+  }
+  const picked = Object.fromEntries(symbols.map((s) => [s, series[s]]));
+  const m = correlationMatrix(picked);
+  const color = (r) => {
+    if (r == null) return 'transparent';
+    const a = Math.min(0.85, Math.abs(r) * 0.85).toFixed(2);
+    return r >= 0 ? `rgba(38,166,154,${a})` : `rgba(239,83,80,${a})`;
+  };
+  const short = (s) => s.replace(/USDT$|USDC$|FDUSD$/, '');
+  out.innerHTML = `<table class="corr-table"><thead><tr><th></th>${m.symbols.map((s) => `<th>${esc(short(s))}</th>`).join('')}</tr></thead><tbody>${m.symbols
+    .map(
+      (s, i) =>
+        `<tr><th>${esc(short(s))}</th>${m.matrix[i]
+          .map((r) => `<td style="background:${color(r)}">${r == null ? '-' : esc(r.toFixed(2))}</td>`)
+          .join('')}</tr>`,
+    )
+    .join('')}</tbody></table><p class="hint">Correlation of per-bar returns on ${esc(screener.interval || '')}, matched by candle time. Near 1 they move together, near 0 they don't, below 0 they move opposite. Pairs with too little shared history show a dash.</p>`;
+}
+
+// --- all paper accounts -----------------------------------------------------------
+
+async function renderPortfolio() {
+  const out = $('#portfolio-out');
+  const accounts = new Map();
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key || !key.startsWith('opencandle.account.')) continue;
+    const symbol = key.slice('opencandle.account.'.length);
+    accounts.set(symbol, accountFor(symbol));
+  }
+  for (const [symbol, acct] of state.accounts) accounts.set(symbol, acct);
+  const used = [...accounts.entries()].filter(([, a]) => a.trades.length || a.position || (a.orders && a.orders.length));
+  if (!used.length) {
+    out.innerHTML = '<p class="empty">No paper trades on any symbol yet.</p>';
+    return;
+  }
+  out.innerHTML = '<p class="hint">pricing...</p>';
+  let quotes = new Map();
+  try {
+    const body = await data.quotes(used.map(([s]) => s));
+    quotes = new Map((body.quotes || []).map((q) => [q.symbol, q.price]));
+  } catch {
+    /* priced at entry below */
+  }
+  let totalStart = 0;
+  let totalEquity = 0;
+  const rows = used.map(([symbol, acct]) => {
+    const mark = quotes.get(symbol) ?? (acct.position ? acct.avgEntry : null);
+    const equity = acct.equity(mark ?? undefined);
+    totalStart += acct.startingBalance;
+    totalEquity += equity;
+    const pnl = equity - acct.startingBalance;
+    return `<tr data-symbol="${esc(symbol)}"><td>${esc(symbol)}</td><td>${esc(acct.position === 0 ? 'flat' : `${acct.position > 0 ? 'long' : 'short'} ${qtyText(Math.abs(acct.position))}`)}</td><td>${esc(money(equity))}</td><td class="${signedClass(pnl)}">${esc(`${pnl >= 0 ? '+' : ''}${money(pnl)}`)}</td><td>${esc(String(acct.trades.length))}</td></tr>`;
+  });
+  const total = totalEquity - totalStart;
+  out.innerHTML = `<div class="bt-opt"><table><thead><tr><th>symbol</th><th>position</th><th>equity</th><th>P&amp;L</th><th>trades</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
+    <p class="hint">${used.length} accounts · equity ${esc(money(totalEquity))} on ${esc(money(totalStart))} started · <b class="${signedClass(total)}">${esc(`${total >= 0 ? '+' : ''}${money(total)} (${pctText((total / totalStart) * 100)})`)}</b>. Open positions are valued at the latest public price.</p>`;
+  for (const tr of $$('#portfolio-out tr[data-symbol]')) {
+    tr.addEventListener('click', () => {
+      const pane = activePane();
+      pane.symbol = tr.dataset.symbol;
+      syncHeader();
+      persistSettings();
+      loadPane(pane);
+    });
+  }
+}
+
 // --- wiring ----------------------------------------------------------------
 
 function buildIntervalButtons() {
@@ -2899,6 +3232,7 @@ for (const button of $$('#tabs button')) {
     setWatchVisible(button.dataset.panel === 'watch');
     if (button.dataset.panel === 'indicators') renderCompareList();
     if (button.dataset.panel === 'objects') renderObjectList();
+    if (button.dataset.panel === 'alerts') refreshServerAlerts();
     if (button.dataset.panel === 'backtest') $('#bt-symbol').textContent = `${activePane().symbol} ${activePane().interval}`;
     if (button.dataset.panel === 'security' && !activePane().loading) loadSecurity(activePane());
   });
@@ -2944,6 +3278,30 @@ $('#import-file').addEventListener('change', (event) => {
 $('#bt-walk').addEventListener('click', runWalkForwardNow);
 $('#bt-mc').addEventListener('click', runMonteCarloNow);
 $('#bt-scan').addEventListener('click', runStrategyScanNow);
+$('#patterns-toggle').addEventListener('click', () => {
+  state.showPatterns = !state.showPatterns;
+  $('#patterns-toggle').classList.toggle('active', state.showPatterns);
+  for (const pane of state.panes) applyChartStudies(pane, knownCandles(pane));
+  persistSettings();
+  scheduleDraw();
+});
+$('#levels-toggle').addEventListener('click', () => {
+  state.showLevels = !state.showLevels;
+  $('#levels-toggle').classList.toggle('active', state.showLevels);
+  for (const pane of state.panes) applyChartStudies(pane, knownCandles(pane));
+  persistSettings();
+  scheduleDraw();
+});
+$('#sc-corr').addEventListener('click', renderCorrelation);
+$('#portfolio-btn').addEventListener('click', renderPortfolio);
+$('#srv-add').addEventListener('click', addServerAlert);
+$('#ch-save').addEventListener('click', saveChannels);
+$('#ch-test').addEventListener('click', testChannels);
+for (const sel of ['#ch-webhook', '#ch-discord', '#ch-slack', '#ch-tg-token', '#ch-tg-chat']) {
+  $(sel).addEventListener('input', () => {
+    $(sel).dataset.touched = '1';
+  });
+}
 $('#log-toggle').addEventListener('click', () => {
   state.logScale = !state.logScale;
   $('#log-toggle').classList.toggle('active', state.logScale);
@@ -3269,6 +3627,8 @@ $('#chart-type').value = state.chartType;
 $('#sessions-toggle').classList.toggle('active', state.sessions);
 $('#vp-toggle').classList.toggle('active', Boolean(state.volumeProfile));
 $('#log-toggle').classList.toggle('active', Boolean(state.logScale));
+$('#patterns-toggle').classList.toggle('active', Boolean(state.showPatterns));
+$('#levels-toggle').classList.toggle('active', Boolean(state.showLevels));
 try {
   const note = sessionStorage.getItem('opencandle-import-note');
   if (note) {

@@ -10,12 +10,11 @@ The next release is about the rough edges a new user hits in the first ten minut
 
 - [ ] A mobile layout: the sidebar collapses today, but the chart, the tool rail and the order buttons do not reflow for a phone
 - [ ] Linked crosshair and synchronised zoom across the four panes
-- [ ] A saved-drawings export that can be re-imported on another machine, so a layout is not trapped in one browser profile
 - [ ] A second pass on the token security panel's chain coverage, and a clear "not checkable" state for tokens with no pair
 
 ## Next
 
-- [ ] Parallel channels and pitchforks in the drawing rail
+- [ ] Pitchforks in the drawing rail
 - [ ] More aggregate-trade history for tick replay, from a provider that actually serves it
 - [ ] Optional authentication for people who want to bind the server to a LAN address instead of loopback
 - [ ] A published package, so install is one command instead of a clone
@@ -23,7 +22,6 @@ The next release is about the rough edges a new user hits in the first ten minut
 ## Later, if it earns its place
 
 - [ ] A second locale for the interface itself (the README is in seven languages; the UI is English and Arabic)
-- [ ] Workspace-level persistence behind an opt-in flag, with the file you can read and back up
 - [ ] A plugin surface for indicators, if the script runner stops being enough for real users
 
 ## Not planned

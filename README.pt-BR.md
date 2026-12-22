@@ -6,10 +6,10 @@ _This translation may lag the English [README](README.md): the measurements, the
 
 **Gráficos de candles, replay de barras e paper trading num só página local, auto-hospedada. Sem conta, sem chave de API e nada para instalar além do Node.**
 
-[![version](https://img.shields.io/badge/version-0.4.0-2ea44f)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.5.0-2ea44f)](CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-169%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-223%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
@@ -34,7 +34,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 
 Abra <http://localhost:8787>. É a instalação inteira: Node 20 ou superior, sem etapa de `npm install`, sem dependência para baixar. O servidor usa só a biblioteca padrão do Node e o front end é ES modules puros.
 
-**Sem Node?** Baixe [`dist/opencandle.html`](dist/opencandle.html) (403 KB) e dê dois cliques. Esse arquivo único é o app inteiro: ele fala direto com as APIs públicas das exchanges, sem servidor, sem instalação e sem conta.
+**Sem Node?** Baixe [`dist/opencandle.html`](dist/opencandle.html) (512 KB) e dê dois cliques. Esse arquivo único é o app inteiro: ele fala direto com as APIs públicas das exchanges, sem servidor, sem instalação e sem conta.
 
 | Variável | Padrão | O que faz |
 | --- | --- | --- |
@@ -72,6 +72,13 @@ Abra <http://localhost:8787>. É a instalação inteira: Node 20 ou superior, se
 | 📡 | **Atualizações ao vivo** | Server-Sent Events: o servidor segura o socket da exchange e repassa cada candle fechado ou em formação, então o navegador nunca fala direto com uma exchange. |
 | 🗂️ | **Lista de acompanhamento e comparação** | Os símbolos que te interessam com preço ao vivo e variação de 24h, mais um overlay de comparação que troca o eixo de preço para percentual. |
 
+### Novidades na 0.5.0
+
+- **Alertas com a aba fechada:** o servidor confere os alertas a cada minuto e envia para Telegram, Discord, Slack ou qualquer webhook HTTPS, de graça e sem conta.
+- **Padrões de candle e níveis:** 17 padrões (engolfo, martelo, estrelas, soldados...) e suporte e resistência automáticos a partir de topos e fundos confirmados.
+- **Scripts isolados:** seus indicadores e estratégias rodam num Web Worker sem acesso à página, ao armazenamento ou à rede, e param após 1,5 s.
+- **Screener ampliado:** amplitude do mercado e mapa de correlação de até 20 símbolos, e **visão de todas as contas de papel** pelo preço atual.
+
 ### Novidades na 0.4.0
 
 - **Backtests mais robustos:** walk-forward (otimiza no início do histórico e testa a melhor configuração no resto), Monte Carlo com 1.000 reordenações das operações e a mesma estratégia nos 30 pares mais negociados ou na sua lista de uma vez.
@@ -99,7 +106,7 @@ Cada número abaixo foi medido no código deste repositório, na máquina indica
 | Carregar a página até o gráfico desenhado | **776 ms** (mediana de 5) | Chrome headless, do início da navegação até o rótulo do provedor (`Binance · BTCUSDT`) aparecer no cabeçalho, ou seja, dados chegaram e o gráfico desenhou |
 | Os 31 indicadores, 1.000 barras | **3,0 ms** | uma passagem de `computeIndicator` sobre todos os indicadores nas mesmas 1.000 barras, mediana de 20 passagens, no Node |
 | Indicador mais lento | **Ichimoku, 0,50 ms** | mesma execução; depois ADX/DMI com 0,46 ms e Keltner com 0,32 ms |
-| Suíte de testes | **169 testes, 1090 ms** | `npm test`, a própria medição do test runner do Node |
+| Suíte de testes | **223 testes, 3097 ms** | `npm test`, a própria medição do test runner do Node |
 | Build de arquivo único | **276.828 bytes** | `stat dist/opencandle.html`, gerado por `npm run build` |
 | Código | **6.978 linhas de JS**, 531 de CSS, 256 de HTML, 804 de testes | `wc -l` sobre `public/`, `lib/`, `server.js` e `build.mjs`; testes contados à parte |
 | Dependências de execução | **0** | `package.json` não tem `dependencies` nem `devDependencies`; não existe etapa de `npm install` |
@@ -219,7 +226,7 @@ A suíte é o contrato:
 npm test
 ```
 
-169 testes, sem framework para instalar, cerca de um segundo. Se você adicionar um indicador, adicione o teste dele ao lado dos outros e mantenha a propriedade de não olhar o futuro. Se mexer num provedor, num parser ou num veredito, existe um teste que vai dizer o que você quebrou.
+223 testes, sem framework para instalar, cerca de três segundos. Se você adicionar um indicador, adicione o teste dele ao lado dos outros e mantenha a propriedade de não olhar o futuro. Se mexer num provedor, num parser ou num veredito, existe um teste que vai dizer o que você quebrou.
 
 Regras da casa: zero dependências de execução (só a biblioteca padrão), sem etapa de build para o servidor, uma funcionalidade por pull request, e os números deste README são medidos de novo no mesmo pull request se você mudar o que eles medem. Veja [CONTRIBUTING.md](CONTRIBUTING.md).
 

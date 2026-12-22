@@ -559,3 +559,13 @@ main {
 .sc-table th { cursor: pointer; color: var(--muted); font-weight: 500; }
 #sc-results { max-height: 420px; overflow: auto; margin-top: 8px; }
 #vp-toggle.active { color: var(--text); border-color: var(--accent, #f0b90b); }
+
+/* --- patterns, server alerts, correlation, portfolio ---------------------- */
+#patterns-toggle.active, #levels-toggle.active, #log-toggle.active { color: var(--text); border-color: var(--accent, #f0b90b); }
+#srv-channels { margin: 8px 0; font-size: 11.5px; }
+#srv-channels summary { cursor: pointer; color: var(--muted); }
+#portfolio-btn { width: 100%; margin-top: 6px; }
+.corr-table { border-collapse: collapse; font-size: 10px; margin-top: 8px; }
+.corr-table th, .corr-table td { padding: 3px 4px; text-align: center; white-space: nowrap; }
+.corr-table th { color: var(--muted); font-weight: 500; }
+#sc-corr-out { overflow: auto; max-height: 420px; }

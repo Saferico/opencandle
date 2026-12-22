@@ -4,7 +4,7 @@
 // module with no DOM access, so the same file runs in the browser and in Node.
 
 import { sma, ema, rsi, macd, bollinger, donchian, supertrend, atr } from './indicators.js';
-import { SCRIPT_HELPERS } from './scripts.js';
+import { runSignalScript, checkSignals } from './scripts.js';
 
 const closes = (candles) => candles.map((c) => c.c);
 
@@ -110,46 +110,8 @@ function signals(data, { ema, rsi }) {
   });
 }`;
 
-const HELPERS = { ...SCRIPT_HELPERS, sma, ema, rsi, macd, bollinger, donchian, supertrend, atr };
-
-function runSignalScript(source, candles) {
-  if (typeof source !== 'string' || !source.trim()) return { ok: false, error: 'the strategy script is empty' };
-  const data = {
-    open: candles.map((c) => c.o),
-    high: candles.map((c) => c.h),
-    low: candles.map((c) => c.l),
-    close: candles.map((c) => c.c),
-    volume: candles.map((c) => c.v),
-    time: candles.map((c) => c.t),
-  };
-  let fn;
-  try {
-    const factory = new Function('data', 'helpers', `"use strict";\n${source}\n;return typeof signals === "function" ? signals : null;`);
-    fn = factory(data, HELPERS);
-  } catch (err) {
-    return { ok: false, error: `the script did not load: ${err.message}` };
-  }
-  if (typeof fn !== 'function') return { ok: false, error: 'the script must define function signals(data, helpers) { ... }' };
-  let raw;
-  try {
-    raw = fn(data, HELPERS);
-  } catch (err) {
-    return { ok: false, error: `signals threw: ${err.message}` };
-  }
-  return checkSignals(raw, candles.length, 'signals()');
-}
-
-function checkSignals(raw, n, who) {
-  if (!Array.isArray(raw) || raw.length !== n) return { ok: false, error: `${who} must return an array of exactly ${n} values` };
-  const out = new Array(n);
-  for (let i = 0; i < n; i++) {
-    const v = raw[i];
-    if (v == null) out[i] = null;
-    else if (v === 1 || v === -1 || v === 0) out[i] = v;
-    else return { ok: false, error: `${who} returned ${String(v)} at bar ${i}; use 1, -1, 0 or null` };
-  }
-  return { ok: true, signals: out };
-}
+// runSignalScript and checkSignals live in scripts.js, so the script worker and
+// this module check a strategy's signals the same way.
 
 function resolveParams(def, given) {
   const out = { ...def.defaults };
@@ -178,8 +140,13 @@ function validateCandles(candles) {
   return null;
 }
 
+/**
+ * Signals come from, in this order: `signals` (an array already computed, for
+ * example by a script run in the sandbox; checked like a script's result),
+ * `script` (a strategy script run on this thread), or the built-in `strategy`.
+ */
 export function runBacktest(candles, {
-  strategy = 'maCross', params = {}, script = null, capital = 10000, feeRate = 0.001, slippage = 0.0005,
+  strategy = 'maCross', params = {}, script = null, signals: given = null, capital = 10000, feeRate = 0.001, slippage = 0.0005,
   sizePct = 100, allowShort = false, stopLossPct = null, takeProfitPct = null, startIndex = 0,
 } = {}) {
   const bad = validateCandles(candles);
@@ -198,7 +165,11 @@ export function runBacktest(candles, {
   if (takeProfitPct != null && !(takeProfitPct > 0)) return { ok: false, error: 'take profit must be a positive percent' };
 
   let signals;
-  if (script != null) {
+  if (given != null) {
+    const res = checkSignals(given, candles.length, 'signals', 'be');
+    if (!res.ok) return res;
+    signals = res.signals;
+  } else if (script != null) {
     const res = runSignalScript(script, candles);
     if (!res.ok) return res;
     signals = res.signals;
@@ -383,7 +354,7 @@ const MAX_COMBOS = 400;
 export function optimize(candles, { strategy, grid, ...rest } = {}) {
   const def = STRATEGIES[strategy];
   if (!def) return { ok: false, error: `unknown strategy "${strategy}"` };
-  if (rest.script != null) return { ok: false, error: 'the optimizer works on built-in strategies only' };
+  if (rest.script != null || rest.signals != null) return { ok: false, error: 'the optimizer works on built-in strategies only' };
   const keys = Object.keys(grid || {});
   if (!keys.length) return { ok: false, error: 'the grid is empty' };
   for (const k of keys) {
@@ -460,7 +431,7 @@ export function walkForward(candles, { strategy, grid, params = {}, splitPct = 7
   const bad = validateCandles(candles);
   if (bad) return { ok: false, error: bad };
   if (!(Number.isFinite(splitPct) && splitPct > 0 && splitPct < 100)) return { ok: false, error: 'the split must be between 0 and 100%' };
-  if (rest.script != null) return { ok: false, error: 'walk-forward works on built-in strategies only' };
+  if (rest.script != null || rest.signals != null) return { ok: false, error: 'walk-forward works on built-in strategies only' };
   delete rest.startIndex; // the split decides where the out-of-sample run starts
   const n = candles.length;
   const splitIndex = Math.floor((n * splitPct) / 100);

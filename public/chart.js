@@ -170,6 +170,16 @@ export class Chart {
     this.alerts = Array.isArray(list) ? list : [];
   }
 
+  /** Candlestick patterns to mark: [{ index, name, bias }]. */
+  setPatterns(list) {
+    this.patterns = Array.isArray(list) ? list : [];
+  }
+
+  /** Automatic support and resistance levels: [{ price, kind, touches }]. */
+  setLevels(list) {
+    this.levels = Array.isArray(list) ? list : [];
+  }
+
   /** Backtest result to mark on the chart: entries, exits and the line between them. */
   setBacktest(result) {
     this.backtest = result && Array.isArray(result.trades) ? result : null;
@@ -542,6 +552,8 @@ export class Chart {
     this.drawOverlays(L, range);
     this.drawCompares(L, range);
     this.drawSubPanes(L);
+    this.drawLevels(L, range);
+    this.drawPatterns(L, range);
     this.drawBacktest(L, range);
     this.drawDrawings(L, range);
     this.drawAlerts(L, range);
@@ -1011,6 +1023,72 @@ export class Chart {
       ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillText(`POC ${formatPrice(vp.poc)}`, L.plotX1 - width, y - 3);
     }
+    ctx.restore();
+  }
+
+  /** Short pattern names above (bearish) or below (bullish) the bar they formed on. */
+  drawPatterns(L, range) {
+    if (!this.patterns || !this.patterns.length) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    const short = {
+      doji: 'Doji', hammer: 'Ham', hangingMan: 'HM', invertedHammer: 'IH', shootingStar: 'SS',
+      bullishEngulfing: 'BuE', bearishEngulfing: 'BeE', piercingLine: 'PL', darkCloudCover: 'DC',
+      bullishHarami: 'BuH', bearishHarami: 'BeH', tweezerBottom: 'TB', tweezerTop: 'TT',
+      morningStar: 'MS', eveningStar: 'ES', threeWhiteSoldiers: '3WS', threeBlackCrows: '3BC',
+    };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    const limit = this.replayIndex != null ? this.replayIndex : Infinity;
+    const stacked = new Map();
+    for (const p of this.patterns) {
+      if (p.index < L.start || p.index >= L.end || p.index > limit) continue;
+      if (p.bias === 'neutral' && L.barW < 6) continue;
+      const bar = this.candles[p.index];
+      if (!bar) continue;
+      const n = stacked.get(p.index) || 0;
+      stacked.set(p.index, n + 1);
+      const x = this.xForIndex(p.index, L);
+      const label = short[p.name] || p.name;
+      if (p.bias === 'bear') {
+        ctx.fillStyle = 'rgba(239,83,80,0.95)';
+        ctx.fillText(label, x, this.yForPrice(bar.h, L, range) - 6 - n * 10);
+      } else {
+        ctx.fillStyle = p.bias === 'bull' ? 'rgba(38,166,154,0.95)' : 'rgba(139,151,168,0.9)';
+        ctx.fillText(label, x, this.yForPrice(bar.l, L, range) + 12 + n * 10);
+      }
+    }
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
+
+  /** Support (green) and resistance (red) levels, thicker for more touches. */
+  drawLevels(L, range) {
+    if (!this.levels || !this.levels.length) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    for (const level of this.levels) {
+      const y = this.yForPrice(level.price, L, range);
+      const support = level.kind === 'support';
+      ctx.strokeStyle = support ? 'rgba(38,166,154,0.55)' : 'rgba(239,83,80,0.55)';
+      ctx.lineWidth = Math.min(4, 1 + (level.touches || 1) / 3);
+      ctx.beginPath();
+      ctx.moveTo(L.plotX0, y);
+      ctx.lineTo(L.plotX1, y);
+      ctx.stroke();
+      ctx.fillStyle = support ? 'rgba(38,166,154,0.95)' : 'rgba(239,83,80,0.95)';
+      ctx.fillText(`${support ? 'S' : 'R'} ${formatPrice(level.price)} ×${level.touches}`, L.plotX0 + 6, y - 4);
+    }
+    ctx.lineWidth = 1;
     ctx.restore();
   }
 

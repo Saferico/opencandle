@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getSecurity } from './lib/security.js';
+import { createAlertEngine } from './lib/alert-engine.js';
 import {
   INTERVALS,
   PROVIDERS,
@@ -70,6 +71,11 @@ function json(res, status, body) {
   res.end(payload);
 }
 
+// The script sandbox's worker gets its own policy: it may load this server's
+// modules and run new Function, and nothing else (no fetch, no import() from
+// elsewhere, no fonts). A second wall behind the worker's own lockdown.
+const WORKER_CSP = "default-src 'none'; script-src 'self' 'unsafe-eval'";
+
 async function serveStatic(res, pathname) {
   const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
   const filePath = path.join(PUBLIC_DIR, rel);
@@ -84,6 +90,7 @@ async function serveStatic(res, pathname) {
       'content-type': MIME[path.extname(filePath)] || 'application/octet-stream',
       'cache-control': 'no-cache',
       'content-length': body.length,
+      ...(rel === 'script-worker.js' ? { 'content-security-policy': WORKER_CSP } : {}),
     });
     res.end(body);
   } catch {
@@ -241,6 +248,73 @@ async function handleSymbols(url, res) {
   }
 }
 
+// Server alerts are checked here, every minute, with the tab closed or open.
+const alertEngine = createAlertEngine({
+  priceOf: async (symbol) => {
+    const { candles } = await getCandles({ symbol, interval: '1m', limit: 2 });
+    const last = candles[candles.length - 1];
+    return last ? last.c : NaN;
+  },
+});
+alertEngine.start();
+
+/**
+ * Writes must come from this app's own page. A page on another site can send a
+ * simple POST to localhost, but it cannot add a custom header without a CORS
+ * preflight, which this server never approves; the Origin check covers
+ * browsers that send one.
+ */
+function writeAllowed(req) {
+  if (req.headers['x-opencandle'] !== '1') return false;
+  if (!String(req.headers['content-type'] || '').startsWith('application/json')) return false;
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    const host = new URL(origin).host;
+    return host === String(req.headers.host || '');
+  } catch {
+    return false;
+  }
+}
+
+function readBody(req, limit = 16 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new Error('request body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {});
+      } catch {
+        reject(new Error('the body is not JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+async function handleServerAlerts(req, res, url) {
+  if (req.method === 'GET') return json(res, 200, { ...(await alertEngine.list()), ...alertEngine.status() });
+  if (!writeAllowed(req)) return json(res, 403, { error: 'this request did not come from the OpenCandle page' });
+  try {
+    if (url.pathname === '/api/server-alerts' && req.method === 'POST') return json(res, 200, { alert: await alertEngine.add(await readBody(req)) });
+    if (url.pathname === '/api/server-alerts' && req.method === 'DELETE') return json(res, 200, { removed: await alertEngine.remove(url.searchParams.get('id') || '') });
+    if (url.pathname === '/api/notify/config' && req.method === 'POST') return json(res, 200, { channels: await alertEngine.configure(await readBody(req)) });
+    if (url.pathname === '/api/notify/test' && req.method === 'POST') return json(res, 200, { results: await alertEngine.test() });
+  } catch (err) {
+    return json(res, 400, { error: err.message });
+  }
+  return json(res, 405, { error: 'method not allowed' });
+}
+
 const server = http.createServer(async (req, res) => {
   if (!hostAllowed(req)) {
     res.writeHead(421, { ...SECURITY_HEADERS, 'content-type': 'text/plain; charset=utf-8' }).end('unexpected host');
@@ -248,6 +322,7 @@ const server = http.createServer(async (req, res) => {
   }
   const url = new URL(req.url, 'http://localhost');
   try {
+    if (url.pathname === '/api/server-alerts' || url.pathname.startsWith('/api/notify/')) return await handleServerAlerts(req, res, url);
     if (url.pathname === '/api/candles') return await handleCandles(url, res);
     if (url.pathname === '/api/stream') return await handleStream(req, res, url);
     if (url.pathname === '/api/symbols') return await handleSymbols(url, res);
