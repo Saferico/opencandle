@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenCandle — self-hosted candlestick charts, replay and paper trading</title>
+<meta name="description" content="A charting workbench you run yourself: 31 indicators, eight chart types, bar replay, paper trading and a token security panel. No account, no API key, no cloud.">
+<link rel="canonical" href="https://saferico.github.io/opencandle/index.html">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="style.css">
+<meta name="color-scheme" content="light dark">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="" width="22" height="22"> OpenCandle</a>
+  <nav class="top-nav">
+    <a href="quickstart.html">Quickstart</a>
+    <a href="architecture.html">Architecture</a>
+    <a href="https://github.com/Saferico/opencandle">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+  <aside class="side">
+    <div class="nav-group"><p class="nav-title">Start</p><ul><li><a href="index.html" class="on" aria-current="page">Overview</a></li><li><a href="quickstart.html">Quickstart</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="architecture.html">Architecture</a></li><li><a href="comparison.html">Comparison</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="roadmap.html">Roadmap</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Project</p><ul><li><a href="contributing.html">Contributing</a></li><li><a href="security.html">Security</a></li><li><a href="code-of-conduct.html">Code of conduct</a></li></ul></div>
+    <p class="side-note">MIT licensed. No account, no API key, no cloud.</p>
+  </aside>
+  <main class="content">
+    <article class="md">
+<h1 id="opencandle">OpenCandle<a class="anchor" href="#opencandle" aria-label="Link to this section">#</a></h1>
+<p><strong>English</strong> · <a href="https://github.com/Saferico/opencandle/blob/main/README.ar.md" rel="noopener">العربية</a> · <a href="https://github.com/Saferico/opencandle/blob/main/README.zh-CN.md" rel="noopener">中文</a> · <a href="https://github.com/Saferico/opencandle/blob/main/README.es.md" rel="noopener">Español</a> · <a href="https://github.com/Saferico/opencandle/blob/main/README.ja.md" rel="noopener">日本語</a> · <a href="https://github.com/Saferico/opencandle/blob/main/README.ko.md" rel="noopener">한국어</a> · <a href="https://github.com/Saferico/opencandle/blob/main/README.pt-BR.md" rel="noopener">Português (BR)</a></p>
+<p><strong>Self-hosted candlestick charts, bar replay and paper trading in one local page, with no account, no API key and nothing to install but Node.</strong></p>
+<p><a href="https://github.com/Saferico/opencandle/releases/tag/v0.4.0" rel="noopener"><img src="https://img.shields.io/badge/version-0.4.0-2ea44f" alt="version" loading="lazy"></a> <a href="https://saferico.github.io/opencandle/" rel="noopener"><img src="https://img.shields.io/badge/docs-saferico.github.io%2Fopencandle-1f6feb" alt="docs" loading="lazy"></a> <a href="https://github.com/Saferico/opencandle/actions/workflows/ci.yml" rel="noopener"><img src="https://github.com/Saferico/opencandle/actions/workflows/ci.yml/badge.svg" alt="CI" loading="lazy"></a> <img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="license" loading="lazy"> <img src="https://img.shields.io/badge/node-%E2%89%A520-339933" alt="node" loading="lazy"> <img src="https://img.shields.io/badge/tests-169%20passing-2ea44f" alt="tests" loading="lazy"> <img src="https://img.shields.io/badge/dependencies-0-2ea44f" alt="dependencies" loading="lazy"> <img src="https://img.shields.io/badge/PRs-welcome-2ea44f" alt="PRs" loading="lazy"></p>
+<p><img src="assets/hero.gif" alt="OpenCandle running: a BTCUSDT 1h chart with Bollinger Bands, VWAP, RSI and MACD, a trendline and a zone drawn on it, then bar replay started and a paper buy filled at the revealed bar while the paper account panel updates" loading="lazy"></p>
+<p><a href="assets/demo.mp4">▶ demo.mp4</a> · 24.2 s · 1280x800 · H.264 · no audio <a href="https://saferico.github.io/opencandle/" rel="noopener">📖 Documentation</a> · <a href="comparison.html">⚖ Comparison with the alternatives</a> · <a href="https://github.com/Saferico/opencandle/releases" rel="noopener">📦 Releases</a></p>
+<p><em>Recorded from the running app, frame by frame, not mocked up: indicators on, drawings placed, bar replay started, a paper order filled during the replay.</em></p>
+<h2 id="why-this-exists">Why this exists<a class="anchor" href="#why-this-exists" aria-label="Link to this section">#</a></h2>
+<p>TradingView is excellent and most people start there. But the parts a trader actually uses every day sit behind an account, a plan, and someone else's server. And the thing you need before buying a small token, the contract behind the ticker, is in a different tab, behind a different product.</p>
+<p>OpenCandle is the version you keep. One command starts a local server, your browser draws the chart from public exchange candles, and the token's contract checks sit in the same window as the chart you are about to trade off. Nothing leaves your machine except the candle requests themselves.</p>
+<h2 id="install">Install<a class="anchor" href="#install" aria-label="Link to this section">#</a></h2>
+<pre class="code"><code class="language-bash">git clone https://github.com/Saferico/opencandle.git &amp;&amp; cd opencandle &amp;&amp; npm start</code></pre>
+<p>Open <a href="http://localhost:8787" rel="noopener">http://localhost:8787</a>. That is the whole setup: Node 20 or newer, no <code>npm install</code> step, no dependencies to download. The server uses only the Node standard library and the front end is plain ES modules.</p>
+<p><strong>No Node?</strong> Open <a href="https://saferico.github.io/opencandle/opencandle.html" rel="noopener">https://saferico.github.io/opencandle/opencandle.html</a>, or download <a href="opencandle.html"><code>dist/opencandle.html</code></a> (403 KB) and double-click it. That single file is the whole app: it talks to the public exchange APIs directly from the page, with no server, no install and no account.</p>
+<div class="table-wrap"><table><thead><tr><th>Variable</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>PORT</code></td><td><code>8787</code></td><td>Port the server listens on</td></tr>
+<tr><td><code>HOST</code></td><td><code>127.0.0.1</code></td><td>Bind address. Keep it on loopback unless you put your own auth in front</td></tr>
+<tr><td><code>OPENCANDLE_AUDIT_ENGINE</code></td><td>unset</td><td>Command for a local <a href="https://github.com/Saferico/saferico-audit-mcp" rel="noopener">saferico-audit-mcp</a> binary, if you have one</td></tr>
+</tbody></table></div>
+<h2 id="what-it-looks-like">What it looks like<a class="anchor" href="#what-it-looks-like" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Screenshot</th><th>What it shows</th></tr></thead><tbody>
+<tr><td><img src="assets/chart.png" width="420" alt="Chart with overlays, indicators and drawings"></td><td><strong>The chart.</strong> BTCUSDT 1h from Binance with SMA, EMA, Bollinger Bands and VWAP over the price, RSI and MACD in their own panes, a trendline, a ray, a zone, a measured move and a horizontal level drawn on it, a long paper position marked at its entry, and the crosshair readout in the top left. Everything here is computed in the browser from public candles.</td></tr>
+<tr><td><img src="assets/replay.png" width="420" alt="Bar replay with the future hidden and a trade log"></td><td><strong>Bar replay.</strong> The header badge reads <code>replay</code>, the status line reads <code>bar 691 / 800</code>, and everything to the right of the last revealed candle is hidden. Two paper orders were filled at revealed bars; the trade log on the right shows each side, size, fill price, fee and the bar it happened on.</td></tr>
+<tr><td><img src="assets/paper.png" width="420" alt="Paper account panel with an open position"></td><td><strong>Paper trading.</strong> A virtual 10,000 USDT account per symbol: equity, cash, open position, average entry, unrealised and realised P&amp;L, fees paid, net P&amp;L. Orders fill at the last visible close with a 0.1% fee per side.</td></tr>
+<tr><td><img src="assets/security.png" width="420" alt="Token security panel for PEPEUSDT showing a caution verdict"></td><td><strong>The token security panel.</strong> PEPEUSDT, verdict <code>Caution</code>, and ten checks underneath it (honeypot, buy and sell tax, owner privileges, mint authority, top holders, LP locked, contract verified, pair age, liquidity), each row naming the source that answered. The panel stamps the verdict on the chart itself.</td></tr>
+<tr><td><img src="assets/split.png" width="420" alt="Four panes on one screen"></td><td><strong>Four panes.</strong> BTCUSDT 1h, ETHUSDT 15m, SOLUSDT 4h and BTCUSDT 1d at once, each with its own indicators, drawings, alerts and paper account. The focused pane drives the tool rail, the order buttons and replay.</td></tr>
+<tr><td><img src="assets/script.png" width="420" alt="A custom indicator written in the Script tab"></td><td><strong>Custom indicators.</strong> A nine-line script, <code>EMA spread (9-21)</code>, added from the Script tab and drawn in its own pane under the chart, exactly like a built-in one.</td></tr>
+<tr><td><img src="assets/book.png" width="420" alt="Order book with ten levels a side"></td><td><strong>Order book.</strong> Ten levels a side with size bars, best bid and ask and the spread, from the same public provider chain as the candles, refreshed every two seconds while the tab is open.</td></tr>
+<tr><td><img src="assets/arabic.png" width="420" alt="The whole interface flipped right to left in Arabic"></td><td><strong>Arabic.</strong> One click flips the entire interface right to left: layout, panels, tool rail, axis labels and dates. English and Arabic are both remembered in the browser.</td></tr>
+</tbody></table></div>
+<h2 id="what-is-in-it">What is in it<a class="anchor" href="#what-is-in-it" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th></th><th>Feature</th><th>Detail</th></tr></thead><tbody>
+<tr><td>📈</td><td><strong>Eight chart types</strong></td><td>Candlesticks, Heikin Ashi, OHLC bars, Renko, Point &amp; Figure, line, area and baseline, all on the same timeline so drawings, alerts and replay stay put.</td></tr>
+<tr><td>🧮</td><td><strong>31 indicators and a volume profile</strong></td><td>SMA, EMA, DEMA, TEMA, VWMA, Hull MA, Bollinger, Keltner, Donchian, Ichimoku, Supertrend, Parabolic SAR, VWAP (daily reset), pivot points and ZigZag over the price; RSI, Stochastic RSI, MACD, ATR, Stochastic, ADX/DMI, CCI, Williams %R, OBV, MFI, Aroon, TRIX, Ultimate Oscillator, Chaikin Money Flow, ROC and Momentum in their own panes. A volume-by-price profile of the bars in view, with point of control and 70% value area. Each with its own parameters and colour, computed with no look-ahead.</td></tr>
+<tr><td>✏️</td><td><strong>Thirteen drawing tools</strong></td><td>Trendline, ray, horizontal level, vertical line, rectangle zone, Fibonacci retracement, measured move, arrow, ellipse, text note, freehand, parallel channel and a long/short position box that shows target, stop, both in percent and the risk:reward ratio, with a draggable stop. Saved per symbol and timeframe in your browser.</td></tr>
+<tr><td>⏯️</td><td><strong>Bar and tick replay</strong></td><td>Step through history one bar at a time with the future hidden, or replay the actual trades the exchange still serves (8,000 aggregate trades per load) one trade at a time, applied to the forming candle.</td></tr>
+<tr><td>💰</td><td><strong>Paper trading</strong></td><td>10,000 USDT per symbol, market, limit and stop orders, stop loss and take profit on an order or on the open position, all drawn on the chart. Pending orders fill when a later bar touches them (at the open on a gap), live, in bar replay and in tick replay. 0.1% fee per side, one net position, no leverage, a trade log and a reset that asks twice. There is no code path that could place a real order.</td></tr>
+<tr><td>🧪</td><td><strong>Strategy backtester</strong></td><td>Six built-in strategies (MA cross, RSI mean reversion, MACD cross, Bollinger reversion, Donchian breakout, Supertrend) or your own <code>signals()</code> script, with fee, slippage, position size, shorts, stop loss and take profit. A signal on a close fills at the next bar's open. Net profit against buy &amp; hold, max drawdown, win rate, profit factor, Sharpe, exposure, an equity curve, every trade marked on the chart, CSV export, and a grid optimizer over two parameters.</td></tr>
+<tr><td>🧭</td><td><strong>Robust backtests</strong></td><td>Walk-forward: optimize on the first part of the history, then test the winner on the part it never saw, with a degradation score. Monte Carlo: 1,000 reshuffles of the trades for a range of final equity, drawdown and the chance of ending at a loss. Run the same strategy on the 30 most traded pairs or the watchlist in one click and see where it beats buy &amp; hold.</td></tr>
+<tr><td>🔎</td><td><strong>Screener</strong></td><td>The 30 most traded USDT pairs (stablecoins and leveraged tokens left out) or your watchlist, on any timeframe: price, change, RSI, volume against its average, ATR %, trend, and filters for oversold, overbought, MACD crosses, 20-bar breakouts, golden and death crosses and volume spikes. Click a row to open it.</td></tr>
+<tr><td>🛡️</td><td><strong>Token security panel</strong></td><td>DexScreener, GoPlus and honeypot.is, asked about the contract behind the ticker, matched to the chart by price rather than by ticker alone. Four possible verdicts, <code>unknown</code> never filled in with a guess.</td></tr>
+<tr><td>🖼️</td><td><strong>Share card</strong></td><td>One click writes a 1200×630 PNG of the chart as it stands, with the verdict printed on it.</td></tr>
+<tr><td>📤</td><td><strong>Export and workspaces</strong></td><td>Drawings as JSON, trades and backtests as CSV, and the whole workspace (settings, drawings, alerts, watchlist, scripts, paper accounts) in one file you can import in another browser. Imported scripts arrive switched off until you read them.</td></tr>
+<tr><td>📐</td><td><strong>Log scale and app install</strong></td><td>A logarithmic price axis for long histories, and an installable app (PWA) whose window opens without a network.</td></tr>
+<tr><td>🔔</td><td><strong>Alerts</strong></td><td>A price level, an indicator level, or the price crossing a drawing (horizontal level, trendline, ray, channel or zone, from the bell in the Objects tab), with a toast and a desktop notification, live or during replay.</td></tr>
+<tr><td>⌨️</td><td><strong>Keyboard-first</strong></td><td>One key per drawing tool (<code>T</code>, <code>R</code>, <code>H</code>, <code>V</code>, <code>B</code>, <code>F</code>, <code>M</code>, <code>A</code>, <code>E</code>, <code>X</code>, <code>P</code>, <code>C</code>, <code>L</code>), <code>Delete</code> to remove, <code>Ctrl+Z</code> / <code>Ctrl+Shift+Z</code> to undo and redo drawings, <code>Esc</code> to cancel, arrows to pan, wheel to zoom.</td></tr>
+<tr><td>📡</td><td><strong>Live updates</strong></td><td>Server-Sent Events: the server holds the exchange socket and relays each closed or forming candle, so the browser never talks to an exchange directly.</td></tr>
+<tr><td>🗂️</td><td><strong>Watchlist and compare</strong></td><td>The symbols you care about with live price and 24h change, plus a compare overlay that switches the price axis to percent.</td></tr>
+</tbody></table></div>
+<h2 id="measured-numbers">Measured numbers<a class="anchor" href="#measured-numbers" aria-label="Link to this section">#</a></h2>
+<p>Every number below was measured on the code in this repository, on the machine named under the table. Nothing here is an estimate.</p>
+<div class="table-wrap"><table><thead><tr><th>What</th><th>Number</th><th>How it was measured</th></tr></thead><tbody>
+<tr><td>Server cold start</td><td><strong>71.8 ms</strong> (median of 5)</td><td><code>node server.js</code> in an empty process; the timer stops when <code>/api/meta</code> first answers <code>200</code></td></tr>
+<tr><td>1,000 candles over HTTP</td><td><strong>127 ms</strong>, 82.7 KB</td><td><code>GET /api/candles?symbol=BTCUSDT&amp;interval=1h&amp;limit=1000</code> from localhost, median of 5 warm requests; the first, cold request took 639 ms</td></tr>
+<tr><td>Page load to a drawn chart</td><td><strong>274 ms</strong> (median of 5)</td><td>headless Chrome, timer from navigation start until the provider label (<code>Binance · BTCUSDT</code>) appears in the header, so data has arrived and the chart has drawn</td></tr>
+<tr><td>All 31 indicators, 1,000 bars</td><td><strong>2.17 ms</strong></td><td>one pass of <code>computeIndicator</code> over every indicator on the same 1,000 bars, median of 20 passes, in Node</td></tr>
+<tr><td>Slowest single indicator</td><td><strong>Stochastic RSI, 0.76 ms</strong></td><td>same run; next are pivot points at 0.68 ms and Ichimoku at 0.34 ms</td></tr>
+<tr><td>Test suite</td><td><strong>169 tests, 1,267 ms</strong></td><td><code>npm test</code>, the Node test runner's own timing</td></tr>
+<tr><td>Single-file build</td><td><strong>412,747 bytes</strong></td><td><code>stat dist/opencandle.html</code>, produced by <code>npm run build</code></td></tr>
+<tr><td>Code</td><td><strong>9,966 lines of JS</strong>, 561 CSS, 342 HTML, 2,481 of tests</td><td><code>wc -l</code> over <code>public/</code>, <code>lib/</code>, <code>server.js</code> and <code>build.mjs</code>; tests counted separately</td></tr>
+<tr><td>Runtime dependencies</td><td><strong>0</strong></td><td><code>package.json</code> has no <code>dependencies</code> and no <code>devDependencies</code>; there is no <code>npm install</code> step</td></tr>
+</tbody></table></div>
+<p>Machine: one vCPU on an Intel Xeon 6975P-C, 2 GB RAM, Linux, Node 22.24.0. The two network numbers depend on the exchange answering, not on the app: from a different network they will be different, and from this network Binance answers <code>451</code>, so the request was served by the next provider in the chain.</p>
+<p>Every row above is reproduced by <code>node scripts/measure.mjs</code>, which prints this table; the page-load row needs a Chrome or Chromium binary, and the others need nothing but Node.</p>
+<h2 id="how-it-works">How it works<a class="anchor" href="#how-it-works" aria-label="Link to this section">#</a></h2>
+<p>The diagram below is generated from the module tree by <code>docs/gen-architecture.mjs</code>: the nodes are the files in this repository and the arrows are the imports that actually exist between them. The same graph, with a line count per module, is in <a href="architecture.html">docs/ARCHITECTURE.md</a>.</p>
+<svg class="graph" viewBox="0 0 878 390" role="img" aria-labelledby="graph-title" xmlns="http://www.w3.org/2000/svg">
+<title id="graph-title">Module map: files in this repository and the imports between them, generated from the source</title>
+<path class="edge" d="M636 126 C663 126 663 80 690 80" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C327 195 327 172 466 172" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C439 195 439 218 690 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C439 195 439 264 690 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C327 195 327 264 466 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C215 195 215 195 242 195" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C215 195 215 149 242 149" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C327 195 327 218 466 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C439 195 439 356 690 356" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C439 195 439 172 690 172" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 149 C551 149 551 218 690 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 149 C439 149 439 264 466 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M636 172 C663 172 663 218 690 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 195 C551 195 551 126 690 126" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 195 C439 195 439 126 466 126" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M636 218 C663 218 663 218 690 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M636 264 C663 264 663 218 690 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 241 C439 241 439 126 466 126" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 241 C551 241 551 126 690 126" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<g><rect x="690" y="18" width="170" height="32" rx="6" fill="#47556914" stroke="#475569" stroke-width="1.3"/>
+<text x="775" y="38" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">build.mjs</text></g>
+<g><rect x="690" y="64" width="170" height="32" rx="6" fill="#05966914" stroke="#059669" stroke-width="1.3"/>
+<text x="775" y="84" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">audit-mcp.js</text></g>
+<g><rect x="690" y="110" width="170" height="32" rx="6" fill="#05966914" stroke="#059669" stroke-width="1.3"/>
+<text x="775" y="130" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">providers.js</text></g>
+<g><rect x="466" y="110" width="170" height="32" rx="6" fill="#05966914" stroke="#059669" stroke-width="1.3"/>
+<text x="551" y="130" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">security.js</text></g>
+<g><rect x="18" y="179" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="103" y="199" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">app.js</text></g>
+<g><rect x="242" y="133" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="327" y="153" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">backtest.js</text></g>
+<g><rect x="466" y="156" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="551" y="176" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">chart.js</text></g>
+<g><rect x="242" y="179" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="327" y="199" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">data.js</text></g>
+<g><rect x="690" y="156" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="775" y="176" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">i18n.js</text></g>
+<g><rect x="690" y="202" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="775" y="222" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">indicators.js</text></g>
+<g><rect x="690" y="248" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="775" y="268" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">paper.js</text></g>
+<g><rect x="466" y="202" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="551" y="222" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">screener.js</text></g>
+<g><rect x="466" y="248" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="551" y="268" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">scripts.js</text></g>
+<g><rect x="690" y="294" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="775" y="314" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">sw.js</text></g>
+<g><rect x="690" y="340" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="775" y="360" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">workspace.js</text></g>
+<g><rect x="242" y="225" width="170" height="32" rx="6" fill="#47556914" stroke="#475569" stroke-width="1.3"/>
+<text x="327" y="245" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">server.js</text></g>
+</svg>
+<h2 id="architecture">Architecture<a class="anchor" href="#architecture" aria-label="Link to this section">#</a></h2>
+<p>One process, no dependencies, no build step for the server. The browser owns the pixels; the server owns the network.</p>
+<pre class="code"><code>server.js              HTTP server, static files, candle proxy, SSE live relay
+├── lib/providers.js   Binance → OKX → Bybit → Gate.io → Kraken → Coinbase adapters, symbol search, Yahoo for stocks
+├── lib/security.js    DexScreener + GoPlus + honeypot.is checks, five-minute cache, verdict
+└── lib/audit-mcp.js   optional local saferico-audit-mcp engine over stdio, never downloaded
+
+public/index.html      the whole UI
+├── public/chart.js    canvas engine: candles, panes, axes, crosshair, drawings
+├── public/indicators.js  31 indicators, pure functions, shared with the tests
+├── public/paper.js    paper-trading ledger, no DOM, shared with the tests
+├── public/scripts.js  the custom-indicator runner and its examples
+├── public/data.js     one data shape over the server proxy or a direct exchange call
+├── public/i18n.js     English and Arabic strings
+└── public/app.js      state, data loading, tools, replay, paper trading, book, alerts, split
+
+build.mjs              bundles the above into dist/opencandle.html for the no-Node case
+test/                  node --test suites over indicators, ledger, providers, security, scripts</code></pre>
+<p>Three rules hold the design together:</p>
+<ol>
+<li><strong>The market data path is the server's job.</strong> The browser asks for candles in one shape, and the server decides which public exchange answers. That is why the app keeps working from a country where one exchange is blocked, and why the page never needs a CORS header from an exchange.</li>
+<li><strong>The maths has no DOM.</strong> Indicators and the paper ledger are plain modules, so the browser and the test suite run exactly the same code. Every indicator returns <code>null</code> while warming up and value <code>i</code> only ever reads values <code>0..i</code>; a test asserts that a prefix of the series produces identical values, so no indicator can quietly read the future.</li>
+<li><strong>The single file is generated, not maintained.</strong> <code>npm run build</code> inlines the same sources, so the file you download and the server you run cannot drift apart.</li>
+</ol>
+<h2 id="what-this-is-not">What this is not<a class="anchor" href="#what-this-is-not" aria-label="Link to this section">#</a></h2>
+<p>An honest list, because "TradingView alternative" carries more weight than one repository should.</p>
+<ul>
+<li><strong>The security panel is a first pass, not an audit.</strong> It covers the chains the three APIs cover, it is only as fresh as its five-minute cache, and a clean verdict is not a promise. A token with no pair on DexScreener cannot be checked at all.</li>
+<li><strong>Paper only.</strong> No exchange keys, no signed requests, no real orders.</li>
+<li><strong>No accounts and no cloud sync.</strong> Drawings and paper accounts live in your browser's <code>localStorage</code>; clearing site data clears them.</li>
+<li><strong>Four panes at most</strong>, with no linked crosshair and no synchronised zoom between them.</li>
+<li><strong>A basic order book, not a DOM ladder.</strong> Ten levels a side, no heat map, no tape.</li>
+<li><strong>31 indicators and a small script runner, not a marketplace.</strong> No Pine-like language, no community library.</li>
+<li><strong>Tick replay covers only the recent past.</strong> 8,000 aggregate trades per load is minutes to hours depending on the pair, not years.</li>
+<li><strong>Stocks and FX work through Yahoo's public endpoint</strong>, which is unofficial and rate-limits per IP. The single-file build stays crypto-only, because a page opened from disk cannot read Yahoo cross-origin.</li>
+<li><strong>No mobile layout</strong> beyond a collapsible sidebar.</li>
+</ul>
+<h2 id="roadmap">Roadmap<a class="anchor" href="#roadmap" aria-label="Link to this section">#</a></h2>
+<p>Nothing below is claimed as done. This is the order the gaps above would be closed in; the full list, including what is deliberately not planned, is in <a href="roadmap.html">ROADMAP.md</a>.</p>
+<ul>
+<li class="task"><input type="checkbox" disabled> Linked crosshair and synchronised zoom across the four panes</li>
+<li class="task"><input type="checkbox" disabled> Parallel channels and pitchforks in the drawing rail</li>
+<li class="task"><input type="checkbox" disabled> A mobile layout, not just a collapsible sidebar</li>
+<li class="task"><input type="checkbox" disabled> A saved-drawings export that can be re-imported on another machine</li>
+<li class="task"><input type="checkbox" disabled> More aggregate-trade history for tick replay, from a provider that serves it</li>
+<li class="task"><input type="checkbox" disabled> Optional authentication for people who want to bind the server to a LAN address</li>
+</ul>
+<p>A longer guide, with the quickstart, a worked example, the FAQ and troubleshooting, is in <a href="quickstart.html">docs/GUIDE.md</a> and rendered at <a href="https://saferico.github.io/opencandle/quickstart.html" rel="noopener">https://saferico.github.io/opencandle/quickstart.html</a>.</p>
+<h2 id="documentation">Documentation<a class="anchor" href="#documentation" aria-label="Link to this section">#</a></h2>
+<p>The documentation is the markdown in this repository, rendered at <a href="https://saferico.github.io/opencandle/" rel="noopener">https://saferico.github.io/opencandle/</a>. <code>node docs/gen-site.mjs</code> builds it from these same files, so the site cannot drift from the repository, and CI fails if the committed <code>site/</code> is out of date.</p>
+<div class="table-wrap"><table><thead><tr><th>Page</th><th>What is in it</th></tr></thead><tbody>
+<tr><td><a href="https://saferico.github.io/opencandle/" rel="noopener">Overview</a></td><td>This page</td></tr>
+<tr><td><a href="quickstart.html">Quickstart</a></td><td>Install, the first two minutes, a worked replay example, the FAQ, troubleshooting</td></tr>
+<tr><td><a href="architecture.html">Architecture</a></td><td>The module map and line counts, generated from the import statements</td></tr>
+<tr><td><a href="comparison.html">Comparison</a></td><td>The alternatives, with a source for every claim</td></tr>
+<tr><td><a href="roadmap.html">Roadmap</a></td><td>What is next, and what is deliberately not planned</td></tr>
+<tr><td><a href="changelog.html">Changelog</a></td><td>Every release and what changed in it</td></tr>
+<tr><td><a href="contributing.html">Contributing</a></td><td>How to send a change that fits the project</td></tr>
+<tr><td><a href="security.html">Security</a></td><td>Supported versions, scope, and how to report privately</td></tr>
+<tr><td><a href="code-of-conduct.html">Code of conduct</a></td><td>Contributor Covenant 2.1</td></tr>
+</tbody></table></div>
+<h2 id="contributing">Contributing<a class="anchor" href="#contributing" aria-label="Link to this section">#</a></h2>
+<p>The suite is the contract:</p>
+<pre class="code"><code class="language-bash">npm test</code></pre>
+<p>169 tests, no framework to install, about a second. If you add an indicator, add its test next to the others and keep the no-look-ahead property. If you touch a provider, a parser or a verdict, there is a test that will tell you what you broke.</p>
+<p>House rules: zero runtime dependencies (the standard library only), no build step for the server, one feature per pull request, and the README's numbers get re-measured in the same pull request if you change what they measure. See <a href="contributing.html">CONTRIBUTING.md</a>.</p>
+<p>The documentation site in <code>site/</code> is generated: edit the markdown, run <code>npm run site</code>, and commit the output with the change. <code>node scripts/measure.mjs</code> re-measures the table above.</p>
+<h2 id="community">Community<a class="anchor" href="#community" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Docs:</strong> <a href="https://saferico.github.io/opencandle/" rel="noopener">https://saferico.github.io/opencandle/</a> is the documentation, generated from this repository.</li>
+<li><strong>Issues:</strong> <a href="https://github.com/Saferico/opencandle/issues" rel="noopener">https://github.com/Saferico/opencandle/issues</a> is the place to report a bug, ask a question or propose a feature. There is no Discord, no chat room and no mailing list: this project does not claim a community it does not have.</li>
+<li><strong>Releases:</strong> <a href="https://github.com/Saferico/opencandle/releases" rel="noopener">https://github.com/Saferico/opencandle/releases</a> has every version with its notes, and the changelog explains what changed in each.</li>
+<li><strong>Contributing:</strong> <a href="contributing.html">CONTRIBUTING.md</a> has the rules, and <a href="code-of-conduct.html">CODE_OF_CONDUCT.md</a> (Contributor Covenant 2.1) applies to every issue and pull request.</li>
+<li><strong>Security:</strong> do not open a public issue for a vulnerability. <a href="security.html">SECURITY.md</a> has the private reporting link and the scope.</li>
+</ul>
+<h2 id="license">License<a class="anchor" href="#license" aria-label="Link to this section">#</a></h2>
+<p>MIT. See <a href="https://github.com/Saferico/opencandle/blob/main/LICENSE" rel="noopener">LICENSE</a>. Copyright (c) 2026 SaferICO.</p>
+<hr>
+<p><strong>Before you trade a token, check the contract.</strong> A clean chart says nothing about the code behind it. <a href="https://saferico.com" rel="noopener">SaferICO</a> reviews token and protocol contracts for the flaws that drain wallets.</p>
+    </article>
+    <nav class="pager">
+  <span></span>
+  <a class="next" href="quickstart.html"><span>Next</span>Quickstart</a>
+</nav>
+    <footer class="foot">
+      <p>Generated from <a href="https://github.com/Saferico/opencandle">the repository</a> by <code>node docs/gen-site.mjs</code>.
+      Edit the markdown, not this page. <a href="https://github.com/Saferico/opencandle/blob/main/README.md">Source of this page</a>.</p>
+      <p>OpenCandle is MIT licensed. Before you trade a token, check the contract: <a href="https://saferico.com">SaferICO</a> reviews token and protocol code.</p>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

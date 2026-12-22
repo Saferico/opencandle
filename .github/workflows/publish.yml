@@ -1,0 +1,45 @@
+name: Publish
+
+# Publishes the package to npm when a GitHub release is published, and on
+# demand from the Actions tab. It does nothing else: no tags, no versions, no
+# commits. The version that gets published is the one in package.json, which is
+# the version the release is tagged with.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # npm provenance, signed by GitHub
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - name: Fail early with a clear message when the token is missing
+        run: |
+          if [ -z "${{ secrets.NPM_TOKEN }}" ]; then
+            echo "::error::NPM_TOKEN is not set for this repository. Add an npm automation token as a repository secret, then run this workflow again."
+            exit 1
+          fi
+
+      - name: Run the tests before publishing anything
+        run: npm test
+
+      - name: Check the single-file build matches the sources
+        run: |
+          node build.mjs
+          git diff --exit-code dist/opencandle.html
+
+      - name: Publish to npm
+        run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

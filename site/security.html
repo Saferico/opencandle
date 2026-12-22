@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security policy — OpenCandle</title>
+<meta name="description" content="Supported versions, what is in scope, how to report a vulnerability privately, and what is already hardened.">
+<link rel="canonical" href="https://saferico.github.io/opencandle/security.html">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="style.css">
+<meta name="color-scheme" content="light dark">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="" width="22" height="22"> OpenCandle</a>
+  <nav class="top-nav">
+    <a href="quickstart.html">Quickstart</a>
+    <a href="architecture.html">Architecture</a>
+    <a href="https://github.com/Saferico/opencandle">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+  <aside class="side">
+    <div class="nav-group"><p class="nav-title">Start</p><ul><li><a href="index.html">Overview</a></li><li><a href="quickstart.html">Quickstart</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="architecture.html">Architecture</a></li><li><a href="comparison.html">Comparison</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="roadmap.html">Roadmap</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Project</p><ul><li><a href="contributing.html">Contributing</a></li><li><a href="security.html" class="on" aria-current="page">Security</a></li><li><a href="code-of-conduct.html">Code of conduct</a></li></ul></div>
+    <p class="side-note">MIT licensed. No account, no API key, no cloud.</p>
+  </aside>
+  <main class="content">
+    <article class="md">
+<h1 id="security-policy">Security policy<a class="anchor" href="#security-policy" aria-label="Link to this section">#</a></h1>
+<p>OpenCandle runs on your machine and holds no accounts, no keys and no funds. That lowers the stakes but does not remove them: it serves a page, proxies market data, renders third-party strings into the DOM, and can start a local process. Problems in those paths are worth reporting.</p>
+<h2 id="supported-versions">Supported versions<a class="anchor" href="#supported-versions" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Version</th><th>Supported</th></tr></thead><tbody>
+<tr><td>0.3.x</td><td>Yes, the current release</td></tr>
+<tr><td>0.2.x</td><td>Fixes are made on the current release only; a report that also affects 0.3.x is fixed there</td></tr>
+<tr><td>0.1.x and older</td><td>No</td></tr>
+</tbody></table></div>
+<p>The <code>main</code> branch is where fixes land, and every release is tagged. If you are running a clone, check that the commit you reproduced on is in a supported release.</p>
+<h2 id="reporting-a-vulnerability">Reporting a vulnerability<a class="anchor" href="#reporting-a-vulnerability" aria-label="Link to this section">#</a></h2>
+<p>Report privately through GitHub's private vulnerability reporting on this repository:</p>
+<https://github.com/Saferico/opencandle/security/advisories/new>
+<p>Do not open a public issue for a security problem, and do not post a working exploit anywhere public before a fix is out. A private advisory is visible only to you and the maintainers.</p>
+<p>Useful in the report:</p>
+<ul>
+<li>the version or commit, the Node version and the browser you used;</li>
+<li>what you did, step by step, and what you expected;</li>
+<li>what actually happened, and the impact as you see it;</li>
+<li>the smallest reproduction you have, and whether it needs a hostile exchange, a hostile scanner answer, a malicious <code>localStorage</code> value, or only a normal visit.</li>
+</ul>
+<p>If the problem is in a third-party API whose answer OpenCandle displays (DexScreener, GoPlus, honeypot.is, an exchange), report it to that service. If OpenCandle mishandles their answer, that part is ours.</p>
+<h2 id="what-happens-next">What happens next<a class="anchor" href="#what-happens-next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li>We aim to answer within seven days. That is a best effort from a small project, not a service level.</li>
+<li>We reproduce first. A report that cannot be reproduced gets a question, not a fix.</li>
+<li>A fix ships with a regression test where the behaviour can be tested, and the advisory names the version that carries it.</li>
+<li>You are credited in the advisory unless you ask not to be.</li>
+</ul>
+<p>There is no bug bounty. This is an unpaid, self-hosted project with no revenue attached to it, and saying so is more honest than implying a payout that does not exist.</p>
+<h2 id="scope">Scope<a class="anchor" href="#scope" aria-label="Link to this section">#</a></h2>
+<p>In scope:</p>
+<ul>
+<li><code>server.js</code>: request routing, static file serving, the candle proxy, the Server-Sent Events relay, Host header handling.</li>
+<li><code>lib/providers.js</code>: the exchange adapters and the symbol search.</li>
+<li><code>lib/security.js</code> and <code>lib/audit-mcp.js</code>: the token checks, the caching, and the optional local engine invocation.</li>
+<li><code>public/</code>: the chart, indicators, paper ledger, script runner and the page that renders third-party strings.</li>
+<li><code>build.mjs</code> and <code>dist/opencandle.html</code>: the single-file build.</li>
+<li><code>.github/workflows/</code>: the CI and publish pipelines.</li>
+</ul>
+<p>Out of scope:</p>
+<ul>
+<li>Anything that needs an attacker who already runs code on your machine or has your filesystem.</li>
+<li>Rate limits and availability of third-party APIs.</li>
+<li>The correctness or freshness of third-party data. The panel says <code>unknown</code> when its sources do not answer; a wrong answer from a source is that source's bug.</li>
+<li>Missing browser security headers that are documented rather than fixed, unless you can show a concrete exploit path.</li>
+<li>Self-XSS, and findings that require pasting an exploit into your own console.</li>
+</ul>
+<h2 id="hardening-that-already-exists">Hardening that already exists<a class="anchor" href="#hardening-that-already-exists" aria-label="Link to this section">#</a></h2>
+<p>These are the properties a report should not be able to break. If you can break one, that is a vulnerability:</p>
+<ul>
+<li>Exchange and scanner strings are escaped before they reach the page.</li>
+<li>The server answers only to <code>localhost</code> and <code>127.0.0.1</code> Host headers when bound to loopback, and sends <code>nosniff</code>, <code>DENY</code> framing and <code>no-referrer</code>.</li>
+<li>Only well-formed contract addresses are sent to the external checkers, URL-encoded.</li>
+<li>The local audit engine is looked up and executed as a program you configured. It is never downloaded at runtime.</li>
+<li>The app cannot place a real order: there is no exchange key, no signed request and no code path that sends one.</li>
+</ul>
+    </article>
+    <nav class="pager">
+  <a class="prev" href="contributing.html"><span>Previous</span>Contributing</a>
+  <a class="next" href="code-of-conduct.html"><span>Next</span>Code of conduct</a>
+</nav>
+    <footer class="foot">
+      <p>Generated from <a href="https://github.com/Saferico/opencandle">the repository</a> by <code>node docs/gen-site.mjs</code>.
+      Edit the markdown, not this page. <a href="https://github.com/Saferico/opencandle/blob/main/SECURITY.md">Source of this page</a>.</p>
+      <p>OpenCandle is MIT licensed. Before you trade a token, check the contract: <a href="https://saferico.com">SaferICO</a> reviews token and protocol code.</p>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

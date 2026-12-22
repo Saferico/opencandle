@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog — OpenCandle</title>
+<meta name="description" content="Every release, what changed in it and what was fixed.">
+<link rel="canonical" href="https://saferico.github.io/opencandle/changelog.html">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="style.css">
+<meta name="color-scheme" content="light dark">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="" width="22" height="22"> OpenCandle</a>
+  <nav class="top-nav">
+    <a href="quickstart.html">Quickstart</a>
+    <a href="architecture.html">Architecture</a>
+    <a href="https://github.com/Saferico/opencandle">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+  <aside class="side">
+    <div class="nav-group"><p class="nav-title">Start</p><ul><li><a href="index.html">Overview</a></li><li><a href="quickstart.html">Quickstart</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="architecture.html">Architecture</a></li><li><a href="comparison.html">Comparison</a></li><li><a href="changelog.html" class="on" aria-current="page">Changelog</a></li><li><a href="roadmap.html">Roadmap</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Project</p><ul><li><a href="contributing.html">Contributing</a></li><li><a href="security.html">Security</a></li><li><a href="code-of-conduct.html">Code of conduct</a></li></ul></div>
+    <p class="side-note">MIT licensed. No account, no API key, no cloud.</p>
+  </aside>
+  <main class="content">
+    <article class="md">
+<h1 id="changelog">Changelog<a class="anchor" href="#changelog" aria-label="Link to this section">#</a></h1>
+<p>All notable changes to OpenCandle. The format follows <a href="https://keepachangelog.com/en/1.1.0/" rel="noopener">Keep a Changelog</a>, and the version numbers match the badge in the README and the git tags.</p>
+<h2 id="040---2026-12-22">[0.4.0] - 2026-12-22<a class="anchor" href="#040---2026-12-22" aria-label="Link to this section">#</a></h2>
+<p>Backtests you can trust a little more, alerts on drawings, and the quality-of-life pieces a daily charting tool needs. 169 tests (41 new).</p>
+<h3 id="added">Added<a class="anchor" href="#added" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Walk-forward test</strong> (Backtest tab): the optimizer picks settings on the first part of the history (70% by default), then those settings run on the rest they never saw, with a degradation score (out-of-sample growth rate over in-sample). <code>runBacktest</code> gains a <code>startIndex</code> option for it.</li>
+<li><strong>Monte Carlo</strong>: 1,000 seeded reshuffles of the last backtest's trades, with the 5 / 50 / 95% final equity, median and 1-in-20 drawdown, and the chance of ending at a loss.</li>
+<li><strong>Run on many symbols</strong>: the same strategy and settings on the top 30 pairs or the watchlist, ranked, with how many beat buy &amp; hold.</li>
+<li><strong>Drawing alerts</strong>: the bell in the Objects tab alerts when the price crosses a horizontal level, a trendline or ray (extended), a channel or a zone edge.</li>
+<li><strong>Undo and redo</strong> for drawings: <code>Ctrl+Z</code>, <code>Ctrl+Shift+Z</code> or <code>Ctrl+Y</code>, 50 steps per pane.</li>
+<li><strong>Log price scale</strong> (Log button in the bottom bar), with ticks evenly spaced in log space.</li>
+<li><strong>Workspace export and import</strong>: every saved setting, drawing, alert, watchlist, script and paper account in one JSON file. Import asks with a second click and brings custom scripts in switched off, because a script is code.</li>
+<li><strong>Bybit and Gate.io</strong> in the public data chain: Binance → OKX → Bybit → Gate.io → Kraken → Coinbase.</li>
+<li><strong>Installable app (PWA)</strong>: a manifest and a network-first service worker for the app's own files. Market data is never cached.</li>
+</ul>
+<h3 id="fixed">Fixed<a class="anchor" href="#fixed" aria-label="Link to this section">#</a></h3>
+<ul>
+<li>Ctrl and Cmd shortcuts no longer switch drawing tools (Ctrl+C used to pick a tool).</li>
+<li>Indicator and drawing alerts no longer draw a stray line at no price.</li>
+</ul>
+<h2 id="030---2026-12-22">[0.3.0] - 2026-12-22<a class="anchor" href="#030---2026-12-22" aria-label="Link to this section">#</a></h2>
+<p>The features people reach for TradingView, FX Replay or OpenTerminalUI to get, now in the same local page. 128 tests (54 new), and a jsdom run of the single-file build clicks through every new panel.</p>
+<h3 id="added-2">Added<a class="anchor" href="#added-2" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Strategy backtester</strong> (Backtest tab). Six built-in strategies (MA cross, RSI mean reversion, MACD cross, Bollinger reversion, Donchian breakout, Supertrend) or a custom <code>signals(data, helpers)</code> script. Fee, slippage, position size, shorts, stop loss and take profit. Signals on a close fill at the next bar's open; a bar touching both stop and target counts as the stop. Net profit against buy &amp; hold, max drawdown, win rate, profit factor, average and largest trades, Sharpe, exposure, an equity curve, every trade drawn on the chart, CSV export, and a grid optimizer over two parameters. In bar replay it only sees the revealed bars.</li>
+<li><strong>Pending paper orders.</strong> Limit and stop orders, stop loss and take profit on an order or on the open position, drawn on the chart and listed with a cancel button. They fill when a later bar touches them, at the open when it gaps through, live, in bar replay and in tick replay.</li>
+<li><strong>Screener</strong> (Screener tab). The 30 most traded USDT pairs on Binance (stablecoins and leveraged tokens left out) or the watchlist, on 15m to 1d: price, change, RSI, volume against its 20-bar average, ATR %, trend, with filters for oversold, overbought, MACD crosses, 20-bar breakouts, golden and death crosses and volume spikes. New endpoint <code>/api/top</code>.</li>
+<li><strong>Indicators:</strong> Stochastic RSI, pivot points (session picked to fit the timeframe), ZigZag, VWMA, DEMA and TEMA. <strong>Volume profile</strong> of the bars in view, with point of control and the 70% value area (button in the bottom bar).</li>
+<li><strong>Drawing tools:</strong> parallel channel (<code>C</code>) and a long/short position box (<code>L</code>) with target, stop, both in percent and the risk:reward ratio; drag the stop handle to change it.</li>
+</ul>
+<h3 id="changed">Changed<a class="anchor" href="#changed" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><code>build.mjs</code> refuses to build when app.js imports a module it would leave out of the single file.</li>
+<li>Saved paper accounts with missing or broken numbers load as a fresh account instead of breaking the page.</li>
+</ul>
+<h2 id="020---2026-12-22">[0.2.0] - 2026-12-22<a class="anchor" href="#020---2026-12-22" aria-label="Link to this section">#</a></h2>
+<p>A review release: every item below was reproduced before it was fixed, and each fix has a regression test in <code>test/fixes.test.js</code> (74 tests in total, up from 62).</p>
+<h3 id="security">Security<a class="anchor" href="#security" aria-label="Link to this section">#</a></h3>
+<ul>
+<li>The token security panel escaped nothing it printed. A token named with HTML on DexScreener could run script in the page. Every value that reaches the page from an exchange, a scanner, the local engine, saved settings or your own text is now escaped.</li>
+<li>The server answers only to <code>localhost</code> / <code>127.0.0.1</code> Host headers when bound to loopback, which closes DNS rebinding, and sends <code>nosniff</code>, <code>DENY</code> framing and <code>no-referrer</code> on every response.</li>
+<li>Only well-formed contract addresses (0x + 40 hex, or a Solana mint) are sent to GoPlus, honeypot.is and the local engine, URL-encoded.</li>
+<li>The security and engine caches are now bounded instead of growing for as long as the server runs.</li>
+</ul>
+<h3 id="fixed-2">Fixed<a class="anchor" href="#fixed-2" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><strong>Bar replay no longer leaks the future.</strong> Indicators, custom scripts and indicator alerts are computed on the revealed bars only; before, Ichimoku's lagging line showed the next 26 closes during replay.</li>
+<li>Alerts crossed during replay are shown but stay armed for the live market, instead of being used up by a bar from last week.</li>
+<li>Replay stays on the pane it started on when another pane is clicked; tick replay stops cleanly when the symbol or interval changes.</li>
+<li>A slow answer for the previous symbol can no longer land on the chart of the symbol picked after it, and a security report for the old symbol is no longer stamped on the new one.</li>
+<li>Saved two- and four-pane layouts reload as two and four panes.</li>
+<li>Clicking a pane that holds an ellipse threw an error and froze panning on that pane.</li>
+<li>Paper trading: a losing short can now be partly covered (only full covers worked).</li>
+<li>Parabolic SAR follows Wilder's rule that it may not move inside the previous two bars; before, it flipped on strong trend bars.</li>
+<li>VWAP resets each UTC day instead of depending on how much history happened to be loaded.</li>
+<li>MFI on flat or volumeless data is unknown instead of 100 (overbought); ADX shows its first value one bar earlier.</li>
+<li>Point &amp; Figure no longer fills a box the price never reached, and draws marks at the box size it was built with.</li>
+<li>Sub-cent tokens keep four significant digits (0.00000001234 instead of 0.0000000), and a flat tiny-price series is no longer squashed into a ±1 range.</li>
+<li>Security verdict: missing GoPlus fields, Solana-shaped GoPlus answers and a failed honeypot.is simulation now read as unknown, never as ok. The report no longer crashes when only honeypot.is gives a tax.</li>
+<li>A watchlist that mixes stocks and coins quotes both; before, the stocks were dropped.</li>
+<li>Bare coin tickers (SOL, DOGE, LINK...) open the coin instead of a stock with the same ticker.</li>
+<li>Stocks get a live feed (polled every 30 s) instead of an error stream the browser retried every 3 s.</li>
+<li>Proxy error pages show as <code>HTTP 502</code> instead of a JSON parse error; a scan with the local engine is given 135 s instead of 20 s.</li>
+<li>Bad <code>limit</code> values are clamped instead of being forwarded to the exchange; the order book does not poll while the tab is hidden.</li>
+<li>Windows: an engine on PATH as <code>.cmd</code> now starts; <code>OPENCANDLE_AUDIT_ENGINE</code> accepts a JSON array for paths with spaces.</li>
+</ul>
+<h3 id="changed-2">Changed<a class="anchor" href="#changed-2" aria-label="Link to this section">#</a></h3>
+<ul>
+<li><code>docs/COMPARISON.md</code> adds OpenTerminalUI, Freqtrade, OpenCharts and TradingView's replay limits, with sources.</li>
+</ul>
+<h2 id="010---2026-12-21">[0.1.0] - 2026-12-21<a class="anchor" href="#010---2026-12-21" aria-label="Link to this section">#</a></h2>
+<p>First tagged release. The repository has 43 commits behind this tag; the list below is what a reader of the README would notice, not a transcript of every commit.</p>
+<h3 id="added-3">Added<a class="anchor" href="#added-3" aria-label="Link to this section">#</a></h3>
+<ul>
+<li>Candlestick workbench that runs as one local page: eight chart types, 25 indicators, eleven drawing tools, price alerts, a watchlist and a compare overlay.</li>
+<li>Bar replay with the future hidden, and tick replay from the exchange's aggregate trades applied to the forming candle.</li>
+<li>Paper trading: 10,000 USDT per symbol, market orders at the last visible close, 0.1% fee per side, a trade log and a reset that asks twice.</li>
+<li>Token security panel: DexScreener, GoPlus and honeypot.is, matched to the chart by price rather than by ticker alone.</li>
+<li>Server-Sent Events for live candles, and a provider chain that falls through Binance → OKX → Kraken → Coinbase.</li>
+<li>A single-file build (<code>dist/opencandle.html</code>) for people without Node, generated from the same sources.</li>
+<li>English and Arabic, with the whole interface flipping right to left.</li>
+<li>A README in seven languages, a hero recording from the running app, a measured-numbers table with the method next to every figure, and an architecture page generated from the module tree.</li>
+</ul>
+<h3 id="changed-3">Changed<a class="anchor" href="#changed-3" aria-label="Link to this section">#</a></h3>
+<ul>
+<li>The README's screenshots are now captures of the running app rather than rendered HTML, and every number in it was measured on this tree.</li>
+</ul>
+<h3 id="fixed-3">Fixed<a class="anchor" href="#fixed-3" aria-label="Link to this section">#</a></h3>
+<ul>
+<li>The security panel no longer vouches for the wrong token when two tokens share a ticker.</li>
+<li>Readouts no longer keep stale values when a symbol fails to load, and no longer lie during replay.</li>
+<li>The share card keeps its axis inside the frame; chain names are shown cleanly.</li>
+</ul>
+<p>[0.4.0]: https://github.com/Saferico/opencandle/compare/v0.1.0...main [0.3.0]: https://github.com/Saferico/opencandle/commit/9229494 [0.2.0]: https://github.com/Saferico/opencandle/commit/49ff178 [0.1.0]: https://github.com/Saferico/opencandle/releases/tag/v0.1.0</p>
+    </article>
+    <nav class="pager">
+  <a class="prev" href="comparison.html"><span>Previous</span>Comparison</a>
+  <a class="next" href="roadmap.html"><span>Next</span>Roadmap</a>
+</nav>
+    <footer class="foot">
+      <p>Generated from <a href="https://github.com/Saferico/opencandle">the repository</a> by <code>node docs/gen-site.mjs</code>.
+      Edit the markdown, not this page. <a href="https://github.com/Saferico/opencandle/blob/main/CHANGELOG.md">Source of this page</a>.</p>
+      <p>OpenCandle is MIT licensed. Before you trade a token, check the contract: <a href="https://saferico.com">SaferICO</a> reviews token and protocol code.</p>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

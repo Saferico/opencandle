@@ -1,0 +1,68 @@
+name: Bug report
+description: Something in OpenCandle does not work as the README or the docs say it does
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. A report that can be reproduced is a report that gets fixed.
+        If this is a security problem, do not open an issue: use the private channel in [SECURITY.md](https://github.com/Saferico/opencandle/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The release tag, or the output of `git rev-parse --short HEAD`
+      placeholder: v0.3.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Node and browser
+      description: The Node version from `node -v`, and the browser you used
+      placeholder: Node 22.24.0, Firefox 133
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: Numbered steps, starting from a fresh page load
+      placeholder: |
+        1. Opened http://localhost:8787
+        2. Typed BTCUSDT, chose 1h
+        3. Pressed Replay, then stepped forward twice
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What actually happened
+      description: Include the browser console error if there is one, and the provider label from the header (`Binance · BTCUSDT`)
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Which build
+      options:
+        - The server (`npm start`)
+        - The single file (`dist/opencandle.html`)
+        - Both
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you file
+      options:
+        - label: I checked the troubleshooting section of the guide
+          required: true
+        - label: This is not a security problem
+          required: true

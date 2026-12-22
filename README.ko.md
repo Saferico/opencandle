@@ -2,6 +2,8 @@
 
 [English](README.md) · [العربية](README.ar.md) · [中文](README.zh-CN.md) · [Español](README.es.md) · [日本語](README.ja.md) · **한국어** · [Português (BR)](README.pt-BR.md)
 
+_This translation may lag the English [README](README.md): the measurements, the changelog and the [documentation site](https://saferico.github.io/opencandle/) are maintained in English._
+
 **셀프 호스팅 캔들 차트, 바 리플레이, 페이퍼 트레이딩을 하나의 로컬 페이지에. 계정 없음, API 키 없음, Node 말고 설치할 것 없음.**
 
 [![version](https://img.shields.io/badge/version-0.4.0-2ea44f)](CHANGELOG.md)
@@ -58,7 +60,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | | 기능 | 세부 |
 | --- | --- | --- |
 | 📈 | **여덟 가지 차트** | 캔들, 하이킨 아시, OHLC 바, 렌코, 포인트 앤 피겨, 라인, 영역, 베이스라인. 모두 같은 시간축이라 그리기, 알림, 리플레이가 그대로 남습니다. |
-| 🧮 | **25개 지표** | 가격에 SMA, EMA, Hull MA, 볼린저, 켈트너, 돈치안, 일목균형표, 슈퍼트렌드, 파라볼릭 SAR, VWAP. 별도 페인에 RSI, MACD, ATR, 스토캐스틱, ADX/DMI, CCI, 윌리엄스 %R, OBV, MFI, 아룬, TRIX, 얼티미트 오실레이터, 채이킨 머니 플로, ROC, 모멘텀. 각자 파라미터와 색을 가지며 미래를 보지 않고 계산합니다. |
+| 🧮 | **31개 지표** | 가격에 SMA, EMA, Hull MA, 볼린저, 켈트너, 돈치안, 일목균형표, 슈퍼트렌드, 파라볼릭 SAR, VWAP. 별도 페인에 RSI, MACD, ATR, 스토캐스틱, ADX/DMI, CCI, 윌리엄스 %R, OBV, MFI, 아룬, TRIX, 얼티미트 오실레이터, 채이킨 머니 플로, ROC, 모멘텀. 각자 파라미터와 색을 가지며 미래를 보지 않고 계산합니다. |
 | ✏️ | **열한 가지 그리기 도구** | 추세선, 레이, 수평 레벨, 수직선, 사각 존, 피보나치 되돌림, 메저드 무브, 화살표, 타원, 텍스트 메모, 자유곡선. 심볼과 시간대별로 브라우저에 저장합니다. |
 | ⏯️ | **바와 틱 리플레이** | 미래를 가린 채 한 봉씩 넘기거나, 거래소가 아직 제공하는 실제 체결(한 번에 8,000건 집계 거래)을 하나씩 형성 중인 봉에 적용해 재생합니다. |
 | 💰 | **페이퍼 트레이딩** | 심볼마다 10,000 USDT, 마지막으로 보이는 종가의 시장가, 편도 0.1% 수수료, 순포지션 하나, 레버리지 없음, 트레이드 로그, 두 번 확인하는 리셋. 실제 주문을 낼 코드 경로는 없습니다. |
@@ -95,7 +97,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 서버 콜드 스타트 | **81 ms** (5회 중앙값) | 빈 프로세스에서 `node server.js`를 띄우고 `/api/meta`가 처음 `200`을 돌려줄 때 타이머를 멈춤 |
 | HTTP로 받은 1,000개 캔들 | **132 ms**, 84.7 KB | 로컬호스트에서 `GET /api/candles?symbol=BTCUSDT&interval=1h&limit=1000`, 데운 상태 5회 중앙값. 첫 콜드 요청은 647 ms였습니다 |
 | 페이지 로드에서 차트 그려짐까지 | **776 ms** (5회 중앙값) | 헤드리스 Chrome, 내비게이션 시작부터 헤더에 제공자 라벨(`Binance · BTCUSDT`)이 나타날 때까지. 데이터가 도착해 차트가 그려진 상태입니다 |
-| 25개 지표 전부, 1,000봉 | **3.0 ms** | 같은 1,000봉에 모든 지표의 `computeIndicator`를 한 번, 20회 중앙값, Node에서 |
+| 31개 지표 전부, 1,000봉 | **3.0 ms** | 같은 1,000봉에 모든 지표의 `computeIndicator`를 한 번, 20회 중앙값, Node에서 |
 | 가장 느린 단일 지표 | **일목균형표, 0.50 ms** | 같은 실행. 다음이 ADX/DMI 0.46 ms, 켈트너 0.32 ms |
 | 테스트 묶음 | **169개 테스트, 1090 ms** | `npm test`, Node 테스트 러너 자체 측정 |
 | 단일 파일 빌드 | **276,828바이트** | `npm run build`가 만든 `dist/opencandle.html`을 `stat` |
@@ -117,12 +119,16 @@ flowchart TD
   end
   subgraph public["public"]
     public_app_js["app.js"]
+    public_backtest_js["backtest.js"]
     public_chart_js["chart.js"]
     public_data_js["data.js"]
     public_i18n_js["i18n.js"]
     public_indicators_js["indicators.js"]
     public_paper_js["paper.js"]
+    public_screener_js["screener.js"]
     public_scripts_js["scripts.js"]
+    public_sw_js["sw.js"]
+    public_workspace_js["workspace.js"]
   end
   subgraph root["root"]
     build_mjs["build.mjs"]
@@ -134,9 +140,16 @@ flowchart TD
   public_app_js --> public_paper_js
   public_app_js --> public_scripts_js
   public_app_js --> public_data_js
+  public_app_js --> public_backtest_js
+  public_app_js --> public_screener_js
+  public_app_js --> public_workspace_js
   public_app_js --> public_i18n_js
+  public_backtest_js --> public_indicators_js
+  public_backtest_js --> public_scripts_js
+  public_chart_js --> public_indicators_js
   public_data_js --> lib_providers_js
   public_data_js --> lib_security_js
+  public_screener_js --> public_indicators_js
   public_scripts_js --> public_indicators_js
   server_js --> lib_security_js
   server_js --> lib_providers_js
@@ -154,7 +167,7 @@ server.js              HTTP 서버, 정적 파일, 캔들 프록시, SSE 라이�
 
 public/index.html      UI 전체
 ├── public/chart.js    캔버스 엔진: 캔들, 페인, 축, 크로스헤어, 그리기
-├── public/indicators.js  25개 지표, 순수 함수, 테스트와 공유
+├── public/indicators.js  31개 지표, 순수 함수, 테스트와 공유
 ├── public/paper.js    페이퍼 트레이딩 장부, DOM 없음, 테스트와 공유
 ├── public/scripts.js  사용자 지표 실행기와 그 예
 ├── public/data.js     서버 프록시든 거래소 직결이든 같은 모양의 데이터
@@ -180,7 +193,7 @@ test/                  지표, 장부, 제공자, 안전성, 스크립트의 nod
 - **계정도 클라우드 동기화도 없습니다.** 그리기와 페이퍼 계좌는 브라우저 `localStorage`에 있고, 사이트 데이터를 지우면 함께 지워집니다.
 - **페인은 최대 네 개**이고, 페인 사이 크로스헤어 연동도 동기화 확대도 없습니다.
 - **호가창은 기본형이고 DOM 래더가 아닙니다.** 한쪽 10단, 히트맵 없음, 테이프 없음.
-- **25개 지표와 작은 스크립트 실행기이고 마켓플레이스가 아닙니다.** Pine 같은 언어도, 커뮤니티 라이브러리도 없습니다.
+- **31개 지표와 작은 스크립트 실행기이고 마켓플레이스가 아닙니다.** Pine 같은 언어도, 커뮤니티 라이브러리도 없습니다.
 - **틱 리플레이는 최근 과거만.** 한 번에 8,000건 집계 거래는 페어에 따라 몇 분에서 몇 시간이고, 몇 년이 아닙니다.
 - **주식과 FX는 Yahoo 공개 엔드포인트 경유**이며 비공식이고 IP별로 제한됩니다. 단일 파일 빌드는 암호화폐 전용입니다. 디스크에서 연 페이지는 Yahoo를 교차 출처로 읽을 수 없기 때문입니다.
 - **모바일 레이아웃은** 접히는 사이드바 이상이 없습니다.

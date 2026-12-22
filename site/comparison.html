@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comparison with the alternatives — OpenCandle</title>
+<meta name="description" content="How OpenCandle compares with TradingView, FX Replay, OpenTerminalUI, Freqtrade and others, with a source for every claim.">
+<link rel="canonical" href="https://saferico.github.io/opencandle/comparison.html">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="style.css">
+<meta name="color-scheme" content="light dark">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="" width="22" height="22"> OpenCandle</a>
+  <nav class="top-nav">
+    <a href="quickstart.html">Quickstart</a>
+    <a href="architecture.html">Architecture</a>
+    <a href="https://github.com/Saferico/opencandle">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+  <aside class="side">
+    <div class="nav-group"><p class="nav-title">Start</p><ul><li><a href="index.html">Overview</a></li><li><a href="quickstart.html">Quickstart</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="architecture.html">Architecture</a></li><li><a href="comparison.html" class="on" aria-current="page">Comparison</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="roadmap.html">Roadmap</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Project</p><ul><li><a href="contributing.html">Contributing</a></li><li><a href="security.html">Security</a></li><li><a href="code-of-conduct.html">Code of conduct</a></li></ul></div>
+    <p class="side-note">MIT licensed. No account, no API key, no cloud.</p>
+  </aside>
+  <main class="content">
+    <article class="md">
+<h1 id="how-opencandle-compares">How OpenCandle compares<a class="anchor" href="#how-opencandle-compares" aria-label="Link to this section">#</a></h1>
+<p>OpenCandle is a self-hosted charting and paper-trading app: one Node process, no dependencies, candles from a public exchange API, a virtual account per symbol. The three tools below are what people usually reach for instead.</p>
+<p>Every cell about another product comes from that product's own documentation, fetched on 21 December 2026 and linked under <strong>Sources</strong>. Where the vendor's page does not say something, the cell says so instead of guessing.</p>
+<div class="table-wrap"><table><thead><tr><th></th><th><strong>OpenCandle</strong></th><th>TradingView Advanced Charts [1]</th><th>Lightweight Charts [2]</th><th>KLineChart [3]</th></tr></thead><tbody>
+<tr><td>Licence</td><td>MIT (this repo)</td><td>Proprietary</td><td>Apache 2.0</td><td>Apache 2.0</td></tr>
+<tr><td>Source code provided</td><td>Yes</td><td>No, "our source code is not provided"</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Runs on your own server</td><td>Yes, <code>node server.js</code></td><td>Yes, you host it</td><td>It is a library you embed</td><td>It is a library you embed</td></tr>
+<tr><td>Who may license it</td><td>Anyone</td><td>Registered companies only: "We can only sign an agreement with a registered legal entity", not for "personal use, hobbies, studies, or testing"</td><td>Anyone</td><td>Anyone</td></tr>
+<tr><td>Cost</td><td>Free</td><td>"Free: With TradingView logo" for companies; Trading Platform tier: "Contact us for further pricing details"</td><td>Free</td><td>Free</td></tr>
+<tr><td>Market data included</td><td>Yes, public Binance klines</td><td>No: "TradingView isn't a data vendor, so we can't provide raw data feeds"</td><td>No, you supply the data</td><td>No, you supply the data</td></tr>
+<tr><td>Paper account and order fills</td><td>Yes, virtual balance per symbol, 0.1% fee per side</td><td>Not described on the library pages</td><td>Not described: its own page describes charts</td><td>Not described: its own page describes charts</td></tr>
+<tr><td>Bar replay</td><td>Yes, hides the future and fills at revealed bars</td><td>Not described on the library pages</td><td>Not described</td><td>Not described</td></tr>
+<tr><td>Drawing tools</td><td>11 tools (trendline, ray, zone, measured move, text and more)</td><td>Not described on the library pages</td><td>Not described</td><td>Not described</td></tr>
+<tr><td>Package size</td><td>One process, 0 runtime dependencies</td><td>670 KB component (Advanced Charts)</td><td>35 KB</td><td>"Zero dependencies"</td></tr>
+</tbody></table></div>
+<h2 id="where-opencandle-is-worse">Where OpenCandle is worse<a class="anchor" href="#where-opencandle-is-worse" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>Indicator coverage.</strong> OpenCandle ships 25 indicators. TradingView's Advanced Charts is a mature commercial product with a far larger feature surface; if you need exotic studies, it wins.</li>
+<li><strong>Drawings and UX polish.</strong> TradingView's tools are the reference implementation; ours are a smaller set.</li>
+<li><strong>Broker and order routing.</strong> The Trading Platform tier integrates a broker's order management. OpenCandle is paper only, by design, and has no broker connection at all.</li>
+<li><strong>Data vendors.</strong> We read public exchange candles. TradingView's libraries plug into a data provider you pay for; that route gives you consolidated, licensed feeds we do not have.</li>
+<li><strong>Support and longevity.</strong> One maintainer here versus a company with a support organisation and a release cadence.</li>
+<li><strong>Mobile.</strong> KLineChart advertises mobile support; OpenCandle is a desktop-first web app.</li>
+</ul>
+<h2 id="other-free-and-self-hosted-tools">Other free and self-hosted tools<a class="anchor" href="#other-free-and-self-hosted-tools" aria-label="Link to this section">#</a></h2>
+<p>Fetched on 22 December 2026 from each project's own page. A blank in the source is written as "not described".</p>
+<div class="table-wrap"><table><thead><tr><th></th><th><strong>OpenCandle</strong></th><th>OpenTerminalUI [4]</th><th>Freqtrade + FreqUI [5]</th><th>OpenCharts [6]</th><th>TradingView plans [7]</th></tr></thead><tbody>
+<tr><td>What it is</td><td>Charting, replay and paper trading in one page</td><td>Research terminal for equities, derivatives and quant work</td><td>Crypto trading bot with a web UI</td><td>Desktop charting app</td><td>Hosted charting</td></tr>
+<tr><td>Licence</td><td>MIT</td><td>MIT</td><td>Open source</td><td>Not named on the page</td><td>Proprietary</td></tr>
+<tr><td>Install</td><td><code>npm start</code>, or open one HTML file</td><td>Docker, or Python 3.11+ and Node 20+, an installer that creates secrets and an admin login</td><td>Python 3.12+, Docker recommended</td><td>Windows .exe only</td><td>Account in the browser</td></tr>
+<tr><td>Paper trading</td><td>Yes, per symbol, 0.1% fee</td><td>Yes, with slippage and cost analysis</td><td>Dry-run of a bot strategy</td><td>Not described</td><td>Not described on the pricing page</td></tr>
+<tr><td>Bar replay</td><td>Yes, bar and tick, future hidden</td><td>Listed, no detail</td><td>Not described</td><td>Not described</td><td>6 months of 1-minute data on Essential ($12.95/mo), 1 year on Plus; tick replay 7 days, Ultimate only</td></tr>
+<tr><td>Strategy backtest</td><td>Yes, 6 built-in strategies or a script, optimizer, next-bar-open fills</td><td>Yes</td><td>Yes, its core job (Python strategies)</td><td>Not described</td><td>Yes, strategies written in Pine Script, with a report of metrics and trades [8]</td></tr>
+<tr><td>Limit / stop orders, SL / TP</td><td>Yes, in paper trading and replay</td><td>Paper orders with risk limits</td><td>Not described for dry-run</td><td>Not described</td><td>Strategy orders on the chart; paper trading not described on the fetched pages</td></tr>
+<tr><td>Out-of-sample test / Monte Carlo</td><td>Yes, walk-forward with a degradation score, and 1,000-run Monte Carlo</td><td>Not described</td><td>Not described on the README</td><td>Not described</td><td>Forward testing on live data [8]</td></tr>
+<tr><td>Screener</td><td>Yes, top 30 pairs or watchlist, 10 filters</td><td>Yes, broader, equities</td><td>Not described</td><td>Not described</td><td>Not described on the fetched pages</td></tr>
+<tr><td>Token contract checks next to the chart</td><td>Yes (DexScreener, GoPlus, honeypot.is)</td><td>No (filings analysis instead)</td><td>No</td><td>No</td><td>No</td></tr>
+<tr><td>Needs a key or account to start</td><td>No</td><td>No, optional keys add data</td><td>Exchange config for live trading</td><td>Exchange key for depth or orders</td><td>Yes</td></tr>
+</tbody></table></div>
+<p>What this means in practice: OpenTerminalUI is the closest open-source rival and goes further on equities, screening and backtesting, but it is a multi-service install with an admin login. Freqtrade is for running bots, not for reading a chart by hand. OpenCandle's lane is the one nobody else covers: zero install, zero dependencies, bar and tick replay, a backtester and a screener for free, and the contract behind the ticker checked in the same window.</p>
+<h2 id="sources">Sources<a class="anchor" href="#sources" aria-label="Link to this section">#</a></h2>
+<ol>
+<li>TradingView, "Free Charting Library" comparison and FAQ (licence table, personal-use and registered-company answers, "source code is not provided", "isn't a data vendor"): https://www.tradingview.com/free-charting-libraries/</li>
+<li>tradingview/lightweight-charts README, Apache 2.0, "Performant financial charts built with HTML5 canvas": https://github.com/tradingview/lightweight-charts</li>
+<li>klinecharts/KLineChart README, Apache 2.0, "Lightweight k-line chart that can be highly customized. Zero dependencies. Support mobile.": https://github.com/klinecharts/KLineChart</li>
+<li>Hitheshkaranth/OpenTerminalUI README (MIT, paper portfolios, data sources, optional keys, install): https://github.com/Hitheshkaranth/OpenTerminalUI</li>
+<li>freqtrade/freqtrade README ("a free and open source crypto trading bot written in Python", dry-run, Python >= 3.12): https://github.com/freqtrade/freqtrade</li>
+<li>cu3j3n18/OpenCharts README (Windows installer, 20+ indicators, exchange API key for depth and orders): https://github.com/cu3j3n18/OpenCharts</li>
+<li>TradingView, "How much data is available for Bar Replay?" and pricing page (Essential $12.95/mo billed annually, 1 chart per tab on Basic): https://www.tradingview.com/support/solutions/43000692816 and https://www.tradingview.com/pricing/</li>
+<li>TradingView, "What are strategies, backtesting and forward testing?" ("Strategies are specific scripts, written in Pine Script language", Strategy Report with Metrics and List of Trades): https://www.tradingview.com/support/solutions/43000562362-what-are-strategies-backtesting-and-forward-testing/</li>
+</ol>
+    </article>
+    <nav class="pager">
+  <a class="prev" href="architecture.html"><span>Previous</span>Architecture</a>
+  <a class="next" href="changelog.html"><span>Next</span>Changelog</a>
+</nav>
+    <footer class="foot">
+      <p>Generated from <a href="https://github.com/Saferico/opencandle">the repository</a> by <code>node docs/gen-site.mjs</code>.
+      Edit the markdown, not this page. <a href="https://github.com/Saferico/opencandle/blob/main/docs/COMPARISON.md">Source of this page</a>.</p>
+      <p>OpenCandle is MIT licensed. Before you trade a token, check the contract: <a href="https://saferico.com">SaferICO</a> reviews token and protocol code.</p>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

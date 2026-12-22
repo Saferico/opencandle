@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roadmap — OpenCandle</title>
+<meta name="description" content="What is being worked on, what is not planned, and why.">
+<link rel="canonical" href="https://saferico.github.io/opencandle/roadmap.html">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="style.css">
+<meta name="color-scheme" content="light dark">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="" width="22" height="22"> OpenCandle</a>
+  <nav class="top-nav">
+    <a href="quickstart.html">Quickstart</a>
+    <a href="architecture.html">Architecture</a>
+    <a href="https://github.com/Saferico/opencandle">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+  <aside class="side">
+    <div class="nav-group"><p class="nav-title">Start</p><ul><li><a href="index.html">Overview</a></li><li><a href="quickstart.html">Quickstart</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="architecture.html">Architecture</a></li><li><a href="comparison.html">Comparison</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="roadmap.html" class="on" aria-current="page">Roadmap</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Project</p><ul><li><a href="contributing.html">Contributing</a></li><li><a href="security.html">Security</a></li><li><a href="code-of-conduct.html">Code of conduct</a></li></ul></div>
+    <p class="side-note">MIT licensed. No account, no API key, no cloud.</p>
+  </aside>
+  <main class="content">
+    <article class="md">
+<h1 id="roadmap">Roadmap<a class="anchor" href="#roadmap" aria-label="Link to this section">#</a></h1>
+<p>This is what is being worked on and what is deliberately not, in the order the gaps would be closed. Nothing here is dated, because a date this project cannot keep is worse than no date. Nothing here is marked done: the changelog is the record of what shipped.</p>
+<p>The list is short on purpose. OpenCandle is a self-hosted charting page, not a platform, and most of what a platform adds would make it a worse version of what it is.</p>
+<h2 id="now">Now<a class="anchor" href="#now" aria-label="Link to this section">#</a></h2>
+<p>The next release is about the rough edges a new user hits in the first ten minutes.</p>
+<ul>
+<li class="task"><input type="checkbox" disabled> A mobile layout: the sidebar collapses today, but the chart, the tool rail and the order buttons do not reflow for a phone</li>
+<li class="task"><input type="checkbox" disabled> Linked crosshair and synchronised zoom across the four panes</li>
+<li class="task"><input type="checkbox" disabled> A saved-drawings export that can be re-imported on another machine, so a layout is not trapped in one browser profile</li>
+<li class="task"><input type="checkbox" disabled> A second pass on the token security panel's chain coverage, and a clear "not checkable" state for tokens with no pair</li>
+</ul>
+<h2 id="next">Next<a class="anchor" href="#next" aria-label="Link to this section">#</a></h2>
+<ul>
+<li class="task"><input type="checkbox" disabled> Parallel channels and pitchforks in the drawing rail</li>
+<li class="task"><input type="checkbox" disabled> More aggregate-trade history for tick replay, from a provider that actually serves it</li>
+<li class="task"><input type="checkbox" disabled> Optional authentication for people who want to bind the server to a LAN address instead of loopback</li>
+<li class="task"><input type="checkbox" disabled> A published package, so install is one command instead of a clone</li>
+</ul>
+<h2 id="later-if-it-earns-its-place">Later, if it earns its place<a class="anchor" href="#later-if-it-earns-its-place" aria-label="Link to this section">#</a></h2>
+<ul>
+<li class="task"><input type="checkbox" disabled> A second locale for the interface itself (the README is in seven languages; the UI is English and Arabic)</li>
+<li class="task"><input type="checkbox" disabled> Workspace-level persistence behind an opt-in flag, with the file you can read and back up</li>
+<li class="task"><input type="checkbox" disabled> A plugin surface for indicators, if the script runner stops being enough for real users</li>
+</ul>
+<h2 id="not-planned">Not planned<a class="anchor" href="#not-planned" aria-label="Link to this section">#</a></h2>
+<p>Saying no is part of the roadmap.</p>
+<ul>
+<li><strong>Real order placement.</strong> The paper ledger is the point. Connecting an exchange would turn a safe tool into one that can lose money on a bug.</li>
+<li><strong>Accounts, cloud sync or a hosted version.</strong> The app is a file you run. There is no server of ours to lose your data.</li>
+<li><strong>Telemetry and analytics.</strong> Nothing about your usage leaves the machine.</li>
+<li><strong>A Pine Script-compatible language.</strong> The script runner is deliberately small; a full language is a different project.</li>
+<li><strong>A community Discord, forum or mailing list.</strong> There is none today, and this roadmap does not promise one. Issues are the channel.</li>
+<li><strong>Paid tiers or a hosted SaaS.</strong> MIT, no revenue attached.</li>
+</ul>
+<h2 id="how-a-request-reaches-this-list">How a request reaches this list<a class="anchor" href="#how-a-request-reaches-this-list" aria-label="Link to this section">#</a></h2>
+<p>Open an issue. A request that names the problem it solves, and what you tried instead, is easier to place on the roadmap than a feature name. Changes that keep the zero-dependency rule and come with a test move fastest; see <a href="contributing.html">CONTRIBUTING.md</a>.</p>
+    </article>
+    <nav class="pager">
+  <a class="prev" href="changelog.html"><span>Previous</span>Changelog</a>
+  <a class="next" href="contributing.html"><span>Next</span>Contributing</a>
+</nav>
+    <footer class="foot">
+      <p>Generated from <a href="https://github.com/Saferico/opencandle">the repository</a> by <code>node docs/gen-site.mjs</code>.
+      Edit the markdown, not this page. <a href="https://github.com/Saferico/opencandle/blob/main/ROADMAP.md">Source of this page</a>.</p>
+      <p>OpenCandle is MIT licensed. Before you trade a token, check the contract: <a href="https://saferico.com">SaferICO</a> reviews token and protocol code.</p>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

@@ -2,6 +2,8 @@
 
 [English](README.md) · **العربية** · [中文](README.zh-CN.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md)
 
+_This translation may lag the English [README](README.md): the measurements, the changelog and the [documentation site](https://saferico.github.io/opencandle/) are maintained in English._
+
 **شارت شموع تستضيفه بنفسك، مع إعادة تشغيل تاريخي وتداول ورقي، في صفحة واحدة على جهازك: بلا حساب، بلا مفتاح API، وبلا شيء تُثبّته سوى Node.**
 
 [![version](https://img.shields.io/badge/version-0.4.0-2ea44f)](CHANGELOG.md)
@@ -58,7 +60,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | | الميزة | التفصيل |
 | --- | --- | --- |
 | 📈 | **ثمانية أنواع شارت** | شموع يابانية، Heikin Ashi، أعمدة OHLC، رينكو، Point & Figure، خط، مساحة، وأساسي، كلها على نفس المحور الزمني فتبقى الرسومات والتنبيهات والإعادة في مكانها. |
-| 🧮 | **25 مؤشراً** | SMA وEMA وHull MA وبولينجر وKeltner وDonchian وIchimoku وSupertrend وParabolic SAR وVWAP على السعر؛ وRSI وMACD وATR وStochastic وADX/DMI وCCI وWilliams %R وOBV وMFI وAroon وTRIX وUltimate Oscillator وChaikin Money Flow وROC وMomentum في لوحاتها. لكل مؤشر معاملاته ولونه، ويُحسَب بلا نظر إلى المستقبل. |
+| 🧮 | **31 مؤشراً** | SMA وEMA وHull MA وبولينجر وKeltner وDonchian وIchimoku وSupertrend وParabolic SAR وVWAP على السعر؛ وRSI وMACD وATR وStochastic وADX/DMI وCCI وWilliams %R وOBV وMFI وAroon وTRIX وUltimate Oscillator وChaikin Money Flow وROC وMomentum في لوحاتها. لكل مؤشر معاملاته ولونه، ويُحسَب بلا نظر إلى المستقبل. |
 | ✏️ | **إحدى عشرة أداة رسم** | خط اتجاه، شعاع، مستوى أفقي، خط رأسي، منطقة مستطيلة، فيبوناتشي، حركة مقيسة، سهم، قطع ناقص، ملاحظة نصية، ورسم حر. تُحفظ لكل رمز وفاصل زمني في متصفحك. |
 | ⏯️ | **إعادة تشغيل بالشموع وبالصفقات** | تنقّل في التاريخ شمعة بشمعة والمستقبل مخفي، أو أعد تشغيل الصفقات الفعلية التي ما زالت البورصة تقدّمها (8,000 صفقة مجمّعة في كل تحميل) صفقة بصفقة، تُطبَّق على الشمعة المتكوّنة. |
 | 💰 | **تداول ورقي** | 10,000 USDT لكل رمز، أوامر سوق عند آخر إغلاق ظاهر، عمولة 0.1% لكل جهة، صفقة صافية واحدة، بلا رافعة، وسجل صفقات وإعادة ضبط تسأل مرتين. لا يوجد أي مسار في الكود يمكنه إرسال أمر حقيقي. |
@@ -95,7 +97,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | بدء السيرفر من البارد | **81 مللي ثانية** (وسيط 5 محاولات) | `node server.js` في عملية فارغة، والإيقاف عند أول رد `200` من `/api/meta` |
 | 1,000 شمعة عبر HTTP | **132 مللي ثانية**، 84.7 كيلوبايت | `GET /api/candles?symbol=BTCUSDT&interval=1h&limit=1000` من الجهاز نفسه، وسيط 5 طلبات دافئة؛ أول طلب بارد استغرق 647 مللي ثانية |
 | من تحميل الصفحة إلى شارت مرسوم | **776 مللي ثانية** (وسيط 5) | Chrome بلا واجهة، والمؤقّت من بداية التحميل حتى ظهور اسم المصدر (`Binance · BTCUSDT`) في الأعلى، أي أن البيانات وصلت والشارت رُسم |
-| المؤشرات الـ25 كلها على 1,000 شمعة | **3.0 مللي ثانية** | دورة واحدة من `computeIndicator` على كل مؤشر بنفس الشموع، وسيط 20 دورة، داخل Node |
+| المؤشرات الـ31 كلها على 1,000 شمعة | **3.0 مللي ثانية** | دورة واحدة من `computeIndicator` على كل مؤشر بنفس الشموع، وسيط 20 دورة، داخل Node |
 | أبطأ مؤشر واحد | **Ichimoku، 0.50 مللي ثانية** | نفس التشغيل؛ بعده ADX/DMI بـ0.46 وKeltner بـ0.32 |
 | حزمة الاختبارات | **169 اختباراً في 1090 مللي ثانية** | `npm test`، بتوقيت مشغّل اختبارات Node نفسه |
 | ملف واحد جاهز | **276,828 بايت** | `stat dist/opencandle.html` بعد `npm run build` |
@@ -117,12 +119,16 @@ flowchart TD
   end
   subgraph public["public"]
     public_app_js["app.js"]
+    public_backtest_js["backtest.js"]
     public_chart_js["chart.js"]
     public_data_js["data.js"]
     public_i18n_js["i18n.js"]
     public_indicators_js["indicators.js"]
     public_paper_js["paper.js"]
+    public_screener_js["screener.js"]
     public_scripts_js["scripts.js"]
+    public_sw_js["sw.js"]
+    public_workspace_js["workspace.js"]
   end
   subgraph root["root"]
     build_mjs["build.mjs"]
@@ -134,9 +140,16 @@ flowchart TD
   public_app_js --> public_paper_js
   public_app_js --> public_scripts_js
   public_app_js --> public_data_js
+  public_app_js --> public_backtest_js
+  public_app_js --> public_screener_js
+  public_app_js --> public_workspace_js
   public_app_js --> public_i18n_js
+  public_backtest_js --> public_indicators_js
+  public_backtest_js --> public_scripts_js
+  public_chart_js --> public_indicators_js
   public_data_js --> lib_providers_js
   public_data_js --> lib_security_js
+  public_screener_js --> public_indicators_js
   public_scripts_js --> public_indicators_js
   server_js --> lib_security_js
   server_js --> lib_providers_js
@@ -154,7 +167,7 @@ server.js              HTTP server, static files, candle proxy, SSE live relay
 
 public/index.html      the whole UI
 ├── public/chart.js    canvas engine: candles, panes, axes, crosshair, drawings
-├── public/indicators.js  25 indicators, pure functions, shared with the tests
+├── public/indicators.js  31 indicators, pure functions, shared with the tests
 ├── public/paper.js    paper-trading ledger, no DOM, shared with the tests
 ├── public/scripts.js  the custom-indicator runner and its examples
 ├── public/data.js     one data shape over the server proxy or a direct exchange call
@@ -180,7 +193,7 @@ test/                  node --test suites over indicators, ledger, providers, se
 - **بلا حسابات وبلا مزامنة سحابية.** الرسومات والحسابات الورقية في `localStorage`؛ ومسح بيانات الموقع يمسحها.
 - **أربع لوحات كحد أقصى**، بلا مؤشر متقاطع مشترك ولا تكبير متزامن بينها.
 - **دفتر أوامر بسيط، ليس DOM ladder.** عشرة مستويات لكل جهة، بلا خريطة حرارية وبلا شريط صفقات.
-- **25 مؤشراً ومشغّل سكربتات صغير، ليس متجراً.** بلا لغة شبيهة بـPine وبلا مكتبة مجتمع.
+- **31 مؤشراً ومشغّل سكربتات صغير، ليس متجراً.** بلا لغة شبيهة بـPine وبلا مكتبة مجتمع.
 - **إعادة تشغيل الصفقات تغطي الماضي القريب فقط.** 8,000 صفقة مجمّعة في التحميل تعني دقائق أو ساعات حسب الزوج، لا سنوات.
 - **الأسهم والعملات عبر واجهة Yahoo العامة**، وهي غير رسمية وتحدّ الطلبات لكل IP. والملف الواحد يبقى للعملات الرقمية فقط لأن صفحة من القرص لا تستطيع قراءة Yahoo عبر النطاقات.
 - **بلا تخطيط للهاتف** غير شريط جانبي قابل للطي.

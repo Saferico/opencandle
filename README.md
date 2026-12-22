@@ -4,7 +4,9 @@
 
 **Self-hosted candlestick charts, bar replay and paper trading in one local page, with no account, no API key and nothing to install but Node.**
 
-[![version](https://img.shields.io/badge/version-0.4.0-2ea44f)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.4.0-2ea44f)](https://github.com/Saferico/opencandle/releases/tag/v0.4.0)
+[![docs](https://img.shields.io/badge/docs-saferico.github.io%2Fopencandle-1f6feb)](https://saferico.github.io/opencandle/)
+[![CI](https://github.com/Saferico/opencandle/actions/workflows/ci.yml/badge.svg)](https://github.com/Saferico/opencandle/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
 ![tests](https://img.shields.io/badge/tests-169%20passing-2ea44f)
@@ -14,7 +16,7 @@
 ![OpenCandle running: a BTCUSDT 1h chart with Bollinger Bands, VWAP, RSI and MACD, a trendline and a zone drawn on it, then bar replay started and a paper buy filled at the revealed bar while the paper account panel updates](docs/hero.gif)
 
 [▶ demo.mp4](docs/demo.mp4) · 24.2 s · 1280x800 · H.264 · no audio
-[⚖ Comparison with the alternatives](docs/COMPARISON.md)
+[📖 Documentation](https://saferico.github.io/opencandle/) · [⚖ Comparison with the alternatives](docs/COMPARISON.md) · [📦 Releases](https://github.com/Saferico/opencandle/releases)
 
 *Recorded from the running app, frame by frame, not mocked up: indicators on, drawings placed, bar replay started, a paper order filled during the replay.*
 
@@ -32,7 +34,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 
 Open <http://localhost:8787>. That is the whole setup: Node 20 or newer, no `npm install` step, no dependencies to download. The server uses only the Node standard library and the front end is plain ES modules.
 
-**No Node?** Download [`dist/opencandle.html`](dist/opencandle.html) (403 KB) and double-click it. That single file is the whole app: it talks to the public exchange APIs directly from the page, with no server, no install and no account.
+**No Node?** Open <https://saferico.github.io/opencandle/opencandle.html>, or download [`dist/opencandle.html`](dist/opencandle.html) (403 KB) and double-click it. That single file is the whole app: it talks to the public exchange APIs directly from the page, with no server, no install and no account.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -80,17 +82,19 @@ Every number below was measured on the code in this repository, on the machine n
 
 | What | Number | How it was measured |
 | --- | --- | --- |
-| Server cold start | **81 ms** (median of 5) | `node server.js` in an empty process; the timer stops when `/api/meta` first answers `200` |
-| 1,000 candles over HTTP | **132 ms**, 84.7 KB | `GET /api/candles?symbol=BTCUSDT&interval=1h&limit=1000` from localhost, median of 5 warm requests; the first, cold request took 647 ms |
-| Page load to a drawn chart | **776 ms** (median of 5) | headless Chrome, timer from navigation start until the provider label (`Binance · BTCUSDT`) appears in the header, so data has arrived and the chart has drawn |
-| All 25 indicators, 1,000 bars | **3.0 ms** | one pass of `computeIndicator` over every indicator on the same 1,000 bars, median of 20 passes, in Node |
-| Slowest single indicator | **Ichimoku, 0.50 ms** | same run; next are ADX/DMI at 0.46 ms and Keltner at 0.32 ms |
-| Test suite | **169 tests, 1090 ms** | `npm test`, the Node test runner's own timing |
-| Single-file build | **276,828 bytes** | `stat dist/opencandle.html`, produced by `npm run build` |
-| Code | **6,978 lines of JS**, 531 CSS, 256 HTML, 804 of tests | `wc -l` over `public/`, `lib/`, `server.js` and `build.mjs`; tests counted separately |
+| Server cold start | **71.8 ms** (median of 5) | `node server.js` in an empty process; the timer stops when `/api/meta` first answers `200` |
+| 1,000 candles over HTTP | **127 ms**, 82.7 KB | `GET /api/candles?symbol=BTCUSDT&interval=1h&limit=1000` from localhost, median of 5 warm requests; the first, cold request took 639 ms |
+| Page load to a drawn chart | **274 ms** (median of 5) | headless Chrome, timer from navigation start until the provider label (`Binance · BTCUSDT`) appears in the header, so data has arrived and the chart has drawn |
+| All 31 indicators, 1,000 bars | **2.17 ms** | one pass of `computeIndicator` over every indicator on the same 1,000 bars, median of 20 passes, in Node |
+| Slowest single indicator | **Stochastic RSI, 0.76 ms** | same run; next are pivot points at 0.68 ms and Ichimoku at 0.34 ms |
+| Test suite | **169 tests, 1,267 ms** | `npm test`, the Node test runner's own timing |
+| Single-file build | **412,747 bytes** | `stat dist/opencandle.html`, produced by `npm run build` |
+| Code | **9,966 lines of JS**, 561 CSS, 342 HTML, 2,481 of tests | `wc -l` over `public/`, `lib/`, `server.js` and `build.mjs`; tests counted separately |
 | Runtime dependencies | **0** | `package.json` has no `dependencies` and no `devDependencies`; there is no `npm install` step |
 
-Machine: one vCPU on an Intel Xeon Platinum 8375C, 2 GB RAM, Linux, Node 22.24.0. The two network numbers depend on the exchange answering, not on the app: from a different network they will be different, and on a US network Binance answers `451` and the provider chain falls through to OKX, Kraken or Coinbase instead.
+Machine: one vCPU on an Intel Xeon 6975P-C, 2 GB RAM, Linux, Node 22.24.0. The two network numbers depend on the exchange answering, not on the app: from a different network they will be different, and from this network Binance answers `451`, so the request was served by the next provider in the chain.
+
+Every row above is reproduced by `node scripts/measure.mjs`, which prints this table; the page-load row needs a Chrome or Chromium binary, and the others need nothing but Node.
 
 ## How it works
 
@@ -105,12 +109,16 @@ flowchart TD
   end
   subgraph public["public"]
     public_app_js["app.js"]
+    public_backtest_js["backtest.js"]
     public_chart_js["chart.js"]
     public_data_js["data.js"]
     public_i18n_js["i18n.js"]
     public_indicators_js["indicators.js"]
     public_paper_js["paper.js"]
+    public_screener_js["screener.js"]
     public_scripts_js["scripts.js"]
+    public_sw_js["sw.js"]
+    public_workspace_js["workspace.js"]
   end
   subgraph root["root"]
     build_mjs["build.mjs"]
@@ -122,9 +130,16 @@ flowchart TD
   public_app_js --> public_paper_js
   public_app_js --> public_scripts_js
   public_app_js --> public_data_js
+  public_app_js --> public_backtest_js
+  public_app_js --> public_screener_js
+  public_app_js --> public_workspace_js
   public_app_js --> public_i18n_js
+  public_backtest_js --> public_indicators_js
+  public_backtest_js --> public_scripts_js
+  public_chart_js --> public_indicators_js
   public_data_js --> lib_providers_js
   public_data_js --> lib_security_js
+  public_screener_js --> public_indicators_js
   public_scripts_js --> public_indicators_js
   server_js --> lib_security_js
   server_js --> lib_providers_js
@@ -142,7 +157,7 @@ server.js              HTTP server, static files, candle proxy, SSE live relay
 
 public/index.html      the whole UI
 ├── public/chart.js    canvas engine: candles, panes, axes, crosshair, drawings
-├── public/indicators.js  25 indicators, pure functions, shared with the tests
+├── public/indicators.js  31 indicators, pure functions, shared with the tests
 ├── public/paper.js    paper-trading ledger, no DOM, shared with the tests
 ├── public/scripts.js  the custom-indicator runner and its examples
 ├── public/data.js     one data shape over the server proxy or a direct exchange call
@@ -168,14 +183,14 @@ An honest list, because "TradingView alternative" carries more weight than one r
 - **No accounts and no cloud sync.** Drawings and paper accounts live in your browser's `localStorage`; clearing site data clears them.
 - **Four panes at most**, with no linked crosshair and no synchronised zoom between them.
 - **A basic order book, not a DOM ladder.** Ten levels a side, no heat map, no tape.
-- **25 indicators and a small script runner, not a marketplace.** No Pine-like language, no community library.
+- **31 indicators and a small script runner, not a marketplace.** No Pine-like language, no community library.
 - **Tick replay covers only the recent past.** 8,000 aggregate trades per load is minutes to hours depending on the pair, not years.
 - **Stocks and FX work through Yahoo's public endpoint**, which is unofficial and rate-limits per IP. The single-file build stays crypto-only, because a page opened from disk cannot read Yahoo cross-origin.
 - **No mobile layout** beyond a collapsible sidebar.
 
 ## Roadmap
 
-Nothing below is claimed as done. This is the order the gaps above would be closed in.
+Nothing below is claimed as done. This is the order the gaps above would be closed in; the full list, including what is deliberately not planned, is in [ROADMAP.md](ROADMAP.md).
 
 - [ ] Linked crosshair and synchronised zoom across the four panes
 - [ ] Parallel channels and pitchforks in the drawing rail
@@ -184,7 +199,23 @@ Nothing below is claimed as done. This is the order the gaps above would be clos
 - [ ] More aggregate-trade history for tick replay, from a provider that serves it
 - [ ] Optional authentication for people who want to bind the server to a LAN address
 
-A longer guide — quickstart, a worked example, the FAQ and troubleshooting — is in [docs/GUIDE.md](docs/GUIDE.md).
+A longer guide, with the quickstart, a worked example, the FAQ and troubleshooting, is in [docs/GUIDE.md](docs/GUIDE.md) and rendered at <https://saferico.github.io/opencandle/quickstart.html>.
+
+## Documentation
+
+The documentation is the markdown in this repository, rendered at <https://saferico.github.io/opencandle/>. `node docs/gen-site.mjs` builds it from these same files, so the site cannot drift from the repository, and CI fails if the committed `site/` is out of date.
+
+| Page | What is in it |
+| --- | --- |
+| [Overview](https://saferico.github.io/opencandle/) | This page |
+| [Quickstart](docs/GUIDE.md) | Install, the first two minutes, a worked replay example, the FAQ, troubleshooting |
+| [Architecture](docs/ARCHITECTURE.md) | The module map and line counts, generated from the import statements |
+| [Comparison](docs/COMPARISON.md) | The alternatives, with a source for every claim |
+| [Roadmap](ROADMAP.md) | What is next, and what is deliberately not planned |
+| [Changelog](CHANGELOG.md) | Every release and what changed in it |
+| [Contributing](CONTRIBUTING.md) | How to send a change that fits the project |
+| [Security](SECURITY.md) | Supported versions, scope, and how to report privately |
+| [Code of conduct](CODE_OF_CONDUCT.md) | Contributor Covenant 2.1 |
 
 ## Contributing
 
@@ -198,10 +229,15 @@ npm test
 
 House rules: zero runtime dependencies (the standard library only), no build step for the server, one feature per pull request, and the README's numbers get re-measured in the same pull request if you change what they measure. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+The documentation site in `site/` is generated: edit the markdown, run `npm run site`, and commit the output with the change. `node scripts/measure.mjs` re-measures the table above.
+
 ## Community
 
+- **Docs:** <https://saferico.github.io/opencandle/> is the documentation, generated from this repository.
 - **Issues:** <https://github.com/Saferico/opencandle/issues> is the place to report a bug, ask a question or propose a feature. There is no Discord, no chat room and no mailing list: this project does not claim a community it does not have.
-- **Security:** if you find a way to make the app do something it should not, open an issue that describes the impact without a working exploit, and a private channel will be arranged.
+- **Releases:** <https://github.com/Saferico/opencandle/releases> has every version with its notes, and the changelog explains what changed in each.
+- **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) has the rules, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) (Contributor Covenant 2.1) applies to every issue and pull request.
+- **Security:** do not open a public issue for a vulnerability. [SECURITY.md](SECURITY.md) has the private reporting link and the scope.
 
 ## License
 

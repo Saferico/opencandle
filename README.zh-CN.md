@@ -2,6 +2,8 @@
 
 [English](README.md) · [العربية](README.ar.md) · **中文** · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md)
 
+_This translation may lag the English [README](README.md): the measurements, the changelog and the [documentation site](https://saferico.github.io/opencandle/) are maintained in English._
+
 **自托管的 K 线图、逐根回放和模拟交易，全部在本地一个页面里：不需要账号，不需要 API 密钥，除了 Node 什么都不用装。**
 
 [![version](https://img.shields.io/badge/version-0.4.0-2ea44f)](CHANGELOG.md)
@@ -32,7 +34,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 
 打开 <http://localhost:8787>。安装就这些：Node 20 或更新，没有 `npm install` 这一步，没有任何依赖要下载。服务端只用 Node 标准库，前端是原生 ES 模块。
 
-**没有 Node？** 下载 [`dist/opencandle.html`](dist/opencandle.html)（278 KB）双击打开。这一个文件就是整个应用：它从页面直接访问公开交易所接口，没有服务器、不用安装、不用账号。
+**没有 Node？** 下载 [`dist/opencandle.html`](dist/opencandle.html)（403 KB）双击打开。这一个文件就是整个应用：它从页面直接访问公开交易所接口，没有服务器、不用安装、不用账号。
 
 | 变量 | 默认值 | 作用 |
 | --- | --- | --- |
@@ -58,7 +60,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | | 功能 | 细节 |
 | --- | --- | --- |
 | 📈 | **八种图表类型** | K 线、Heikin Ashi、OHLC 柱、Renko、点数图、线、面积、基准线，都在同一条时间轴上，画线、提醒和回放不会错位。 |
-| 🧮 | **25 个指标** | 价格上的 SMA、EMA、Hull MA、布林带、Keltner、Donchian、一目均衡表、Supertrend、抛物线 SAR 和 VWAP；独立窗口里的 RSI、MACD、ATR、随机指标、ADX/DMI、CCI、Williams %R、OBV、MFI、Aroon、TRIX、终极振荡器、Chaikin 资金流、ROC 和动量。各有参数和颜色，计算不看未来。 |
+| 🧮 | **31 个指标** | 价格上的 SMA、EMA、Hull MA、布林带、Keltner、Donchian、一目均衡表、Supertrend、抛物线 SAR 和 VWAP；独立窗口里的 RSI、MACD、ATR、随机指标、ADX/DMI、CCI、Williams %R、OBV、MFI、Aroon、TRIX、终极振荡器、Chaikin 资金流、ROC 和动量。各有参数和颜色，计算不看未来。 |
 | ✏️ | **十一种画线工具** | 趋势线、射线、水平线、垂直线、矩形区间、斐波那契回撤、测幅、箭头、椭圆、文字注释、手绘。按交易对和周期保存在浏览器里。 |
 | ⏯️ | **K 线回放与逐笔回放** | 逐根前进、未来隐藏地走历史；或把交易所仍提供的真实成交（每次加载 8,000 笔聚合成交）一笔一笔回放，作用在正在形成的 K 线上。 |
 | 💰 | **模拟交易** | 每个交易对 10,000 USDT，按最后可见收盘价市价成交，每边 0.1% 手续费，单一净持仓，无杠杆，有成交记录和需要点两次的复位。代码里没有任何能下真实订单的路径。 |
@@ -95,7 +97,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 服务器冷启动 | **81 毫秒**（5 次中位数） | 空进程里执行 `node server.js`，计时到 `/api/meta` 第一次返回 `200` |
 | 1,000 根 K 线（HTTP） | **132 毫秒**，84.7 KB | 本机 `GET /api/candles?symbol=BTCUSDT&interval=1h&limit=1000`，5 次热请求中位数；第一次冷请求为 647 毫秒 |
 | 从打开页面到图表画好 | **776 毫秒**（5 次中位数） | 无头 Chrome，从导航开始计时到顶部的数据源名称（`Binance · BTCUSDT`）出现，也就是数据已到、图已画 |
-| 25 个指标跑 1,000 根 | **3.0 毫秒** | 在 Node 里对每个指标用同一批 K 线跑一遍 `computeIndicator`，20 次中位数 |
+| 31 个指标跑 1,000 根 | **3.0 毫秒** | 在 Node 里对每个指标用同一批 K 线跑一遍 `computeIndicator`，20 次中位数 |
 | 最慢的单个指标 | **一目均衡表 0.50 毫秒** | 同一次测量；其后是 ADX/DMI 0.46 毫秒、Keltner 0.32 毫秒 |
 | 测试套件 | **169 个测试，1090 毫秒** | `npm test`，采用 Node 测试运行器自己的计时 |
 | 单文件构建 | **276,828 字节** | `npm run build` 之后 `stat dist/opencandle.html` |
@@ -117,12 +119,16 @@ flowchart TD
   end
   subgraph public["public"]
     public_app_js["app.js"]
+    public_backtest_js["backtest.js"]
     public_chart_js["chart.js"]
     public_data_js["data.js"]
     public_i18n_js["i18n.js"]
     public_indicators_js["indicators.js"]
     public_paper_js["paper.js"]
+    public_screener_js["screener.js"]
     public_scripts_js["scripts.js"]
+    public_sw_js["sw.js"]
+    public_workspace_js["workspace.js"]
   end
   subgraph root["root"]
     build_mjs["build.mjs"]
@@ -134,9 +140,16 @@ flowchart TD
   public_app_js --> public_paper_js
   public_app_js --> public_scripts_js
   public_app_js --> public_data_js
+  public_app_js --> public_backtest_js
+  public_app_js --> public_screener_js
+  public_app_js --> public_workspace_js
   public_app_js --> public_i18n_js
+  public_backtest_js --> public_indicators_js
+  public_backtest_js --> public_scripts_js
+  public_chart_js --> public_indicators_js
   public_data_js --> lib_providers_js
   public_data_js --> lib_security_js
+  public_screener_js --> public_indicators_js
   public_scripts_js --> public_indicators_js
   server_js --> lib_security_js
   server_js --> lib_providers_js
@@ -154,7 +167,7 @@ server.js              HTTP server, static files, candle proxy, SSE live relay
 
 public/index.html      the whole UI
 ├── public/chart.js    canvas engine: candles, panes, axes, crosshair, drawings
-├── public/indicators.js  25 indicators, pure functions, shared with the tests
+├── public/indicators.js  31 indicators, pure functions, shared with the tests
 ├── public/paper.js    paper-trading ledger, no DOM, shared with the tests
 ├── public/scripts.js  the custom-indicator runner and its examples
 ├── public/data.js     one data shape over the server proxy or a direct exchange call
@@ -180,7 +193,7 @@ test/                  node --test suites over indicators, ledger, providers, se
 - **没有账号，没有云同步。** 画线和模拟账户都在浏览器的 `localStorage` 里，清站点数据就没了。
 - **最多四个面板**，面板之间没有联动十字光标，也没有同步缩放。
 - **简单的订单簿，不是 DOM ladder。** 每边十档，没有热力图，没有逐笔成交带。
-- **25 个指标加一个小脚本运行器，不是市场。** 没有类 Pine 语言，没有社区库。
+- **31 个指标加一个小脚本运行器，不是市场。** 没有类 Pine 语言，没有社区库。
 - **逐笔回放只覆盖最近的过去。** 每次加载 8,000 笔聚合成交，按交易对是几分钟到几小时，不是几年。
 - **股票和外汇走 Yahoo 的公开接口**，那是非官方接口，按 IP 限流。单文件版本只支持加密货币，因为从磁盘打开的页面不能跨域读 Yahoo。
 - **除了可折叠侧栏，没有移动端布局。**

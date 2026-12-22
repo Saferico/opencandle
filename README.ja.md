@@ -2,6 +2,8 @@
 
 [English](README.md) · [العربية](README.ar.md) · [中文](README.zh-CN.md) · [Español](README.es.md) · **日本語** · [한국어](README.ko.md) · [Português (BR)](README.pt-BR.md)
 
+_This translation may lag the English [README](README.md): the measurements, the changelog and the [documentation site](https://saferico.github.io/opencandle/) are maintained in English._
+
 **セルフホストのローソク足チャート、バーリプレイ、ペーパートレードを 1 つのローカルページに。アカウントなし、API キーなし、Node 以外にインストールするものはありません。**
 
 [![version](https://img.shields.io/badge/version-0.4.0-2ea44f)](CHANGELOG.md)
@@ -32,7 +34,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 
 <http://localhost:8787> を開きます。設定はこれだけです：Node 20 以上、`npm install` の手順なし、ダウンロードする依存なし。サーバーは Node の標準ライブラリだけを使い、フロントエンドは素の ES モジュールです。
 
-**Node がない場合** [`dist/opencandle.html`](dist/opencandle.html)（278 KB）をダウンロードしてダブルクリックしてください。その 1 ファイルがアプリの全部です：公開取引所の API と直接話し、サーバーもインストールもアカウントも要りません。
+**Node がない場合** [`dist/opencandle.html`](dist/opencandle.html)（403 KB）をダウンロードしてダブルクリックしてください。その 1 ファイルがアプリの全部です：公開取引所の API と直接話し、サーバーもインストールもアカウントも要りません。
 
 | 変数 | 既定値 | 何をするか |
 | --- | --- | --- |
@@ -58,7 +60,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | | 機能 | 詳細 |
 | --- | --- | --- |
 | 📈 | **8 種類のチャート** | ローソク足、平均足、OHLC バー、練行足、ポイント＆フィギュア、ライン、エリア、ベースライン。すべて同じ時間軸なので、描画もアラートもリプレイもそのまま残ります。 |
-| 🧮 | **25 のインジケーター** | 価格に SMA、EMA、Hull MA、ボリンジャー、ケルトナー、ドンチャン、一目均衡表、スーパートレンド、パラボリック SAR、VWAP。別ペインに RSI、MACD、ATR、ストキャスティクス、ADX/DMI、CCI、ウィリアムズ %R、OBV、MFI、アルーン、TRIX、アルティメットオシレーター、チャイキン・マネーフロー、ROC、モメンタム。それぞれにパラメータと色があり、先読みなしで計算します。 |
+| 🧮 | **31 のインジケーター** | 価格に SMA、EMA、Hull MA、ボリンジャー、ケルトナー、ドンチャン、一目均衡表、スーパートレンド、パラボリック SAR、VWAP。別ペインに RSI、MACD、ATR、ストキャスティクス、ADX/DMI、CCI、ウィリアムズ %R、OBV、MFI、アルーン、TRIX、アルティメットオシレーター、チャイキン・マネーフロー、ROC、モメンタム。それぞれにパラメータと色があり、先読みなしで計算します。 |
 | ✏️ | **11 の描画ツール** | トレンドライン、レイ、水平レベル、垂直線、矩形ゾーン、フィボナッチ・リトレースメント、メジャードムーブ、矢印、楕円、テキストメモ、フリーハンド。銘柄と時間足ごとにブラウザへ保存します。 |
 | ⏯️ | **バーとティックのリプレイ** | 未来を隠して 1 本ずつ進めるか、取引所がまだ配信している実際の約定（1 回の読み込みで 8,000 件の集約取引）を 1 件ずつ、形成中の足に適用して再生します。 |
 | 💰 | **ペーパートレード** | 銘柄ごとに 10,000 USDT、最後に見えている終値での成行注文、片道 0.1% の手数料、純建玉 1 つ、レバレッジなし、トレードログ、2 回確認するリセット。本物の注文を出すコード経路はありません。 |
@@ -95,7 +97,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | サーバーのコールドスタート | **81 ms**（5 回の中央値） | 空のプロセスで `node server.js` を起動し、`/api/meta` が最初に `200` を返した時点でタイマーを止めた |
 | HTTP 経由の 1,000 本のローソク足 | **132 ms**、84.7 KB | ローカルホストから `GET /api/candles?symbol=BTCUSDT&interval=1h&limit=1000`、温まった状態で 5 回の中央値。最初のコールド要求は 647 ms でした |
 | ページ読み込みからチャート描画まで | **776 ms**（5 回の中央値） | ヘッドレス Chrome、ナビゲーション開始からヘッダーに提供元ラベル（`Binance · BTCUSDT`）が出るまでを計測。データが届いてチャートが描かれた状態です |
-| 25 のインジケーターすべて、1,000 本 | **3.0 ms** | 同じ 1,000 本に対して全インジケーターの `computeIndicator` を 1 回、20 回の中央値、Node 上 |
+| 31 のインジケーターすべて、1,000 本 | **3.0 ms** | 同じ 1,000 本に対して全インジケーターの `computeIndicator` を 1 回、20 回の中央値、Node 上 |
 | 最も遅い単一インジケーター | **一目均衡表、0.50 ms** | 同じ実行。次が ADX/DMI の 0.46 ms、ケルトナーの 0.32 ms |
 | テストスイート | **169 テスト、1090 ms** | `npm test`、Node テストランナー自身の計測 |
 | 単一ファイルのビルド | **276,828 バイト** | `npm run build` が生成した `dist/opencandle.html` を `stat` |
@@ -117,12 +119,16 @@ flowchart TD
   end
   subgraph public["public"]
     public_app_js["app.js"]
+    public_backtest_js["backtest.js"]
     public_chart_js["chart.js"]
     public_data_js["data.js"]
     public_i18n_js["i18n.js"]
     public_indicators_js["indicators.js"]
     public_paper_js["paper.js"]
+    public_screener_js["screener.js"]
     public_scripts_js["scripts.js"]
+    public_sw_js["sw.js"]
+    public_workspace_js["workspace.js"]
   end
   subgraph root["root"]
     build_mjs["build.mjs"]
@@ -134,9 +140,16 @@ flowchart TD
   public_app_js --> public_paper_js
   public_app_js --> public_scripts_js
   public_app_js --> public_data_js
+  public_app_js --> public_backtest_js
+  public_app_js --> public_screener_js
+  public_app_js --> public_workspace_js
   public_app_js --> public_i18n_js
+  public_backtest_js --> public_indicators_js
+  public_backtest_js --> public_scripts_js
+  public_chart_js --> public_indicators_js
   public_data_js --> lib_providers_js
   public_data_js --> lib_security_js
+  public_screener_js --> public_indicators_js
   public_scripts_js --> public_indicators_js
   server_js --> lib_security_js
   server_js --> lib_providers_js
@@ -154,7 +167,7 @@ server.js              HTTP サーバー、静的ファイル、ローソク足�
 
 public/index.html      UI の全体
 ├── public/chart.js    キャンバスエンジン：ローソク足、ペイン、軸、クロスヘア、描画
-├── public/indicators.js  25 のインジケーター、純粋関数、テストと共有
+├── public/indicators.js  31 のインジケーター、純粋関数、テストと共有
 ├── public/paper.js    ペーパートレードの台帳、DOM なし、テストと共有
 ├── public/scripts.js  カスタムインジケーターの実行器とその例
 ├── public/data.js     サーバープロキシか取引所直結のどちらでも同じ形のデータ
@@ -180,7 +193,7 @@ test/                  インジケーター、台帳、提供元、安全性、
 - **アカウントもクラウド同期もありません。** 描画とペーパー口座はブラウザの `localStorage` にあり、サイトデータを消せば消えます。
 - **ペインは最大 4 つ**で、ペイン間のクロスヘア連動も同期ズームもありません。
 - **板は基本のもので、DOM ラダーではありません。** 片側 10 段、ヒートマップなし、テープなし。
-- **25 のインジケーターと小さなスクリプト実行器で、マーケットプレイスではありません。** Pine のような言語も、コミュニティのライブラリもありません。
+- **31 のインジケーターと小さなスクリプト実行器で、マーケットプレイスではありません。** Pine のような言語も、コミュニティのライブラリもありません。
 - **ティックリプレイは最近の過去だけ。** 1 回の読み込みで 8,000 件の集約取引は、通貨ペアにより数分から数時間分で、数年分ではありません。
 - **株と FX は Yahoo の公開エンドポイント経由**で、非公式で IP ごとに制限があります。単一ファイル版は暗号資産専用です。ディスクから開いたページは Yahoo をクロスオリジンで読めないからです。
 - **モバイル向けレイアウトは**折りたたみサイドバー以上のものはありません。

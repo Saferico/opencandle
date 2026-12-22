@@ -4,28 +4,45 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     strategy:
+      # One failing cell should not cancel the others: a Windows-only problem
+      # is exactly the thing this matrix exists to find.
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
         node: [20, 22, 24]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+
       - name: Run the indicator, ledger and provider tests
         run: npm test
-      - name: Check dist/opencandle.html matches the sources
+
+      - name: Start the server and fetch its own endpoints
+        run: node scripts/smoke-server.mjs
+
+      # The two generated artefacts are checked on one cell only: the check is
+      # about content, not about the platform, and a Windows checkout would
+      # fail it on line endings alone.
+      - name: Check the single-file build matches the sources
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: |
           node build.mjs
           git diff --exit-code dist/opencandle.html
-      - name: Check the server starts
+
+      - name: Check the docs site matches its sources
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
         run: |
-          node server.js &
-          sleep 2
-          curl -sf http://127.0.0.1:8787/api/meta > /dev/null
-          curl -sf http://127.0.0.1:8787/ > /dev/null
-          kill %1
+          node docs/gen-site.mjs
+          git diff --exit-code -- site/

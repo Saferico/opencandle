@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/Saferico/opencandle/security/advisories/new
+    about: Report it privately. Please do not open a public issue for a vulnerability.
+  - name: Question about using the app
+    url: https://saferico.github.io/opencandle/quickstart.html
+    about: The quickstart, FAQ and troubleshooting section answer most of them.

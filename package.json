@@ -4,16 +4,32 @@
   "description": "Self-hosted open-source charting workbench: candlesticks, indicators, drawing tools, bar replay and paper trading. No account, no API key, no cloud.",
   "type": "module",
   "license": "MIT",
+  "author": "SaferICO (https://saferico.com)",
+  "homepage": "https://saferico.github.io/opencandle/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Saferico/opencandle.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Saferico/opencandle/issues"
+  },
   "bin": {
     "opencandle": "./server.js"
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/*.test.js",
-    "build": "node build.mjs"
+    "test": "node --test",
+    "smoke": "node scripts/smoke-server.mjs",
+    "build": "node build.mjs",
+    "site": "node docs/gen-site.mjs",
+    "architecture": "node docs/gen-architecture.mjs",
+    "measure": "node scripts/measure.mjs"
   },
   "engines": {
     "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "keywords": [
     "tradingview-alternative",
@@ -21,7 +37,11 @@
     "candlestick",
     "technical-analysis",
     "paper-trading",
-    "self-hosted"
+    "self-hosted",
+    "trading",
+    "chart",
+    "indicators",
+    "backtesting"
   ],
   "files": [
     "server.js",
@@ -29,6 +49,7 @@
     "public/",
     "dist/",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ]
 }

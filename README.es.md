@@ -2,6 +2,8 @@
 
 [English](README.md) · [العربية](README.ar.md) · [中文](README.zh-CN.md) · **Español**
 
+_This translation may lag the English [README](README.md): the measurements, the changelog and the [documentation site](https://saferico.github.io/opencandle/) are maintained in English._
+
 **Gráficos de velas, repetición barra a barra y trading en papel alojados por ti, en una sola página local: sin cuenta, sin clave de API y sin nada que instalar salvo Node.**
 
 [![version](https://img.shields.io/badge/version-0.4.0-2ea44f)](CHANGELOG.md)
@@ -58,7 +60,7 @@ Abre <http://localhost:8787>. Eso es toda la instalación: Node 20 o superior, s
 | | Función | Detalle |
 | --- | --- | --- |
 | 📈 | **Ocho tipos de gráfico** | Velas, Heikin Ashi, barras OHLC, Renko, Point & Figure, línea, área y baseline, todos en la misma línea de tiempo para que dibujos, alertas y repetición no se muevan de sitio. |
-| 🧮 | **25 indicadores** | SMA, EMA, Hull MA, Bollinger, Keltner, Donchian, Ichimoku, Supertrend, Parabolic SAR y VWAP sobre el precio; RSI, MACD, ATR, Estocástico, ADX/DMI, CCI, Williams %R, OBV, MFI, Aroon, TRIX, Ultimate Oscillator, Chaikin Money Flow, ROC y Momentum en sus paneles. Cada uno con sus parámetros y color, calculados sin mirar al futuro. |
+| 🧮 | **31 indicadores** | SMA, EMA, Hull MA, Bollinger, Keltner, Donchian, Ichimoku, Supertrend, Parabolic SAR y VWAP sobre el precio; RSI, MACD, ATR, Estocástico, ADX/DMI, CCI, Williams %R, OBV, MFI, Aroon, TRIX, Ultimate Oscillator, Chaikin Money Flow, ROC y Momentum en sus paneles. Cada uno con sus parámetros y color, calculados sin mirar al futuro. |
 | ✏️ | **Once herramientas de dibujo** | Línea de tendencia, rayo, nivel horizontal, línea vertical, zona rectangular, retroceso de Fibonacci, movimiento medido, flecha, elipse, nota de texto y mano alzada. Guardadas por símbolo y marco temporal en el navegador. |
 | ⏯️ | **Repetición por barras y por operaciones** | Recorre el histórico barra a barra con el futuro oculto, o repite las operaciones reales que el exchange todavía sirve (8.000 operaciones agregadas por carga) una a una, aplicadas a la vela en formación. |
 | 💰 | **Trading en papel** | 10.000 USDT por símbolo, órdenes a mercado al último cierre visible, 0,1% por lado, una posición neta, sin apalancamiento, registro de operaciones y un reinicio que pregunta dos veces. No hay ninguna ruta en el código que pueda enviar una orden real. |
@@ -95,7 +97,7 @@ Cada cifra de abajo se midió sobre el código de este repositorio, en la máqui
 | Arranque en frío del servidor | **81 ms** (mediana de 5) | `node server.js` en un proceso vacío, con el cronómetro parando cuando `/api/meta` responde `200` por primera vez |
 | 1.000 velas por HTTP | **132 ms**, 84,7 KB | `GET /api/candles?symbol=BTCUSDT&interval=1h&limit=1000` desde localhost, mediana de 5 peticiones en caliente; la primera, en frío, tardó 647 ms |
 | De cargar la página a gráfico dibujado | **776 ms** (mediana de 5) | Chrome sin interfaz, cronómetro desde el inicio de la navegación hasta que aparece el nombre del proveedor (`Binance · BTCUSDT`) en la cabecera, es decir, datos recibidos y gráfico dibujado |
-| Los 25 indicadores sobre 1.000 velas | **3,0 ms** | una pasada de `computeIndicator` por cada indicador sobre las mismas 1.000 velas, mediana de 20 pasadas, en Node |
+| Los 31 indicadores sobre 1.000 velas | **3,0 ms** | una pasada de `computeIndicator` por cada indicador sobre las mismas 1.000 velas, mediana de 20 pasadas, en Node |
 | Indicador más lento | **Ichimoku, 0,50 ms** | misma ejecución; después ADX/DMI con 0,46 ms y Keltner con 0,32 ms |
 | Suite de pruebas | **169 pruebas, 1090 ms** | `npm test`, con el tiempo del propio ejecutor de pruebas de Node |
 | Build de un solo archivo | **276.828 bytes** | `stat dist/opencandle.html` tras `npm run build` |
@@ -117,12 +119,16 @@ flowchart TD
   end
   subgraph public["public"]
     public_app_js["app.js"]
+    public_backtest_js["backtest.js"]
     public_chart_js["chart.js"]
     public_data_js["data.js"]
     public_i18n_js["i18n.js"]
     public_indicators_js["indicators.js"]
     public_paper_js["paper.js"]
+    public_screener_js["screener.js"]
     public_scripts_js["scripts.js"]
+    public_sw_js["sw.js"]
+    public_workspace_js["workspace.js"]
   end
   subgraph root["root"]
     build_mjs["build.mjs"]
@@ -134,9 +140,16 @@ flowchart TD
   public_app_js --> public_paper_js
   public_app_js --> public_scripts_js
   public_app_js --> public_data_js
+  public_app_js --> public_backtest_js
+  public_app_js --> public_screener_js
+  public_app_js --> public_workspace_js
   public_app_js --> public_i18n_js
+  public_backtest_js --> public_indicators_js
+  public_backtest_js --> public_scripts_js
+  public_chart_js --> public_indicators_js
   public_data_js --> lib_providers_js
   public_data_js --> lib_security_js
+  public_screener_js --> public_indicators_js
   public_scripts_js --> public_indicators_js
   server_js --> lib_security_js
   server_js --> lib_providers_js
@@ -154,7 +167,7 @@ server.js              HTTP server, static files, candle proxy, SSE live relay
 
 public/index.html      the whole UI
 ├── public/chart.js    canvas engine: candles, panes, axes, crosshair, drawings
-├── public/indicators.js  25 indicators, pure functions, shared with the tests
+├── public/indicators.js  31 indicators, pure functions, shared with the tests
 ├── public/paper.js    paper-trading ledger, no DOM, shared with the tests
 ├── public/scripts.js  the custom-indicator runner and its examples
 ├── public/data.js     one data shape over the server proxy or a direct exchange call
@@ -180,7 +193,7 @@ Una lista honesta, porque "alternativa a TradingView" pesa más de lo que un rep
 - **Sin cuentas y sin sincronización en la nube.** Dibujos y cuentas en papel viven en el `localStorage` del navegador; borrar los datos del sitio los borra.
 - **Cuatro paneles como máximo**, sin cursor enlazado ni zoom sincronizado entre ellos.
 - **Un libro de órdenes básico, no una escalera DOM.** Diez niveles por lado, sin mapa de calor ni cinta de operaciones.
-- **25 indicadores y un pequeño ejecutor de scripts, no un mercado.** Sin lenguaje tipo Pine ni biblioteca comunitaria.
+- **31 indicadores y un pequeño ejecutor de scripts, no un mercado.** Sin lenguaje tipo Pine ni biblioteca comunitaria.
 - **La repetición por operaciones cubre solo el pasado reciente.** 8.000 operaciones agregadas por carga son minutos u horas según el par, no años.
 - **Acciones y divisas van por el endpoint público de Yahoo**, que es extraoficial y limita por IP. El build de un solo archivo se queda en cripto, porque una página abierta desde el disco no puede leer Yahoo entre dominios.
 - **Sin diseño móvil** más allá de una barra lateral plegable.

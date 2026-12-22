@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contributing — OpenCandle</title>
+<meta name="description" content="How to run it, test it and send a change that fits the project.">
+<link rel="canonical" href="https://saferico.github.io/opencandle/contributing.html">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="style.css">
+<meta name="color-scheme" content="light dark">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="" width="22" height="22"> OpenCandle</a>
+  <nav class="top-nav">
+    <a href="quickstart.html">Quickstart</a>
+    <a href="architecture.html">Architecture</a>
+    <a href="https://github.com/Saferico/opencandle">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+  <aside class="side">
+    <div class="nav-group"><p class="nav-title">Start</p><ul><li><a href="index.html">Overview</a></li><li><a href="quickstart.html">Quickstart</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="architecture.html">Architecture</a></li><li><a href="comparison.html">Comparison</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="roadmap.html">Roadmap</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Project</p><ul><li><a href="contributing.html" class="on" aria-current="page">Contributing</a></li><li><a href="security.html">Security</a></li><li><a href="code-of-conduct.html">Code of conduct</a></li></ul></div>
+    <p class="side-note">MIT licensed. No account, no API key, no cloud.</p>
+  </aside>
+  <main class="content">
+    <article class="md">
+<h1 id="contributing-to-opencandle">Contributing to OpenCandle<a class="anchor" href="#contributing-to-opencandle" aria-label="Link to this section">#</a></h1>
+<p>Thanks for looking. The project is small on purpose, and the rules below are what keep it small.</p>
+<h2 id="run-it-and-test-it">Run it and test it<a class="anchor" href="#run-it-and-test-it" aria-label="Link to this section">#</a></h2>
+<pre class="code"><code class="language-bash">git clone https://github.com/Saferico/opencandle.git
+cd opencandle
+npm test        # 62 tests, about half a second, no framework to install
+npm start       # http://localhost:8787</code></pre>
+<p>Node 20 or newer. There is no <code>npm install</code> step: the project has zero runtime dependencies and that is a rule, not an accident.</p>
+<h2 id="what-a-good-pull-request-looks-like">What a good pull request looks like<a class="anchor" href="#what-a-good-pull-request-looks-like" aria-label="Link to this section">#</a></h2>
+<ul>
+<li><strong>One feature or fix per pull request.</strong> Small diffs get reviewed; mixed diffs wait.</li>
+<li><strong>Tests next to the code they cover.</strong> Indicators, the paper ledger, the provider parsers, the security verdicts and the script runner all have suites in <code>test/</code>. If you add an indicator, add its test and keep the no-look-ahead property (a prefix of the series must produce identical values).</li>
+<li><strong>Zero new dependencies.</strong> If a change seems to need one, open an issue first and explain what the standard library cannot do.</li>
+<li><strong>No build step for the server.</strong> <code>server.js</code> runs from source. <code>build.mjs</code> exists only to produce the single-file <code>dist/opencandle.html</code>, and it is generated from the same sources, never edited by hand.</li>
+<li><strong>Match the honesty of the README.</strong> If a feature has a limit, say so in the code comment and in the docs. If you change something a number in the README measures, re-measure it and update the number in the same pull request.</li>
+</ul>
+<h2 id="where-things-live">Where things live<a class="anchor" href="#where-things-live" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Path</th><th>What it is</th></tr></thead><tbody>
+<tr><td><code>server.js</code></td><td>HTTP server, static files, candle proxy, SSE relay</td></tr>
+<tr><td><code>lib/providers.js</code></td><td>Exchange adapters, symbol search, Yahoo for stocks</td></tr>
+<tr><td><code>lib/security.js</code></td><td>DexScreener, GoPlus and honeypot.is checks, caching, verdict</td></tr>
+<tr><td><code>public/chart.js</code></td><td>Canvas engine: candles, panes, axes, crosshair, drawings</td></tr>
+<tr><td><code>public/indicators.js</code></td><td>The 25 indicators, pure functions, shared with the tests</td></tr>
+<tr><td><code>public/paper.js</code></td><td>The paper-trading ledger, no DOM, shared with the tests</td></tr>
+<tr><td><code>public/app.js</code></td><td>State, data loading, tools, replay, paper trading, book, alerts</td></tr>
+<tr><td><code>test/</code></td><td><code>node --test</code> suites</td></tr>
+</tbody></table></div>
+<h2 id="reporting-a-bug">Reporting a bug<a class="anchor" href="#reporting-a-bug" aria-label="Link to this section">#</a></h2>
+<p>Open an issue with what you did, what you expected, what happened, and the browser and Node version. If it involves market data, say which provider the header showed (<code>Binance · BTCUSDT</code> and so on): the provider chain is often where the answer is.</p>
+<p>If the bug is a security problem, do not post a working exploit. Describe the impact and a private channel will be arranged.</p>
+<h2 id="license">License<a class="anchor" href="#license" aria-label="Link to this section">#</a></h2>
+<p>Contributions are accepted under the MIT license in <a href="https://github.com/Saferico/opencandle/blob/main/LICENSE" rel="noopener">LICENSE</a>.</p>
+    </article>
+    <nav class="pager">
+  <a class="prev" href="roadmap.html"><span>Previous</span>Roadmap</a>
+  <a class="next" href="security.html"><span>Next</span>Security</a>
+</nav>
+    <footer class="foot">
+      <p>Generated from <a href="https://github.com/Saferico/opencandle">the repository</a> by <code>node docs/gen-site.mjs</code>.
+      Edit the markdown, not this page. <a href="https://github.com/Saferico/opencandle/blob/main/CONTRIBUTING.md">Source of this page</a>.</p>
+      <p>OpenCandle is MIT licensed. Before you trade a token, check the contract: <a href="https://saferico.com">SaferICO</a> reviews token and protocol code.</p>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

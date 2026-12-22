@@ -1,0 +1,35 @@
+name: Feature request
+description: Something OpenCandle should do and does not
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [roadmap](https://github.com/Saferico/opencandle/blob/main/ROADMAP.md) lists what is planned and what is deliberately not. If your idea is in "Not planned", say what makes the reasoning wrong.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do that the app makes hard or impossible?
+      placeholder: I want to compare a token's price with ETH without losing the price scale of the first chart.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like it to do
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you tried instead
+      description: Another tool, a workaround, a manual step
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Constraints this project keeps
+      description: These are rules, not preferences. See [CONTRIBUTING.md](https://github.com/Saferico/opencandle/blob/main/CONTRIBUTING.md).
+      options:
+        - label: My idea can work with zero runtime dependencies
+        - label: My idea does not need an account, a key or a hosted service

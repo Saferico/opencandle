@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quickstart and guide — OpenCandle</title>
+<meta name="description" content="Install in one command, a worked example of replaying a day and paper trading it, the FAQ and troubleshooting.">
+<link rel="canonical" href="https://saferico.github.io/opencandle/quickstart.html">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="style.css">
+<meta name="color-scheme" content="light dark">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="" width="22" height="22"> OpenCandle</a>
+  <nav class="top-nav">
+    <a href="quickstart.html">Quickstart</a>
+    <a href="architecture.html">Architecture</a>
+    <a href="https://github.com/Saferico/opencandle">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+  <aside class="side">
+    <div class="nav-group"><p class="nav-title">Start</p><ul><li><a href="index.html">Overview</a></li><li><a href="quickstart.html" class="on" aria-current="page">Quickstart</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="architecture.html">Architecture</a></li><li><a href="comparison.html">Comparison</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="roadmap.html">Roadmap</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Project</p><ul><li><a href="contributing.html">Contributing</a></li><li><a href="security.html">Security</a></li><li><a href="code-of-conduct.html">Code of conduct</a></li></ul></div>
+    <p class="side-note">MIT licensed. No account, no API key, no cloud.</p>
+  </aside>
+  <main class="content">
+    <article class="md">
+<h1 id="using-opencandle">Using OpenCandle<a class="anchor" href="#using-opencandle" aria-label="Link to this section">#</a></h1>
+<p>Quickstart, a worked example on a live chart, the questions that come up, and what to do when something looks wrong.</p>
+<ul>
+<li><a href="#quickstart">Quickstart</a></li>
+<li><a href="#a-worked-example-replay-a-day-then-trade-it-in-paper">A worked example: replay a day, then trade it in paper</a></li>
+<li><a href="#faq">FAQ</a></li>
+<li><a href="#troubleshooting">Troubleshooting</a></li>
+</ul>
+<h2 id="quickstart">Quickstart<a class="anchor" href="#quickstart" aria-label="Link to this section">#</a></h2>
+<pre class="code"><code class="language-bash">git clone https://github.com/Saferico/opencandle.git &amp;&amp; cd opencandle &amp;&amp; npm start</code></pre>
+<p>Open <a href="http://localhost:8787" rel="noopener">http://localhost:8787</a>. Node 20 or newer, no <code>npm install</code> step, no dependencies. Without Node, open <code>dist/opencandle.html</code> directly: it is the whole app in one file and talks to the public exchange APIs from the page.</p>
+<p>First two minutes:</p>
+<ol>
+<li>Type a symbol in the header (<code>BTCUSDT</code>) and pick an interval.</li>
+<li>Press <code>B</code> for a Bollinger overlay, then click <strong>RSI</strong> in the indicator rail to put it in its own pane.</li>
+<li>Press <code>T</code> and drag on the chart to draw a trendline. Drawings are saved per symbol and timeframe in your browser.</li>
+<li>Click <strong>Replay</strong> to hide the future and step forward one bar at a time.</li>
+<li>Click <strong>Buy</strong> during a replay: the paper account fills at the last visible close, with a 0.1% fee.</li>
+</ol>
+<div class="table-wrap"><table><thead><tr><th>Variable</th><th>Default</th><th>What it does</th></tr></thead><tbody>
+<tr><td><code>PORT</code></td><td><code>8787</code></td><td>Port the server listens on</td></tr>
+<tr><td><code>HOST</code></td><td><code>127.0.0.1</code></td><td>Bind address. Keep it on loopback unless you put your own auth in front</td></tr>
+<tr><td><code>OPENCANDLE_AUDIT_ENGINE</code></td><td>unset</td><td>Command for a local saferico-audit-mcp binary, if you have one</td></tr>
+</tbody></table></div>
+<h2 id="a-worked-example-replay-a-day-then-trade-it-in-paper">A worked example: replay a day, then trade it in paper<a class="anchor" href="#a-worked-example-replay-a-day-then-trade-it-in-paper" aria-label="Link to this section">#</a></h2>
+<p>The point of replay is that the chart cannot see the future, so a decision is a decision.</p>
+<ol>
+<li><strong>Set up.</strong> <code>BTCUSDT</code>, 1h, with an EMA and RSI on. Note the last price on the right edge.</li>
+<li><strong>Start the replay.</strong> The header badge changes to <code>replay</code> and the status line reads <code>bar 691 / 800</code>. Everything to the right of the last revealed candle is gone, including the price axis labels beyond it.</li>
+<li><strong>Step forward.</strong> Each step reveals one bar. The paper account is unchanged until you act.</li>
+<li><strong>Take a trade.</strong> Click <strong>Buy</strong>. The order fills at the revealed bar's close, the position appears on the chart marked at its entry, and the trade log records side, size, fill price, fee and the bar it happened on.</li>
+<li><strong>Keep going.</strong> Step through the rest of the session. Equity, unrealised P&amp;L and the fee total update as bars reveal; nothing you do can peek at what comes next.</li>
+<li><strong>Check yourself.</strong> The paper panel is the honest part: average entry, realised and unrealised P&amp;L, fees paid, net. If the strategy only worked because you could see the future, this is where it shows.</li>
+</ol>
+<p>The same account, the same ledger and the same replay exist per symbol, so a four-pane layout replays four symbols independently.</p>
+<h2 id="faq">FAQ<a class="anchor" href="#faq" aria-label="Link to this section">#</a></h2>
+<p><strong>Does anything leave my machine?</strong> Only the candle and order-book requests to the public exchange APIs, and the token security lookups when you open that panel. There is no account, no telemetry and no analytics.</p>
+<p><strong>Where are my drawings and paper accounts kept?</strong> In your browser's <code>localStorage</code>, per symbol and timeframe. Clearing site data clears them; there is no cloud sync and no export beyond the JSON and CSV buttons.</p>
+<p><strong>Can it place a real order?</strong> No. There is no exchange key, no signed request and no code path that could send an order. Paper only.</p>
+<p><strong>Which exchange answers?</strong> The server picks from Binance, OKX, Bybit, Gate.io, Kraken and Coinbase in that order. From a network where Binance returns 451, the chain falls through to the next one, which is why the app keeps working.</p>
+<p><strong>Why does the token security panel say <code>unknown</code>?</strong> Because the three sources it asks (DexScreener, GoPlus, honeypot.is) did not answer for that contract, or there is no pair to match. <code>unknown</code> is never filled in with a guess.</p>
+<p><strong>Is the security panel an audit?</strong> No. It is a first pass over public data with a five-minute cache, and a clean verdict is not a promise. It covers the chains those APIs cover.</p>
+<p><strong>How do I get the single file build?</strong> <code>npm run build</code> writes <code>dist/opencandle.html</code> from the same sources the server serves, so the file and the server cannot drift. The file is crypto-only: a page opened from disk cannot read Yahoo cross-origin, so stocks and FX work only through the server.</p>
+<p><strong>Which keys do what?</strong> <code>T</code> trendline, <code>R</code> ray, <code>H</code> horizontal, <code>V</code> vertical, <code>B</code> rectangle zone, <code>F</code> Fibonacci, <code>M</code> measured move, <code>A</code> arrow, <code>E</code> ellipse, <code>X</code> text, <code>P</code> freehand. <code>Delete</code> removes the selected drawing, <code>Esc</code> cancels, arrows pan, the wheel zooms.</p>
+<h2 id="troubleshooting">Troubleshooting<a class="anchor" href="#troubleshooting" aria-label="Link to this section">#</a></h2>
+<p><strong>The chart is empty and the provider label says "no data".</strong> The symbol or the interval is not served by any provider in the chain, or the network is blocking all four. Try <code>BTCUSDT</code> on 1h to separate the two.</p>
+<p><strong>Prices stop updating.</strong> Live updates use Server-Sent Events. A proxy that buffers responses will hold them; the server sends a comment line to keep the connection warm, and a hard refresh re-establishes it.</p>
+<p><strong>Binance returns 451.</strong> Geographic restriction. Nothing is broken: the chain falls through to OKX, Bybit, Gate.io, Kraken or Coinbase, and the header shows which one answered.</p>
+<p><strong>Drawings disappeared.</strong> They are stored per symbol and timeframe in <code>localStorage</code>. Switching symbol or interval hides them by design; clearing site data deletes them.</p>
+<p><strong>Replay shows bars I have already seen.</strong> Reload the page and start the replay again; the revealed-bar count lives in the page, not on the server.</p>
+<p><strong>The single file does not load stocks.</strong> Expected: a page opened from disk cannot read Yahoo cross-origin. Run the server for stocks and FX.</p>
+<p><strong>A compare symbol shows a flat line.</strong> The two symbols have no overlapping history at that interval; the app says so rather than drawing a line between two points.</p>
+    </article>
+    <nav class="pager">
+  <a class="prev" href="index.html"><span>Previous</span>Overview</a>
+  <a class="next" href="architecture.html"><span>Next</span>Architecture</a>
+</nav>
+    <footer class="foot">
+      <p>Generated from <a href="https://github.com/Saferico/opencandle">the repository</a> by <code>node docs/gen-site.mjs</code>.
+      Edit the markdown, not this page. <a href="https://github.com/Saferico/opencandle/blob/main/docs/GUIDE.md">Source of this page</a>.</p>
+      <p>OpenCandle is MIT licensed. Before you trade a token, check the contract: <a href="https://saferico.com">SaferICO</a> reviews token and protocol code.</p>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture — OpenCandle</title>
+<meta name="description" content="The module map and line counts, generated from the import statements in the repository.">
+<link rel="canonical" href="https://saferico.github.io/opencandle/architecture.html">
+<link rel="icon" href="assets/favicon.svg">
+<link rel="stylesheet" href="style.css">
+<meta name="color-scheme" content="light dark">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="" width="22" height="22"> OpenCandle</a>
+  <nav class="top-nav">
+    <a href="quickstart.html">Quickstart</a>
+    <a href="architecture.html">Architecture</a>
+    <a href="https://github.com/Saferico/opencandle">GitHub</a>
+  </nav>
+</header>
+<div class="shell">
+  <aside class="side">
+    <div class="nav-group"><p class="nav-title">Start</p><ul><li><a href="index.html">Overview</a></li><li><a href="quickstart.html">Quickstart</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="architecture.html" class="on" aria-current="page">Architecture</a></li><li><a href="comparison.html">Comparison</a></li><li><a href="changelog.html">Changelog</a></li><li><a href="roadmap.html">Roadmap</a></li></ul></div>
+<div class="nav-group"><p class="nav-title">Project</p><ul><li><a href="contributing.html">Contributing</a></li><li><a href="security.html">Security</a></li><li><a href="code-of-conduct.html">Code of conduct</a></li></ul></div>
+    <p class="side-note">MIT licensed. No account, no API key, no cloud.</p>
+  </aside>
+  <main class="content">
+    <article class="md">
+<h1 id="architecture">Architecture<a class="anchor" href="#architecture" aria-label="Link to this section">#</a></h1>
+<p>Generated from the module tree by <code>node docs/gen-architecture.mjs</code>. The nodes and the arrows below are the files in this repository and the imports that exist between them; nothing here is drawn by hand.</p>
+<svg class="graph" viewBox="0 0 878 390" role="img" aria-labelledby="graph-title" xmlns="http://www.w3.org/2000/svg">
+<title id="graph-title">Module map: files in this repository and the imports between them, generated from the source</title>
+<path class="edge" d="M636 126 C663 126 663 80 690 80" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C327 195 327 172 466 172" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C439 195 439 218 690 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C439 195 439 264 690 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C327 195 327 264 466 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C215 195 215 195 242 195" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C215 195 215 149 242 149" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C327 195 327 218 466 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C439 195 439 356 690 356" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 195 C439 195 439 172 690 172" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 149 C551 149 551 218 690 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 149 C439 149 439 264 466 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M636 172 C663 172 663 218 690 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 195 C551 195 551 126 690 126" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 195 C439 195 439 126 466 126" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M636 218 C663 218 663 218 690 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M636 264 C663 264 663 218 690 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 241 C439 241 439 126 466 126" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 241 C551 241 551 126 690 126" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<g><rect x="690" y="18" width="170" height="32" rx="6" fill="#47556914" stroke="#475569" stroke-width="1.3"/>
+<text x="775" y="38" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">build.mjs</text></g>
+<g><rect x="690" y="64" width="170" height="32" rx="6" fill="#05966914" stroke="#059669" stroke-width="1.3"/>
+<text x="775" y="84" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">audit-mcp.js</text></g>
+<g><rect x="690" y="110" width="170" height="32" rx="6" fill="#05966914" stroke="#059669" stroke-width="1.3"/>
+<text x="775" y="130" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">providers.js</text></g>
+<g><rect x="466" y="110" width="170" height="32" rx="6" fill="#05966914" stroke="#059669" stroke-width="1.3"/>
+<text x="551" y="130" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">security.js</text></g>
+<g><rect x="18" y="179" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="103" y="199" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">app.js</text></g>
+<g><rect x="242" y="133" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="327" y="153" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">backtest.js</text></g>
+<g><rect x="466" y="156" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="551" y="176" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">chart.js</text></g>
+<g><rect x="242" y="179" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="327" y="199" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">data.js</text></g>
+<g><rect x="690" y="156" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="775" y="176" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">i18n.js</text></g>
+<g><rect x="690" y="202" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="775" y="222" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">indicators.js</text></g>
+<g><rect x="690" y="248" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="775" y="268" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">paper.js</text></g>
+<g><rect x="466" y="202" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="551" y="222" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">screener.js</text></g>
+<g><rect x="466" y="248" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="551" y="268" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">scripts.js</text></g>
+<g><rect x="690" y="294" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="775" y="314" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">sw.js</text></g>
+<g><rect x="690" y="340" width="170" height="32" rx="6" fill="#2563eb14" stroke="#2563eb" stroke-width="1.3"/>
+<text x="775" y="360" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">workspace.js</text></g>
+<g><rect x="242" y="225" width="170" height="32" rx="6" fill="#47556914" stroke="#475569" stroke-width="1.3"/>
+<text x="327" y="245" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">server.js</text></g>
+</svg>
+<h2 id="modules">Modules<a class="anchor" href="#modules" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>File</th><th style="text-align:right">Lines</th><th>Imports from this repository</th></tr></thead><tbody>
+<tr><td><code>build.mjs</code></td><td style="text-align:right">107</td><td>—</td></tr>
+<tr><td><code>lib/audit-mcp.js</code></td><td style="text-align:right">221</td><td>—</td></tr>
+<tr><td><code>lib/providers.js</code></td><td style="text-align:right">803</td><td>—</td></tr>
+<tr><td><code>lib/security.js</code></td><td style="text-align:right">518</td><td><code>lib/audit-mcp.js</code></td></tr>
+<tr><td><code>public/app.js</code></td><td style="text-align:right">3349</td><td><code>public/chart.js</code><br><code>public/indicators.js</code><br><code>public/paper.js</code><br><code>public/scripts.js</code><br><code>public/data.js</code><br><code>public/backtest.js</code><br><code>public/screener.js</code><br><code>public/workspace.js</code><br><code>public/i18n.js</code></td></tr>
+<tr><td><code>public/backtest.js</code></td><td style="text-align:right">573</td><td><code>public/indicators.js</code><br><code>public/scripts.js</code></td></tr>
+<tr><td><code>public/chart.js</code></td><td style="text-align:right">1869</td><td><code>public/indicators.js</code></td></tr>
+<tr><td><code>public/data.js</code></td><td style="text-align:right">176</td><td><code>lib/providers.js</code><br><code>lib/security.js</code></td></tr>
+<tr><td><code>public/i18n.js</code></td><td style="text-align:right">157</td><td>—</td></tr>
+<tr><td><code>public/indicators.js</code></td><td style="text-align:right">1099</td><td>—</td></tr>
+<tr><td><code>public/paper.js</code></td><td style="text-align:right">445</td><td>—</td></tr>
+<tr><td><code>public/screener.js</code></td><td style="text-align:right">122</td><td><code>public/indicators.js</code></td></tr>
+<tr><td><code>public/scripts.js</code></td><td style="text-align:right">117</td><td><code>public/indicators.js</code></td></tr>
+<tr><td><code>public/sw.js</code></td><td style="text-align:right">52</td><td>—</td></tr>
+<tr><td><code>public/workspace.js</code></td><td style="text-align:right">45</td><td>—</td></tr>
+<tr><td><code>server.js</code></td><td style="text-align:right">329</td><td><code>lib/security.js</code><br><code>lib/providers.js</code></td></tr>
+</tbody></table></div>
+<p>16 modules, 9,982 lines of JavaScript outside <code>test/</code>, <code>dist/</code>, <code>docs/</code>, <code>bench/</code> and <code>examples/</code>.</p>
+<p>Generated 2026-12-22.</p>
+    </article>
+    <nav class="pager">
+  <a class="prev" href="quickstart.html"><span>Previous</span>Quickstart</a>
+  <a class="next" href="comparison.html"><span>Next</span>Comparison</a>
+</nav>
+    <footer class="foot">
+      <p>Generated from <a href="https://github.com/Saferico/opencandle">the repository</a> by <code>node docs/gen-site.mjs</code>.
+      Edit the markdown, not this page. <a href="https://github.com/Saferico/opencandle/blob/main/docs/ARCHITECTURE.md">Source of this page</a>.</p>
+      <p>OpenCandle is MIT licensed. Before you trade a token, check the contract: <a href="https://saferico.com">SaferICO</a> reviews token and protocol code.</p>
+    </footer>
+  </main>
+</div>
+</body>
+</html>
