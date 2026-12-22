@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    # macOS runs here, nightly. Hosted macOS runners are routinely unavailable,
+    # and a job that never started should not paint the default branch red.
+    - cron: '17 3 * * *'
 
 permissions:
   contents: read
@@ -18,7 +22,7 @@ jobs:
       # is exactly the thing this matrix exists to find.
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         node: [20, 22, 24]
     steps:
       - uses: actions/checkout@v4
@@ -46,3 +50,25 @@ jobs:
         run: |
           node docs/gen-site.mjs
           git diff --exit-code -- site/
+
+  macos:
+    name: macOS, Node ${{ matrix.node }}
+    # Nightly and on demand only, because a macOS job that never gets a runner
+    # would otherwise turn every push red for a reason that is not the code.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Run the indicator, ledger and provider tests
+        run: npm test
+
+      - name: Start the server and fetch its own endpoints
+        run: node scripts/smoke-server.mjs

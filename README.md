@@ -13,6 +13,8 @@
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
+> CI runs Linux and Windows on every push, and macOS on a nightly schedule. Hosted macOS runners are often unavailable, and a job that never started should not paint the branch red.
+
 ![OpenCandle running: a BTCUSDT 1h chart with Bollinger Bands, VWAP, RSI and MACD, a trendline and a zone drawn on it, then bar replay started and a paper buy filled at the revealed bar while the paper account panel updates](docs/hero.gif)
 
 [▶ demo.mp4](docs/demo.mp4) · 24.2 s · 1280x800 · H.264 · no audio
