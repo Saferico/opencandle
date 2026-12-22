@@ -2,6 +2,27 @@
 
 All notable changes to OpenCandle. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers match the badge in the README and the git tags.
 
+## [0.4.0] - 2026-12-22
+
+Backtests you can trust a little more, alerts on drawings, and the quality-of-life pieces a daily charting tool needs. 169 tests (41 new).
+
+### Added
+
+- **Walk-forward test** (Backtest tab): the optimizer picks settings on the first part of the history (70% by default), then those settings run on the rest they never saw, with a degradation score (out-of-sample growth rate over in-sample). `runBacktest` gains a `startIndex` option for it.
+- **Monte Carlo**: 1,000 seeded reshuffles of the last backtest's trades, with the 5 / 50 / 95% final equity, median and 1-in-20 drawdown, and the chance of ending at a loss.
+- **Run on many symbols**: the same strategy and settings on the top 30 pairs or the watchlist, ranked, with how many beat buy & hold.
+- **Drawing alerts**: the bell in the Objects tab alerts when the price crosses a horizontal level, a trendline or ray (extended), a channel or a zone edge.
+- **Undo and redo** for drawings: `Ctrl+Z`, `Ctrl+Shift+Z` or `Ctrl+Y`, 50 steps per pane.
+- **Log price scale** (Log button in the bottom bar), with ticks evenly spaced in log space.
+- **Workspace export and import**: every saved setting, drawing, alert, watchlist, script and paper account in one JSON file. Import asks with a second click and brings custom scripts in switched off, because a script is code.
+- **Bybit and Gate.io** in the public data chain: Binance → OKX → Bybit → Gate.io → Kraken → Coinbase.
+- **Installable app (PWA)**: a manifest and a network-first service worker for the app's own files. Market data is never cached.
+
+### Fixed
+
+- Ctrl and Cmd shortcuts no longer switch drawing tools (Ctrl+C used to pick a tool).
+- Indicator and drawing alerts no longer draw a stray line at no price.
+
 ## [0.3.0] - 2026-12-22
 
 The features people reach for TradingView, FX Replay or OpenTerminalUI to get, now in the same local page. 128 tests (54 new), and a jsdom run of the single-file build clicks through every new panel.
@@ -81,6 +102,7 @@ First tagged release. The repository has 43 commits behind this tag; the list be
 - Readouts no longer keep stale values when a symbol fails to load, and no longer lie during replay.
 - The share card keeps its axis inside the frame; chain names are shown cleanly.
 
-[0.3.0]: https://github.com/Saferico/opencandle/compare/v0.1.0...main
+[0.4.0]: https://github.com/Saferico/opencandle/compare/v0.1.0...main
+[0.3.0]: https://github.com/Saferico/opencandle/commit/9229494
 [0.2.0]: https://github.com/Saferico/opencandle/commit/49ff178
 [0.1.0]: https://github.com/Saferico/opencandle/releases/tag/v0.1.0

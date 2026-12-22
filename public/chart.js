@@ -64,6 +64,24 @@ export function positionLevels(d) {
   };
 }
 
+/**
+ * Prices a drawing sits at for time `t`, for drawing alerts: one level for a
+ * horizontal line, the line through both points for a trendline or ray
+ * (extended), both lines of a channel, and top and bottom of a rectangle.
+ */
+export function drawingLevelsAt(d, t) {
+  if (!d) return [];
+  if (d.type === 'hlevel') return Number.isFinite(d.price) ? [d.price] : [];
+  if (!d.p1 || !d.p2) return [];
+  if (d.type === 'rect') return [Math.max(d.p1.price, d.p2.price), Math.min(d.p1.price, d.p2.price)];
+  if (d.type !== 'trend' && d.type !== 'ray' && d.type !== 'channel') return [];
+  const dt = d.p2.t - d.p1.t;
+  if (!dt) return [];
+  if (d.type === 'ray' && t < Math.min(d.p1.t, d.p2.t)) return [];
+  const base = d.p1.price + ((d.p2.price - d.p1.price) * (t - d.p1.t)) / dt;
+  return d.type === 'channel' ? [base, base + channelOffset(d)] : [base];
+}
+
 /** Price offset of a parallel channel's second line from its base line p1-p2. */
 export function channelOffset(d) {
   if (Number.isFinite(d.offset)) return d.offset;
@@ -248,6 +266,11 @@ export class Chart {
     return Boolean(this.compares && this.compares.length && this.candles.length);
   }
 
+  /** Log price axis: on when asked for, never in percent (compare) mode. */
+  logMode() {
+    return Boolean(this.logScale) && !this.percentMode();
+  }
+
   percentBase(L = this.layout()) {
     const bar = this.candles[L.start];
     return bar && bar.c ? bar.c : null;
@@ -318,14 +341,28 @@ export class Chart {
       min -= p;
       max += p;
     }
+    if (this.logMode() && min > 0) {
+      // Pad by a ratio, not a difference, so the bottom never reaches zero.
+      const f = Math.pow(max / min, 0.06) || 1.01;
+      return { min: min / f, max: max * f, log: true };
+    }
     const pad = (max - min) * 0.06;
     return { min: min - pad, max: max + pad };
+  }
+
+  /** Ticks for the price axis: evenly spaced in log space on a log axis. */
+  axisTicks(range, target) {
+    return range.log ? logTicks(range.min, range.max, target) : niceTicks(range.min, range.max, target);
   }
 
   /** y for a value already in axis units (percent in compare mode). */
   yForDisplay(value, L = this.layout(), range = this.priceRange(L)) {
     const pane = L.panes[0];
     const h = pane.bottom - pane.top;
+    if (range.log) {
+      if (!(value > 0)) return pane.bottom + h;
+      return pane.bottom - ((Math.log(value) - Math.log(range.min)) / (Math.log(range.max) - Math.log(range.min))) * h;
+    }
     return pane.bottom - ((value - range.min) / (range.max - range.min)) * h;
   }
 
@@ -336,6 +373,10 @@ export class Chart {
   priceForY(y, L = this.layout(), range = this.priceRange(L)) {
     const pane = L.panes[0];
     const h = pane.bottom - pane.top;
+    if (range.log) {
+      const lmin = Math.log(range.min);
+      return Math.exp(lmin + ((pane.bottom - y) / h) * (Math.log(range.max) - lmin));
+    }
     return this.fromDisplay(range.min + ((pane.bottom - y) / h) * (range.max - range.min), L);
   }
 
@@ -638,7 +679,7 @@ export class Chart {
     const pricePane = L.panes[0];
     ctx.strokeStyle = THEME.grid;
     ctx.lineWidth = 1;
-    for (const value of niceTicks(range.min, range.max, 6)) {
+    for (const value of this.axisTicks(range, 6)) {
       const y = Math.round(this.yForDisplay(value, L, range)) + 0.5;
       if (y < pricePane.top || y > pricePane.bottom) continue;
       ctx.beginPath();
@@ -1467,6 +1508,8 @@ export class Chart {
     ctx.clip();
     ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
     for (const alert of this.alerts) {
+      // Indicator and drawing alerts have no price of their own to draw.
+      if (!Number.isFinite(alert.price)) continue;
       const y = this.yForPrice(alert.price, L, range);
       ctx.strokeStyle = alert.triggered ? 'rgba(139,151,168,0.5)' : 'rgba(240,185,11,0.85)';
       ctx.setLineDash([2, 4]);
@@ -1498,7 +1541,7 @@ export class Chart {
     const tagY = lastBar ? this.yForPrice(lastBar.c, L, range) : null;
     const percentAxis = this.percentMode();
     const axisLabel = (value) => (percentAxis ? `${value >= 0 ? '+' : ''}${value.toFixed(1)}%` : formatPrice(value));
-    for (const value of niceTicks(range.min, range.max, 6)) {
+    for (const value of this.axisTicks(range, 6)) {
       const y = this.yForDisplay(value, L, range);
       if (y < pricePane.top + 6 || y > pricePane.bottom - 2) continue;
       if (tagY != null && Math.abs(y - tagY) < 9) continue;
@@ -1761,6 +1804,26 @@ function distanceToSegment(px, py, a, b) {
   let t = ((px - a.x) * dx + (py - a.y) * dy) / lenSq;
   t = clamp(t, 0, 1);
   return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy));
+}
+
+/** Round to two significant digits, so log ticks read 20, 50, 100 and not 47.3. */
+function roundSignificant(v) {
+  if (!(v > 0)) return v;
+  const mag = Math.pow(10, Math.floor(Math.log10(v)) - 1);
+  return Math.round(v / mag) * mag;
+}
+
+export function logTicks(min, max, target) {
+  if (!(min > 0) || !(max > min)) return [];
+  const lmin = Math.log(min);
+  const lmax = Math.log(max);
+  const count = Math.max(2, target);
+  const out = [];
+  for (let k = 0; k <= count; k++) {
+    const v = Number(roundSignificant(Math.exp(lmin + ((lmax - lmin) * k) / count)).toPrecision(12));
+    if (v >= min && v <= max && !out.includes(v)) out.push(v);
+  }
+  return out;
 }
 
 export function niceTicks(min, max, target) {

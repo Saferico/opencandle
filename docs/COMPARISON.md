@@ -44,6 +44,7 @@ Fetched on 22 December 2026 from each project's own page. A blank in the source 
 | Bar replay | Yes, bar and tick, future hidden | Listed, no detail | Not described | Not described | 6 months of 1-minute data on Essential ($12.95/mo), 1 year on Plus; tick replay 7 days, Ultimate only |
 | Strategy backtest | Yes, 6 built-in strategies or a script, optimizer, next-bar-open fills | Yes | Yes, its core job (Python strategies) | Not described | Yes, strategies written in Pine Script, with a report of metrics and trades [8] |
 | Limit / stop orders, SL / TP | Yes, in paper trading and replay | Paper orders with risk limits | Not described for dry-run | Not described | Strategy orders on the chart; paper trading not described on the fetched pages |
+| Out-of-sample test / Monte Carlo | Yes, walk-forward with a degradation score, and 1,000-run Monte Carlo | Not described | Not described on the README | Not described | Forward testing on live data [8] |
 | Screener | Yes, top 30 pairs or watchlist, 10 filters | Yes, broader, equities | Not described | Not described | Not described on the fetched pages |
 | Token contract checks next to the chart | Yes (DexScreener, GoPlus, honeypot.is) | No (filings analysis instead) | No | No | No |
 | Needs a key or account to start | No | No, optional keys add data | Exchange config for live trading | Exchange key for depth or orders | Yes |

@@ -6,6 +6,8 @@
     <title>OpenCandle - self-hosted charting and paper trading</title>
     <meta name="description" content="Open-source charting workbench: candlesticks, indicators, drawing tools, bar replay and paper trading. Runs locally. No account, no API key." />
     <link rel="icon" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0b0e11" />
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
@@ -65,6 +67,11 @@
           <div class="panel" data-panel="indicators">
             <h3 data-i18n="overlays">Overlays</h3>
             <button id="export-drawings" data-i18n="export_drawings">Export drawings (JSON)</button>
+            <div class="script-actions" style="margin-top: 6px">
+              <button id="export-workspace" title="Settings, drawings, alerts, watchlist, scripts and paper accounts in one file">Export workspace</button>
+              <button id="import-workspace" title="Load a workspace file exported from OpenCandle">Import workspace</button>
+              <input id="import-file" type="file" accept="application/json,.json" hidden />
+            </div>
             <div id="overlay-list"></div>
             <h3 style="margin-top: 14px" data-i18n="panes_heading">Panes</h3>
             <div id="pane-list"></div>
@@ -142,6 +149,18 @@
                 <button id="bt-run">Run backtest</button>
                 <button id="bt-optimize" title="Try a grid of the first two parameters and rank them">Optimize</button>
                 <button id="bt-clear">Clear</button>
+              </div>
+              <div class="script-actions">
+                <button id="bt-walk" title="Optimize on the first part of the history, then test the winner on the rest it never saw">Walk-forward</button>
+                <label class="inline">in-sample % <input id="bt-split" type="number" value="70" min="30" max="90" step="5" style="width: 52px" /></label>
+                <button id="bt-mc" title="Reshuffle the last backtest's trades 1,000 times to see the range of outcomes">Monte Carlo</button>
+              </div>
+              <div class="script-actions">
+                <button id="bt-scan" title="Run the same strategy and settings on many symbols at once">Run on many symbols</button>
+                <select id="bt-universe" aria-label="Symbols to test">
+                  <option value="top">top 30 by volume</option>
+                  <option value="watch">my watchlist</option>
+                </select>
               </div>
               <p class="script-error" id="bt-error"></p>
             </div>
@@ -261,6 +280,7 @@
 
     <footer class="replay-bar" id="replay-bar">
       <button id="sessions-toggle" title="Shade the Asia, London and New York sessions">Sessions</button>
+      <button id="log-toggle" title="Logarithmic price scale: equal distances are equal percent moves">Log</button>
       <button id="vp-toggle" title="Volume by price for the bars in view, with the point of control and the 70% value area">Volume profile</button>
       <select id="tz-select" aria-label="Chart timezone" title="Chart timezone">
         <option value="local">local time</option>

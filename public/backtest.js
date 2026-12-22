@@ -180,10 +180,15 @@ function validateCandles(candles) {
 
 export function runBacktest(candles, {
   strategy = 'maCross', params = {}, script = null, capital = 10000, feeRate = 0.001, slippage = 0.0005,
-  sizePct = 100, allowShort = false, stopLossPct = null, takeProfitPct = null,
+  sizePct = 100, allowShort = false, stopLossPct = null, takeProfitPct = null, startIndex = 0,
 } = {}) {
   const bad = validateCandles(candles);
   if (bad) return { ok: false, error: bad };
+  // startIndex: signals still see every bar (indicator warm-up), but nothing is
+  // opened before it and the stats only cover bars from it onwards.
+  if (!(Number.isInteger(startIndex) && startIndex >= 0 && startIndex < candles.length - 1)) {
+    return { ok: false, error: `start index must be a whole number from 0 to ${candles.length - 2}` };
+  }
   if (!(capital > 0)) return { ok: false, error: 'capital must be positive' };
   if (!(feeRate >= 0 && feeRate < 1)) return { ok: false, error: 'fee rate must be between 0 and 1' };
   if (!(slippage >= 0 && slippage < 1)) return { ok: false, error: 'slippage must be between 0 and 1' };
@@ -206,7 +211,7 @@ export function runBacktest(candles, {
     if (!res.ok) return res;
     signals = res.signals;
   }
-  return simulate(candles, signals, { capital, feeRate, slippage, sizePct, allowShort, stopLossPct, takeProfitPct });
+  return simulate(candles, signals, { capital, feeRate, slippage, sizePct, allowShort, stopLossPct, takeProfitPct, startIndex });
 }
 
 function simulate(candles, signals, o) {
@@ -269,7 +274,7 @@ function simulate(candles, signals, o) {
     // 2. Then last close's decision is filled at this open.
     if (i > 0) {
       if (pos && pos.side !== pending) exit(i, bar.o, 'signal');
-      if (!pos && pending !== 0 && pending !== blocked) enter(i, pending);
+      if (!pos && pending !== 0 && pending !== blocked && i >= o.startIndex) enter(i, pending);
     }
     // 3. Intrabar, from the fill onwards. Both touched: we cannot know the order,
     //    so assume the stop came first (the conservative answer).
@@ -295,7 +300,7 @@ function simulate(candles, signals, o) {
     record(n - 1, last, pos.side * (last - pos.entryPrice) * pos.qty - pos.entryFee, pos.entryFee, 'end', true);
     openTrade = trades[trades.length - 1];
   }
-  const stats = computeStats(candles, equity, trades, { capital: o.capital, feesPaid, exposed, openTrade });
+  const stats = computeStats(candles, equity, trades, { capital: o.capital, feesPaid, exposed, openTrade, start: o.startIndex });
   return { ok: true, trades, equity, stats };
 }
 
@@ -313,8 +318,9 @@ function medianSpacing(candles) {
   return gaps.length % 2 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
 }
 
-function computeStats(candles, equity, trades, { capital, feesPaid, exposed, openTrade }) {
+function computeStats(candles, equity, trades, { capital, feesPaid, exposed, openTrade, start = 0 }) {
   const n = candles.length;
+  const bars = n - start; // bars the stats cover: start .. n-1
   const closed = trades.filter((t) => !t.open);
   const wins = closed.filter((t) => t.pnl > 0);
   const losses = closed.filter((t) => t.pnl < 0);
@@ -324,17 +330,19 @@ function computeStats(candles, equity, trades, { capital, feesPaid, exposed, ope
 
   let peak = capital;
   let maxDd = 0;
-  for (const e of equity) {
+  for (let i = start; i < n; i++) {
+    const e = equity[i];
     if (e > peak) peak = e;
     if (peak > 0) maxDd = Math.max(maxDd, (peak - e) / peak);
   }
 
   // Sharpe from per-bar returns, annualised by how many such bars fit in a
   // year (markets here trade around the clock, so a 365-day year).
-  const spacing = medianSpacing(candles);
+  const spacing = medianSpacing(start ? candles.slice(start) : candles);
   const barsPerYear = spacing ? (365 * 86400000) / spacing : null;
   const rets = [];
-  for (let i = 1; i < n; i++) if (equity[i - 1] > 0) rets.push(equity[i] / equity[i - 1] - 1);
+  // With start > 0, the first return is bar start against the untouched capital.
+  for (let i = Math.max(1, start); i < n; i++) if (equity[i - 1] > 0) rets.push(equity[i] / equity[i - 1] - 1);
   let sharpe = null;
   if (barsPerYear && rets.length > 1) {
     const m = mean(rets);
@@ -348,7 +356,7 @@ function computeStats(candles, equity, trades, { capital, feesPaid, exposed, ope
   return {
     netProfit: finalEquity - capital,
     netProfitPct: (finalEquity / capital - 1) * 100,
-    buyHoldPct: (candles[n - 1].c / candles[0].c - 1) * 100,
+    buyHoldPct: (candles[n - 1].c / candles[start].c - 1) * 100,
     maxDrawdownPct: maxDd * 100,
     trades: closed.length,
     wins: wins.length,
@@ -363,7 +371,7 @@ function computeStats(candles, equity, trades, { capital, feesPaid, exposed, ope
     expectancy: mean(closed.map((t) => t.pnl)),
     sharpe,
     barsPerYear,
-    exposurePct: (exposed / n) * 100,
+    exposurePct: (exposed / bars) * 100,
     feesPaid,
     finalEquity,
     openTrade,
@@ -423,4 +431,142 @@ export function tradesToCSV(trades) {
     CSV_COLUMNS.map((k) => csvCell(k === 'entryTime' || k === 'exitTime' ? iso(t[k]) : k === 'open' ? Boolean(t.open) : t[k])).join(','),
   );
   return [CSV_COLUMNS.join(','), ...rows].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Robustness tools: walk-forward, Monte Carlo, multi-symbol scan.
+
+const MIN_WF_BARS = 60;
+
+// Mean log growth of equity per bar: ln(final / capital) / bars. Null when the
+// account was wiped out (no log) or there are no bars.
+function perBarGrowth(stats, capital, bars) {
+  if (!(bars > 0) || !(stats.finalEquity > 0)) return null;
+  return Math.log(stats.finalEquity / capital) / bars;
+}
+
+/**
+ * Optimise on the first splitPct% of the bars, then trade the rest with the
+ * winning parameters. The out-of-sample run sees the whole series so indicators
+ * are warmed up, but opens nothing before the split and measures from it.
+ *
+ * degradation = out-of-sample log growth per bar / in-sample log growth per bar.
+ * Both parts use the same bar spacing, so this equals the ratio of their
+ * continuously compounded annual returns. 1 means the edge held up, 0.5 that
+ * half of it survived, below 0 that out-of-sample lost money. Null when the
+ * in-sample run did not grow (the ratio means nothing) or either run hit zero.
+ */
+export function walkForward(candles, { strategy, grid, params = {}, splitPct = 70, ...rest } = {}) {
+  const bad = validateCandles(candles);
+  if (bad) return { ok: false, error: bad };
+  if (!(Number.isFinite(splitPct) && splitPct > 0 && splitPct < 100)) return { ok: false, error: 'the split must be between 0 and 100%' };
+  if (rest.script != null) return { ok: false, error: 'walk-forward works on built-in strategies only' };
+  delete rest.startIndex; // the split decides where the out-of-sample run starts
+  const n = candles.length;
+  const splitIndex = Math.floor((n * splitPct) / 100);
+  if (splitIndex < MIN_WF_BARS || n - splitIndex < MIN_WF_BARS) {
+    return { ok: false, error: `walk-forward needs at least ${MIN_WF_BARS} bars on each side of the split (got ${splitIndex} and ${n - splitIndex})` };
+  }
+  const opt = optimize(candles.slice(0, splitIndex), { ...rest, strategy, grid, params });
+  if (!opt.ok) return opt;
+  if (!opt.results.length) return { ok: false, error: 'no parameter combination could be tested in-sample' };
+  const best = opt.results[0];
+  const oos = runBacktest(candles, { ...rest, strategy, params: best.params, startIndex: splitIndex });
+  if (!oos.ok) return oos;
+
+  const capital = rest.capital ?? 10000;
+  const gIn = perBarGrowth(best.stats, capital, splitIndex);
+  const gOut = perBarGrowth(oos.stats, capital, n - splitIndex);
+  const degradation = gIn != null && gOut != null && gIn > 0 ? gOut / gIn : null;
+  const annual = (g, bpy) => (g != null && bpy ? (Math.exp(g * bpy) - 1) * 100 : null);
+  return {
+    ok: true,
+    splitIndex,
+    splitTime: candles[splitIndex].t,
+    best: { params: best.params, inSample: best.stats },
+    outOfSample: oos.stats,
+    oosTrades: oos.trades,
+    degradation,
+    annualReturnPct: { inSample: annual(gIn, best.stats.barsPerYear), outOfSample: annual(gOut, oos.stats.barsPerYear) },
+    combos: opt.combos,
+  };
+}
+
+// Small seeded PRNG so a Monte Carlo run is reproducible.
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Linear interpolation between closest ranks; xs must be sorted ascending.
+function percentile(xs, p) {
+  const pos = (xs.length - 1) * p;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return xs[lo] + (xs[hi] - xs[lo]) * (pos - lo);
+}
+
+/**
+ * Bootstrap the closed trades: each run draws the same number of trades with
+ * replacement and compounds their pnlPct on the capital (as if every trade used
+ * the whole account). Shows how much of the result is luck of the order and mix.
+ */
+export function monteCarlo(trades, { runs = 1000, capital = 10000, seed = 1 } = {}) {
+  const pcts = (Array.isArray(trades) ? trades : []).filter((t) => t && !t.open && Number.isFinite(t.pnlPct)).map((t) => t.pnlPct);
+  if (pcts.length < 5) return { ok: false, error: `Monte Carlo needs at least 5 closed trades (got ${pcts.length})` };
+  if (!(Number.isInteger(runs) && runs >= 1 && runs <= 100000)) return { ok: false, error: 'runs must be a whole number from 1 to 100000' };
+  if (!(capital > 0)) return { ok: false, error: 'capital must be positive' };
+  const rand = mulberry32(Number.isFinite(seed) ? seed : 1);
+  const m = pcts.length;
+  const finals = new Array(runs);
+  const dds = new Array(runs);
+  let losing = 0;
+  for (let r = 0; r < runs; r++) {
+    let eq = capital;
+    let peak = capital;
+    let maxDd = 0;
+    for (let k = 0; k < m; k++) {
+      eq *= Math.max(0, 1 + pcts[Math.floor(rand() * m)] / 100);
+      if (eq > peak) peak = eq;
+      maxDd = Math.max(maxDd, (peak - eq) / peak);
+    }
+    finals[r] = eq;
+    dds[r] = maxDd * 100;
+    if (eq < capital) losing += 1;
+  }
+  finals.sort((a, b) => a - b);
+  dds.sort((a, b) => a - b);
+  return {
+    ok: true,
+    runs,
+    trades: m,
+    finalEquity: { p5: percentile(finals, 0.05), p50: percentile(finals, 0.5), p95: percentile(finals, 0.95) },
+    maxDrawdownPct: { p50: percentile(dds, 0.5), p95: percentile(dds, 0.95), worst: dds[runs - 1] },
+    probLoss: losing / runs,
+  };
+}
+
+/** Run one backtest per symbol; rows best first by net profit, failures last. */
+export function scanStrategy(seriesBySymbol, options = {}) {
+  if (!seriesBySymbol || typeof seriesBySymbol !== 'object' || Array.isArray(seriesBySymbol)) {
+    return { ok: false, error: 'give the candles as { SYMBOL: candles[] }' };
+  }
+  const opts = { ...options };
+  const rows = Object.keys(seriesBySymbol).map((symbol) => {
+    let res;
+    try {
+      res = runBacktest(seriesBySymbol[symbol], opts);
+    } catch (err) {
+      res = { ok: false, error: err.message };
+    }
+    return res.ok ? { symbol, ok: true, stats: res.stats } : { symbol, ok: false, error: res.error };
+  });
+  const good = rows.filter((r) => r.ok).sort((a, b) => b.stats.netProfitPct - a.stats.netProfitPct);
+  return { ok: true, rows: [...good, ...rows.filter((r) => !r.ok)] };
 }

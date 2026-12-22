@@ -1,13 +1,14 @@
 // OpenCandle UI: a grid of chart panes, each with its own symbol and timeframe,
 // wired to public market data, indicators, drawing tools, replay and paper trading.
 
-import { Chart, formatPrice, formatTime, setChartLocale, setChartTheme } from './chart.js';
+import { Chart, formatPrice, formatTime, setChartLocale, setChartTheme, drawingLevelsAt } from './chart.js';
 import { INDICATOR_DEFS, computeIndicator, vwap } from './indicators.js';
 import { PaperAccount, DEFAULT_BALANCE } from './paper.js';
 import { runScript, SCRIPT_EXAMPLES } from './scripts.js';
 import { data, dataMode } from './data.js';
-import { STRATEGIES, runBacktest, optimize, tradesToCSV, STRATEGY_SCRIPT_EXAMPLE } from './backtest.js';
+import { STRATEGIES, runBacktest, optimize, tradesToCSV, STRATEGY_SCRIPT_EXAMPLE, walkForward, monteCarlo, scanStrategy } from './backtest.js';
 import { screenMetrics, SCREENS, applyScreen, mapLimit } from './screener.js';
+import { readWorkspace, WORKSPACE_PREFIX } from './workspace.js';
 import { applyLanguage, STRINGS, t } from './i18n.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -298,6 +299,7 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
   buildPaneIntervals(pane);
   state.panes.push(pane);
   pane.chart.showVolumeProfile = Boolean(state.volumeProfile);
+  pane.chart.logScale = Boolean(state.logScale);
   return pane;
 }
 
@@ -565,7 +567,7 @@ function buildIndicatorUI() {
     const params = (def.params || [])
       .map(
         (param) =>
-          `<input type="number" data-ind="${id}" data-param="${param.key}" value="${cfg[param.key]}" min="${param.min ?? 1}" max="${param.max ?? 400}" step="${param.step ?? 1}" title="${param.label}" aria-label="${def.label} ${param.label}">`,
+          `<input type="number" data-ind="${id}" data-param="${param.key}" value="${esc(cfg[param.key])}" min="${param.min ?? 1}" max="${param.max ?? 400}" step="${param.step ?? 1}" title="${param.label}" aria-label="${def.label} ${param.label}">`,
       )
       .join('');
     row.innerHTML = `
@@ -574,7 +576,7 @@ function buildIndicatorUI() {
         <span>${def.label}</span>
       </label>
       <span class="params">${params}</span>
-      <input type="color" class="ind-color" data-ind="${id}" data-color="1" value="${cfg.color || def.color}" title="${def.label} colour" aria-label="${def.label} colour">`;
+      <input type="color" class="ind-color" data-ind="${id}" data-color="1" value="${esc(cfg.color || def.color)}" title="${def.label} colour" aria-label="${def.label} colour">`;
     (def.kind === 'overlay' ? overlays : panes).appendChild(row);
   }
   for (const box of $$('input[data-ind]')) {
@@ -599,6 +601,7 @@ function persistSettings() {
     chartType: state.chartType,
     sessions: state.sessions,
     volumeProfile: Boolean(state.volumeProfile),
+    logScale: Boolean(state.logScale),
     timeZone: state.timeZone,
     indicatorConfig: state.indicatorConfig,
     panes: state.panes.map((p) => ({ symbol: p.symbol, interval: p.interval, compares: p.compares.map((c) => ({ symbol: c.symbol, color: c.color })) })),
@@ -616,6 +619,7 @@ function loadSettings() {
   if (saved.chartType) state.chartType = saved.chartType;
   if (typeof saved.sessions === 'boolean') state.sessions = saved.sessions;
   if (typeof saved.volumeProfile === 'boolean') state.volumeProfile = saved.volumeProfile;
+  if (typeof saved.logScale === 'boolean') state.logScale = saved.logScale;
   if (saved.timeZone) state.timeZone = saved.timeZone;
   const first = (Array.isArray(saved.panes) && saved.panes[0]) || {};
   return {
@@ -626,6 +630,8 @@ function loadSettings() {
 }
 
 function loadDrawings(pane) {
+  pane.undo = [];
+  pane.redo = [];
   pane.drawings = readJSON(STORAGE.drawings(pane.symbol, pane.interval), []);
   pane.chart.setDrawings(pane.drawings);
   pane.chart.selectedId = null;
@@ -950,6 +956,7 @@ function renderObjectList(pane = activePane()) {
       (d) => `<div class="object-row ${d.id === pane.chart.selectedId ? 'selected' : ''}" data-object="${esc(d.id)}">
         <span class="swatch" style="background:${esc(d.color || '#c9d4e3')}"></span>
         <span class="object-name">${esc(DRAWING_LABELS[d.type] || d.type)}${d.text ? `: ${esc(d.text)}` : ''}</span>
+        ${['hlevel', 'trend', 'ray', 'channel', 'rect'].includes(d.type) ? `<button class="watch-remove" data-alert-object="${esc(d.id)}" title="Alert when the price crosses this drawing">\u{1F514}</button>` : ''}
         <button class="watch-remove" data-delete-object="${esc(d.id)}" title="Delete">x</button>
       </div>`,
     )
@@ -971,8 +978,15 @@ function renderObjectList(pane = activePane()) {
       scheduleDraw();
     });
   }
+  for (const button of wrap.querySelectorAll('[data-alert-object]')) {
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      addDrawingAlert(pane, button.dataset.alertObject);
+    });
+  }
   for (const button of wrap.querySelectorAll('[data-delete-object]')) {
     button.addEventListener('click', () => {
+      pushHistory(pane);
       pane.drawings = pane.drawings.filter((d) => d.id !== button.dataset.deleteObject);
       pane.chart.setDrawings(pane.drawings);
       if (pane.chart.selectedId === button.dataset.deleteObject) pane.chart.selectedId = null;
@@ -997,7 +1011,38 @@ function applyDrawingStyle() {
   renderObjectList(pane);
 }
 
+// Undo / redo for drawings: a snapshot of the pane's drawings before each change.
+const HISTORY_LIMIT = 50;
+
+function pushHistory(pane) {
+  pane.undo = pane.undo || [];
+  pane.undo.push(JSON.stringify(pane.drawings));
+  if (pane.undo.length > HISTORY_LIMIT) pane.undo.shift();
+  pane.redo = [];
+}
+
+function restoreHistory(pane, from, to) {
+  if (!pane[from] || !pane[from].length) {
+    setStatus(from === 'undo' ? 'nothing to undo' : 'nothing to redo');
+    return;
+  }
+  pane[to] = pane[to] || [];
+  pane[to].push(JSON.stringify(pane.drawings));
+  try {
+    pane.drawings = JSON.parse(pane[from].pop());
+  } catch {
+    return;
+  }
+  pane.chart.setDrawings(pane.drawings);
+  pane.chart.selectedId = null;
+  persistDrawings(pane);
+  renderObjectList(pane);
+  scheduleDraw();
+  setStatus(from === 'undo' ? 'undone' : 'redone');
+}
+
 function addDrawing(pane, drawing) {
+  pushHistory(pane);
   const d = {
     id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     color: drawingStyle.color,
@@ -1015,6 +1060,7 @@ function addDrawing(pane, drawing) {
 function deleteSelected() {
   const pane = activePane();
   if (!pane.chart.selectedId) return;
+  pushHistory(pane);
   pane.drawings = pane.drawings.filter((d) => d.id !== pane.chart.selectedId);
   pane.chart.setDrawings(pane.drawings);
   pane.chart.selectedId = null;
@@ -1066,6 +1112,7 @@ function onPointerDown(pane, event) {
 
   const hit = pane.chart.hitTest(p.x, p.y);
   if (hit) {
+    pushHistory(pane);
     pane.chart.selectedId = hit.drawing.id;
     drag = {
       kind: 'draw',
@@ -1136,7 +1183,11 @@ function onPointerUp(pane, event) {
       return;
     }
   }
-  if (drag && drag.kind === 'draw' && drag.pane === pane) persistDrawings(pane);
+  if (drag && drag.kind === 'draw' && drag.pane === pane) {
+    // A click that only selected a drawing changed nothing: drop its undo step.
+    if (pane.undo && pane.undo[pane.undo.length - 1] === JSON.stringify(pane.drawings)) pane.undo.pop();
+    persistDrawings(pane);
+  }
   if (drag && drag.kind === 'brush' && drag.pane === pane && pane.chart.pending) {
     if (pane.chart.pending.points.length > 2) addDrawing(pane, pane.chart.pending);
     pane.chart.pending = null;
@@ -1148,6 +1199,14 @@ function onPointerUp(pane, event) {
 window.addEventListener('keydown', (event) => {
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
   const key = event.key.toLowerCase();
+  if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
+    event.preventDefault();
+    if (key === 'y' || event.shiftKey) restoreHistory(activePane(), 'redo', 'undo');
+    else restoreHistory(activePane(), 'undo', 'redo');
+    return;
+  }
+  // Ctrl/Cmd shortcuts belong to the browser (copy, find...), not to the tool keys.
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (key === 'escape') {
     for (const pane of state.panes) pane.chart.pending = null;
     setTool('cursor');
@@ -1688,10 +1747,54 @@ function fireAlert(pane, alert, text) {
   scheduleDraw();
 }
 
+/** Alert when the price crosses a drawing: a level, a trendline or ray, a channel or a zone edge. */
+function addDrawingAlert(pane, drawingId) {
+  const drawing = pane.drawings.find((d) => d.id === drawingId);
+  const last = pane.chart.lastVisible();
+  if (!drawing || !last) return;
+  const levels = drawingLevelsAt(drawing, last.t);
+  if (!levels.length) {
+    setStatus('that drawing has no price at the current bar yet', 'error');
+    return;
+  }
+  const list = alertsFor(pane.symbol);
+  list.push({
+    id: `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+    kind: 'drawing',
+    drawingId,
+    interval: pane.interval,
+    label: DRAWING_LABELS[drawing.type] || drawing.type,
+    direction: 'cross',
+    sides: levels.map((level) => Math.sign(last.c - level)),
+    createdAt: Date.now(),
+    triggered: false,
+  });
+  persistAlerts(pane.symbol);
+  renderAlerts();
+  setStatus(`alert set: price crossing the ${(DRAWING_LABELS[drawing.type] || drawing.type).toLowerCase()}`);
+}
+
 function checkAlerts(pane, price) {
   const list = alertsFor(pane.symbol);
   if (!list.length) return;
   let fired = false;
+
+  const bar = pane.chart.lastVisible();
+  for (const alert of list) {
+    if (alert.kind !== 'drawing' || alert.triggered || alert.interval !== pane.interval || !bar || !Number.isFinite(price)) continue;
+    if (state.replay.active && state.replay.fired.has(alert.id)) continue;
+    const drawing = pane.drawings.find((d) => d.id === alert.drawingId);
+    if (!drawing) continue;
+    const levels = drawingLevelsAt(drawing, bar.t);
+    const sides = levels.map((level) => Math.sign(price - level));
+    const before = Array.isArray(alert.sides) ? alert.sides : [];
+    const crossed = sides.findIndex((side, i) => side !== 0 && before[i] != null && before[i] !== 0 && side !== before[i]);
+    if (!state.replay.active) alert.sides = sides;
+    if (crossed >= 0) {
+      fireAlert(pane, alert, `${pane.symbol} crossed the ${alert.label.toLowerCase()} at ${formatPrice(levels[crossed])}, now ${formatPrice(price)}`);
+      fired = true;
+    }
+  }
 
   if (Number.isFinite(price)) {
     const priceAlert = list.find(
@@ -1759,8 +1862,9 @@ function renderAlerts() {
   wrap.innerHTML = [...list]
     .reverse()
     .map((a) => {
-      const label = a.kind === 'indicator' ? `${(INDICATOR_DEFS[a.indicator] && INDICATOR_DEFS[a.indicator].label) || a.indicator}` : 'price';
-      const level = a.kind === 'indicator' ? a.level : formatPrice(a.price);
+      const label =
+        a.kind === 'indicator' ? `${(INDICATOR_DEFS[a.indicator] && INDICATOR_DEFS[a.indicator].label) || a.indicator}` : a.kind === 'drawing' ? `${a.label || 'drawing'} (${a.interval})` : 'price';
+      const level = a.kind === 'indicator' ? a.level : a.kind === 'drawing' ? '' : formatPrice(a.price);
       return `<div class="alert-item ${a.triggered ? 'done' : ''}">
         <span class="dir">${esc(a.direction)}</span>
         <span class="px">${esc(label)} ${esc(level)}</span>
@@ -2560,6 +2664,205 @@ function renderScreener() {
   }
 }
 
+// --- workspace export / import ------------------------------------------------
+// Everything OpenCandle keeps lives in localStorage under "opencandle.". A
+// workspace file is those keys and values, so a whole setup moves between
+// browsers or machines in one file.
+
+
+function exportWorkspace() {
+  const entries = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith(WORKSPACE_PREFIX)) entries[key] = localStorage.getItem(key);
+  }
+  const payload = { app: 'opencandle', kind: 'workspace', version: 1, exportedAt: new Date().toISOString(), entries };
+  downloadFile(`opencandle-workspace-${new Date().toISOString().slice(0, 10)}.json`, 'application/json', JSON.stringify(payload, null, 2));
+  setStatus(`exported ${Object.keys(entries).length} saved items`);
+}
+
+let importArmed = null;
+function importWorkspaceFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const { entries, scripts } = readWorkspace(String(reader.result));
+      const count = Object.keys(entries).length;
+      if (!count) throw new Error('the workspace file holds nothing to load');
+      // Importing replaces what is saved here, so ask with a second click, like the account reset.
+      importArmed = { entries, scripts };
+      const button = $('#import-workspace');
+      button.textContent = `Replace ${count} items? Click again`;
+      setTimeout(() => {
+        if (importArmed && importArmed.entries === entries) {
+          importArmed = null;
+          button.textContent = 'Import workspace';
+        }
+      }, 6000);
+    } catch (err) {
+      setStatus(err.message, 'error');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function applyImportedWorkspace() {
+  const { entries, scripts } = importArmed;
+  importArmed = null;
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith(WORKSPACE_PREFIX)) localStorage.removeItem(key);
+  }
+  for (const [key, value] of Object.entries(entries)) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* storage full: keep what fits */
+    }
+  }
+  if (scripts) {
+    try {
+      sessionStorage.setItem('opencandle-import-note', `${scripts} custom script(s) were imported switched off. Read each one in the Script tab before turning it on.`);
+    } catch {
+      /* no session storage: the scripts are still off */
+    }
+  }
+  location.reload();
+}
+
+// --- robust backtest: walk-forward, Monte Carlo, many symbols ------------------
+
+function runWalkForwardNow() {
+  const pane = activePane();
+  const options = backtestOptions();
+  const def = options.script ? null : STRATEGIES[options.strategy];
+  if (!def) {
+    $('#bt-error').textContent = 'walk-forward works on the built-in strategies';
+    return;
+  }
+  const numeric = def.params.filter((param) => !Array.isArray(param.options)).slice(0, 2);
+  const grid = {};
+  for (const param of numeric) {
+    const base = Number(options.params[param.key]) || def.defaults[param.key];
+    const integer = !param.step || param.step >= 1;
+    grid[param.key] = [...new Set([0.5, 0.75, 1, 1.25, 1.5, 2].map((f) => base * f).map((v) => (integer ? Math.round(v) : Number(v.toFixed(2)))).map((v) => Math.min(param.max ?? v, Math.max(param.min ?? v, v))))];
+  }
+  const { script, params, ...rest } = options;
+  void script;
+  const fixed = { ...params };
+  for (const key of Object.keys(grid)) delete fixed[key];
+  const candles = knownCandles(pane);
+  const out = walkForward(candles, { ...rest, params: fixed, grid, splitPct: Number($('#bt-split').value) || 70 });
+  if (!out.ok) {
+    $('#bt-error').textContent = out.error;
+    return;
+  }
+  $('#bt-error').textContent = '';
+  const ins = out.best.inSample;
+  const oos = out.outOfSample;
+  const verdict =
+    out.degradation == null
+      ? 'The best settings did not make money even on the part they were picked on.'
+      : out.degradation >= 0.7
+        ? 'The edge mostly held on data the optimizer never saw.'
+        : out.degradation > 0
+          ? 'Some of the edge survived, but much less than the optimization promised.'
+          : 'The edge did not survive: on unseen data the best settings lost money.';
+  const keys = Object.keys(out.best.params).filter((k) => k in grid);
+  $('#bt-results').innerHTML = `
+    <p class="hint">${esc(pane.symbol)} ${esc(pane.interval)}: optimized on the first ${out.splitIndex} bars, tested on the last ${candles.length - out.splitIndex} (from ${esc(formatTime(out.splitTime, pane.interval, true))}).</p>
+    <div class="bt-stats">
+      <div><span>Best settings</span><b>${esc(keys.map((k) => `${k} ${out.best.params[k]}`).join(', '))}</b></div>
+      <div><span>Degradation</span><b>${esc(out.degradation == null ? '-' : out.degradation.toFixed(2))}</b></div>
+      <div><span>In-sample net</span><b class="${signedClass(ins.netProfitPct)}">${esc(pctText(ins.netProfitPct))}</b></div>
+      <div><span>Out-of-sample net</span><b class="${signedClass(oos.netProfitPct)}">${esc(pctText(oos.netProfitPct))}</b></div>
+      <div><span>Out-of-sample buy &amp; hold</span><b class="${signedClass(oos.buyHoldPct)}">${esc(pctText(oos.buyHoldPct))}</b></div>
+      <div><span>Out-of-sample max DD</span><b class="down">${esc(Number.isFinite(oos.maxDrawdownPct) ? `-${oos.maxDrawdownPct.toFixed(2)}%` : '-')}</b></div>
+      <div><span>Out-of-sample trades</span><b>${esc(String(oos.trades))}</b></div>
+      <div><span>Out-of-sample win rate</span><b>${esc(Number.isFinite(oos.winRate) ? `${oos.winRate.toFixed(1)}%` : '-')}</b></div>
+    </div>
+    <p class="hint">${esc(verdict)} Degradation is the out-of-sample growth rate divided by the in-sample one: 1 means it held, 0 means nothing survived.</p>`;
+  pane.chart.setBacktest({ trades: out.oosTrades || [] });
+  scheduleDraw();
+}
+
+function runMonteCarloNow() {
+  if (!bt.last) {
+    $('#bt-error').textContent = 'run a backtest first';
+    return;
+  }
+  const out = monteCarlo(bt.last.trades, { runs: 1000, capital: Number($('#bt-capital').value) || 10000, seed: 7 });
+  if (!out.ok) {
+    $('#bt-error').textContent = out.error;
+    return;
+  }
+  $('#bt-error').textContent = '';
+  const box = document.createElement('div');
+  box.className = 'bt-mc';
+  box.innerHTML = `<h3 style="margin-top: 10px">Monte Carlo, ${out.runs} reshuffles of ${out.trades} trades</h3>
+    <div class="bt-stats">
+      <div><span>Final equity, bad case (5%)</span><b>${esc(money(out.finalEquity.p5))}</b></div>
+      <div><span>Final equity, median</span><b>${esc(money(out.finalEquity.p50))}</b></div>
+      <div><span>Final equity, good case (95%)</span><b>${esc(money(out.finalEquity.p95))}</b></div>
+      <div><span>Chance of ending at a loss</span><b>${esc(`${(out.probLoss * 100).toFixed(1)}%`)}</b></div>
+      <div><span>Max drawdown, median</span><b class="down">${esc(`-${out.maxDrawdownPct.p50.toFixed(1)}%`)}</b></div>
+      <div><span>Max drawdown, 1 in 20</span><b class="down">${esc(`-${out.maxDrawdownPct.p95.toFixed(1)}%`)}</b></div>
+    </div>
+    <p class="hint">The same trades in a different order. It shows how much of the result is the order the trades happened to come in, assuming each trade uses the whole account.</p>`;
+  const old = $('#bt-results .bt-mc');
+  if (old) old.remove();
+  $('#bt-results').appendChild(box);
+}
+
+let scanRunning = false;
+async function runStrategyScanNow() {
+  if (scanRunning) return;
+  const pane = activePane();
+  const options = backtestOptions();
+  scanRunning = true;
+  const status = $('#bt-error');
+  try {
+    let symbols;
+    if ($('#bt-universe').value === 'watch') symbols = [...state.watchlist];
+    else symbols = ((await data.top(30)).symbols || []).map((row) => row.symbol);
+    const series = {};
+    let done = 0;
+    await mapLimit(symbols, 4, async (symbol) => {
+      const body = await data.candles({ symbol, interval: pane.interval, limit: 800 });
+      series[symbol] = body.candles;
+      done += 1;
+      status.textContent = `loaded ${done} / ${symbols.length}`;
+    });
+    status.textContent = '';
+    const out = scanStrategy(series, options);
+    if (!out.ok) throw new Error(out.error);
+    const rows = out.rows
+      .map((row) =>
+        row.ok
+          ? `<tr data-symbol="${esc(row.symbol)}"><td>${esc(row.symbol)}</td><td class="${signedClass(row.stats.netProfitPct)}">${esc(pctText(row.stats.netProfitPct))}</td><td class="${signedClass(row.stats.buyHoldPct)}">${esc(pctText(row.stats.buyHoldPct))}</td><td>${esc(Number.isFinite(row.stats.maxDrawdownPct) ? `-${row.stats.maxDrawdownPct.toFixed(1)}%` : '-')}</td><td>${esc(String(row.stats.trades))}</td></tr>`
+          : `<tr><td>${esc(row.symbol)}</td><td colspan="4">${esc(row.error)}</td></tr>`,
+      )
+      .join('');
+    const good = out.rows.filter((row) => row.ok);
+    const beat = good.filter((row) => row.stats.netProfitPct > row.stats.buyHoldPct).length;
+    $('#bt-results').innerHTML = `<p class="hint">The same strategy and settings on ${good.length} symbols, ${esc(pane.interval)}. It beat buy &amp; hold on ${beat} of them. Click a row to open that symbol.</p>
+      <div class="bt-opt"><table><thead><tr><th>symbol</th><th>net</th><th>hold</th><th>max DD</th><th>trades</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    for (const tr of $$('#bt-results tr[data-symbol]')) {
+      tr.addEventListener('click', () => {
+        pane.symbol = tr.dataset.symbol;
+        syncHeader();
+        persistSettings();
+        loadPane(pane);
+      });
+    }
+  } catch (err) {
+    status.textContent = err.message;
+  } finally {
+    scanRunning = false;
+  }
+}
+
 // --- wiring ----------------------------------------------------------------
 
 function buildIntervalButtons() {
@@ -2629,6 +2932,25 @@ $('#watch-symbol').addEventListener('keydown', (event) => {
 });
 $('#export-trades').addEventListener('click', exportTrades);
 $('#export-drawings').addEventListener('click', exportDrawings);
+$('#export-workspace').addEventListener('click', exportWorkspace);
+$('#import-workspace').addEventListener('click', () => {
+  if (importArmed) applyImportedWorkspace();
+  else $('#import-file').click();
+});
+$('#import-file').addEventListener('change', (event) => {
+  importWorkspaceFile(event.target.files && event.target.files[0]);
+  event.target.value = '';
+});
+$('#bt-walk').addEventListener('click', runWalkForwardNow);
+$('#bt-mc').addEventListener('click', runMonteCarloNow);
+$('#bt-scan').addEventListener('click', runStrategyScanNow);
+$('#log-toggle').addEventListener('click', () => {
+  state.logScale = !state.logScale;
+  $('#log-toggle').classList.toggle('active', state.logScale);
+  for (const pane of state.panes) pane.chart.logScale = state.logScale;
+  persistSettings();
+  scheduleDraw();
+});
 
 $('#theme-toggle').addEventListener('click', () => {
   applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
@@ -2946,6 +3268,22 @@ buildIntervalButtons();
 $('#chart-type').value = state.chartType;
 $('#sessions-toggle').classList.toggle('active', state.sessions);
 $('#vp-toggle').classList.toggle('active', Boolean(state.volumeProfile));
+$('#log-toggle').classList.toggle('active', Boolean(state.logScale));
+try {
+  const note = sessionStorage.getItem('opencandle-import-note');
+  if (note) {
+    sessionStorage.removeItem('opencandle-import-note');
+    setStatus(note);
+  }
+} catch {
+  /* no session storage */
+}
+// Installable as an app when served over http(s); the single file from disk has no worker to register.
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && dataMode === 'server') {
+  navigator.serviceWorker.register('/sw.js').catch(() => {
+    /* not available here: the app works the same without it */
+  });
+}
 $('#tz-select').value = state.timeZone;
 
 const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4) : [{ symbol: saved.symbol, interval: saved.interval }];

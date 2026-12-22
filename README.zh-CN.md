@@ -4,10 +4,10 @@
 
 **自托管的 K 线图、逐根回放和模拟交易，全部在本地一个页面里：不需要账号，不需要 API 密钥，除了 Node 什么都不用装。**
 
-[![version](https://img.shields.io/badge/version-0.3.0-2ea44f)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.4.0-2ea44f)](CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-128%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-169%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
@@ -70,6 +70,14 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 📡 | **实时更新** | 通过 Server-Sent Events：服务器持有交易所连接，把每根收盘或正在形成的 K 线转发出去，浏览器从不直接连交易所。 |
 | 🗂️ | **自选与对比** | 你关心的交易对，带实时价格和 24 小时涨跌；对比叠加会把价格轴切换成百分比。 |
 
+### 0.4.0 新功能
+
+- **更稳健的回测：** 前推分析（在前段历史上优化，在没见过的后段上检验）、把交易重新排列 1000 次的蒙特卡洛，以及一键把同一策略跑在成交量前 30 的交易对或自选列表上。
+- **画线提醒：** 价格穿过水平线、趋势线、通道或区域时提醒。
+- 画线**撤销/重做**（Ctrl+Z / Ctrl+Shift+Z）和**对数坐标**。
+- 整个工作区一个文件**导出/导入**，导入的脚本默认关闭。
+- **更多数据源：** Bybit 和 Gate.io 加入备用链，并可**安装为应用（PWA）**。
+
 ### 0.3.0 新功能
 
 - **策略回测：** 六个内置策略（均线交叉、RSI 均值回归、MACD 交叉、布林带回归、唐奇安突破、超级趋势），或你自己写的 `signals()` 脚本，支持手续费、滑点、仓位比例、做空、止损和止盈。收盘信号在下一根 K 线开盘成交。净收益对比买入持有、最大回撤、胜率、盈亏比、夏普比率、资金曲线、图上标出每笔交易、CSV 导出，以及两个参数的网格优化。
@@ -89,7 +97,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 从打开页面到图表画好 | **776 毫秒**（5 次中位数） | 无头 Chrome，从导航开始计时到顶部的数据源名称（`Binance · BTCUSDT`）出现，也就是数据已到、图已画 |
 | 25 个指标跑 1,000 根 | **3.0 毫秒** | 在 Node 里对每个指标用同一批 K 线跑一遍 `computeIndicator`，20 次中位数 |
 | 最慢的单个指标 | **一目均衡表 0.50 毫秒** | 同一次测量；其后是 ADX/DMI 0.46 毫秒、Keltner 0.32 毫秒 |
-| 测试套件 | **128 个测试，442 毫秒** | `npm test`，采用 Node 测试运行器自己的计时 |
+| 测试套件 | **169 个测试，1090 毫秒** | `npm test`，采用 Node 测试运行器自己的计时 |
 | 单文件构建 | **276,828 字节** | `npm run build` 之后 `stat dist/opencandle.html` |
 | 代码量 | **6,978 行 JS**、531 行 CSS、256 行 HTML、804 行测试 | `wc -l` 统计 `public/`、`lib/`、`server.js` 和 `build.mjs` |
 | 运行时依赖 | **0** | `package.json` 里没有 `dependencies` 也没有 `devDependencies`，没有 `npm install` 这一步 |
@@ -198,7 +206,7 @@ test/                  node --test suites over indicators, ledger, providers, se
 npm test
 ```
 
-128 个测试，不用装框架，大约半秒。加一个指标就把它旁边的测试一起加上，并保持不看未来的性质。改了数据源、解析器或结论逻辑，会有测试告诉你弄坏了什么。
+169 个测试，不用装框架，大约一秒。加一个指标就把它旁边的测试一起加上，并保持不看未来的性质。改了数据源、解析器或结论逻辑，会有测试告诉你弄坏了什么。
 
 规矩：运行时零依赖（只用标准库），服务器不要构建步骤，一个 pull request 一个功能；如果你改动了某个数字所测的东西，就在同一个 pull request 里重新测量这个 README 里的数字。见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 

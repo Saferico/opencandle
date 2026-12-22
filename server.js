@@ -39,6 +39,7 @@ const MIME = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
 };
 
 // Sent with every response: no MIME sniffing, no framing by other sites, no referrer leak.

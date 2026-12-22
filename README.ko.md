@@ -4,10 +4,10 @@
 
 **셀프 호스팅 캔들 차트, 바 리플레이, 페이퍼 트레이딩을 하나의 로컬 페이지에. 계정 없음, API 키 없음, Node 말고 설치할 것 없음.**
 
-[![version](https://img.shields.io/badge/version-0.3.0-2ea44f)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.4.0-2ea44f)](CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-128%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-169%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
@@ -32,7 +32,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 
 <http://localhost:8787>을 엽니다. 설정은 이것이 전부입니다: Node 20 이상, `npm install` 단계 없음, 내려받을 의존성 없음. 서버는 Node 표준 라이브러리만 쓰고, 프런트엔드는 순수 ES 모듈입니다.
 
-**Node가 없다면** [`dist/opencandle.html`](dist/opencandle.html)(370 KB)을 내려받아 더블클릭하세요. 그 한 파일이 앱 전체입니다: 공개 거래소 API와 직접 통신하며 서버도 설치도 계정도 필요 없습니다.
+**Node가 없다면** [`dist/opencandle.html`](dist/opencandle.html)(403 KB)을 내려받아 더블클릭하세요. 그 한 파일이 앱 전체입니다: 공개 거래소 API와 직접 통신하며 서버도 설치도 계정도 필요 없습니다.
 
 | 변수 | 기본값 | 하는 일 |
 | --- | --- | --- |
@@ -70,6 +70,14 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 📡 | **라이브 갱신** | Server-Sent Events: 서버가 거래소 소켓을 들고 확정봉과 형성 중인 봉을 중계하므로, 브라우저가 거래소와 직접 통신하지 않습니다. |
 | 🗂️ | **관심 목록과 비교** | 관심 심볼의 현재가와 24시간 변화, 그리고 가격축을 퍼센트로 바꾸는 비교 오버레이. |
 
+### 0.4.0 새 기능
+
+- **더 견고한 백테스트:** 워크포워드(앞부분으로 최적화하고 보지 않은 뒷부분으로 검증), 거래를 1,000번 섞는 몬테카를로, 같은 전략을 거래량 상위 30개 페어나 관심 목록에 한 번에 적용.
+- **그림 알림:** 가격이 수평선, 추세선, 채널, 구간을 지날 때.
+- 그림 **실행 취소/다시 실행**(Ctrl+Z / Ctrl+Shift+Z)과 **로그 스케일**.
+- 작업 공간 전체를 한 파일로 **내보내기/가져오기**. 가져온 스크립트는 꺼진 상태로 들어옵니다.
+- **데이터 소스 추가:** Bybit와 Gate.io를 대체 경로에 추가, **앱으로 설치(PWA)**.
+
 ### 0.3.0 새 기능
 
 - **전략 백테스터:** 내장 전략 6개(이동평균 교차, RSI 역추세, MACD 교차, 볼린저 역추세, 돈치안 돌파, 슈퍼트렌드) 또는 직접 쓴 `signals()` 스크립트. 수수료, 슬리피지, 포지션 크기, 공매도, 손절, 익절 지원. 종가 신호는 다음 봉 시가에 체결됩니다. 순이익 대 바이앤홀드, 최대 낙폭, 승률, 프로핏 팩터, 샤프 지수, 자산 곡선, 차트 위 모든 거래, CSV 내보내기, 두 파라미터 그리드 최적화.
@@ -89,7 +97,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 페이지 로드에서 차트 그려짐까지 | **776 ms** (5회 중앙값) | 헤드리스 Chrome, 내비게이션 시작부터 헤더에 제공자 라벨(`Binance · BTCUSDT`)이 나타날 때까지. 데이터가 도착해 차트가 그려진 상태입니다 |
 | 25개 지표 전부, 1,000봉 | **3.0 ms** | 같은 1,000봉에 모든 지표의 `computeIndicator`를 한 번, 20회 중앙값, Node에서 |
 | 가장 느린 단일 지표 | **일목균형표, 0.50 ms** | 같은 실행. 다음이 ADX/DMI 0.46 ms, 켈트너 0.32 ms |
-| 테스트 묶음 | **128개 테스트, 442 ms** | `npm test`, Node 테스트 러너 자체 측정 |
+| 테스트 묶음 | **169개 테스트, 1090 ms** | `npm test`, Node 테스트 러너 자체 측정 |
 | 단일 파일 빌드 | **276,828바이트** | `npm run build`가 만든 `dist/opencandle.html`을 `stat` |
 | 코드 | **JS 6,978줄**, CSS 531줄, HTML 256줄, 테스트 804줄 | `public/`, `lib/`, `server.js`, `build.mjs`에 `wc -l`. 테스트는 따로 셈 |
 | 실행 시 의존성 | **0** | `package.json`에 `dependencies`도 `devDependencies`도 없습니다. `npm install` 단계가 없습니다 |
@@ -198,7 +206,7 @@ test/                  지표, 장부, 제공자, 안전성, 스크립트의 nod
 npm test
 ```
 
-128개 테스트, 설치할 프레임워크 없음, 약 0.5초. 지표를 더하면 다른 테스트 옆에 테스트를 두고 미래를 보지 않는 성질을 유지하세요. 제공자, 파서, 판정을 건드리면 무엇을 깨뜨렸는지 알려 주는 테스트가 있습니다.
+169개 테스트, 설치할 프레임워크 없음, 약 1초. 지표를 더하면 다른 테스트 옆에 테스트를 두고 미래를 보지 않는 성질을 유지하세요. 제공자, 파서, 판정을 건드리면 무엇을 깨뜨렸는지 알려 주는 테스트가 있습니다.
 
 집안 규칙: 실행 시 의존성 0(표준 라이브러리만), 서버 빌드 단계 없음, pull request 하나에 기능 하나, 그리고 이 README의 수치는 그 수치가 재는 것을 바꾼 같은 pull request에서 다시 재기. [CONTRIBUTING.md](CONTRIBUTING.md)도 보세요.
 

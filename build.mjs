@@ -15,6 +15,7 @@ const MODULES = [
   'public/scripts.js',
   'public/backtest.js',
   'public/screener.js',
+  'public/workspace.js',
   'public/chart.js',
   'public/i18n.js',
   'public/data.js',
@@ -89,6 +90,8 @@ async function build() {
   const out = html
     .replace('<link rel="stylesheet" href="/style.css" />', () => `<style>\n${css}\n</style>`)
     .replace('<link rel="icon" href="/favicon.svg" />', () => `<link rel="icon" href="data:image/svg+xml;base64,${Buffer.from(favicon).toString('base64')}" />`)
+    // The single file runs from disk: no manifest or service worker to load there.
+    .replace(/\s*<link rel="manifest"[^>]*>/, '')
     .replace('<script type="module" src="/app.js"></script>', () => `<script type="module">\n${bundle}\n</script>`);
 
   await mkdir(path.join(ROOT, 'dist'), { recursive: true });

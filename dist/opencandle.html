@@ -6,6 +6,7 @@
     <title>OpenCandle - self-hosted charting and paper trading</title>
     <meta name="description" content="Open-source charting workbench: candlesticks, indicators, drawing tools, bar replay and paper trading. Runs locally. No account, no API key." />
     <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNyIgZmlsbD0iIzBiMGUxMSIvPjxyZWN0IHg9IjkiIHk9IjciIHdpZHRoPSI2IiBoZWlnaHQ9IjE4IiByeD0iMSIgZmlsbD0iIzI2YTY5YSIvPjxyZWN0IHg9IjExIiB5PSI0IiB3aWR0aD0iMiIgaGVpZ2h0PSIyNCIgZmlsbD0iIzI2YTY5YSIvPjxyZWN0IHg9IjE4IiB5PSIxMSIgd2lkdGg9IjYiIGhlaWdodD0iMTIiIHJ4PSIxIiBmaWxsPSIjZWY1MzUwIi8+PHJlY3QgeD0iMjAiIHk9IjgiIHdpZHRoPSIyIiBoZWlnaHQ9IjE4IiBmaWxsPSIjZWY1MzUwIi8+PC9zdmc+Cg==" />
+    <meta name="theme-color" content="#0b0e11" />
     <style>
 :root {
   --bg: #0b0e11;
@@ -628,6 +629,11 @@ main {
           <div class="panel" data-panel="indicators">
             <h3 data-i18n="overlays">Overlays</h3>
             <button id="export-drawings" data-i18n="export_drawings">Export drawings (JSON)</button>
+            <div class="script-actions" style="margin-top: 6px">
+              <button id="export-workspace" title="Settings, drawings, alerts, watchlist, scripts and paper accounts in one file">Export workspace</button>
+              <button id="import-workspace" title="Load a workspace file exported from OpenCandle">Import workspace</button>
+              <input id="import-file" type="file" accept="application/json,.json" hidden />
+            </div>
             <div id="overlay-list"></div>
             <h3 style="margin-top: 14px" data-i18n="panes_heading">Panes</h3>
             <div id="pane-list"></div>
@@ -705,6 +711,18 @@ main {
                 <button id="bt-run">Run backtest</button>
                 <button id="bt-optimize" title="Try a grid of the first two parameters and rank them">Optimize</button>
                 <button id="bt-clear">Clear</button>
+              </div>
+              <div class="script-actions">
+                <button id="bt-walk" title="Optimize on the first part of the history, then test the winner on the rest it never saw">Walk-forward</button>
+                <label class="inline">in-sample % <input id="bt-split" type="number" value="70" min="30" max="90" step="5" style="width: 52px" /></label>
+                <button id="bt-mc" title="Reshuffle the last backtest's trades 1,000 times to see the range of outcomes">Monte Carlo</button>
+              </div>
+              <div class="script-actions">
+                <button id="bt-scan" title="Run the same strategy and settings on many symbols at once">Run on many symbols</button>
+                <select id="bt-universe" aria-label="Symbols to test">
+                  <option value="top">top 30 by volume</option>
+                  <option value="watch">my watchlist</option>
+                </select>
               </div>
               <p class="script-error" id="bt-error"></p>
             </div>
@@ -824,6 +842,7 @@ main {
 
     <footer class="replay-bar" id="replay-bar">
       <button id="sessions-toggle" title="Shade the Asia, London and New York sessions">Sessions</button>
+      <button id="log-toggle" title="Logarithmic price scale: equal distances are equal percent moves">Log</button>
       <button id="vp-toggle" title="Volume by price for the bars in view, with the point of control and the 70% value area">Volume profile</button>
       <select id="tz-select" aria-label="Chart timezone" title="Chart timezone">
         <option value="local">local time</option>
@@ -1032,6 +1051,123 @@ const okx = {
     const candles = parseOkx(body.data);
     if (!candles.length) throw new Error('okx returned no candles');
     return candles;
+  },
+};
+
+// --- Bybit (spot, v5 public market API) ----------------------------------
+// https://bybit-exchange.github.io/docs/v5/market/kline
+// list rows: [startTime(ms), open, high, low, close, volume(base), turnover(quote)],
+// sorted newest first. retCode 0 means ok; a bad symbol comes back as HTTP 200
+// with retCode 10001. No streamUrl: Bybit's socket needs a subscribe message, so
+// the live view falls back to polling for this provider.
+
+function parseBybit(body) {
+  const list = Array.isArray(body) ? body : body && body.result && body.result.list;
+  if (!Array.isArray(list)) return [];
+  return sortAndTrim(list.map((r) => (Array.isArray(r) ? candle(r[0], r[1], r[2], r[3], r[4], r[5]) : null)));
+}
+
+const BYBIT_HOST = 'https://api.bybit.com';
+const BYBIT_QUOTES = new Set(['USDT', 'USDC', 'BTC', 'ETH', 'EUR']);
+
+function bybitError(what, body) {
+  const code = body && body.retCode;
+  const msg = (body && body.retMsg) || 'unknown';
+  // 10001 is Bybit's "params error", which is what an unlisted symbol returns.
+  if (code === 10001 || /symbol/i.test(msg)) return new Error(`bybit ${what}: pair not supported (retCode ${code}: ${msg})`);
+  return new Error(`bybit ${what} error ${code}: ${msg}`);
+}
+
+const bybit = {
+  label: 'Bybit',
+  intervals: { '1m': '1', '5m': '5', '15m': '15', '30m': '30', '1h': '60', '4h': '240', '1d': 'D', '1w': 'W' },
+  maxLimit: 1000,
+  market: (sym) => sym.base + sym.quote,
+  supported(sym) {
+    return BYBIT_QUOTES.has(sym.quote);
+  },
+  async fetch(sym, interval, limit) {
+    const url = `${BYBIT_HOST}/v5/market/kline?category=spot&symbol=${encodeURIComponent(bybit.market(sym))}&interval=${bybit.intervals[interval]}&limit=${limit}`;
+    const res = await fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`bybit HTTP ${res.status}`);
+    const body = await res.json();
+    if (!body || body.retCode !== 0) throw bybitError('kline', body);
+    const candles = parseBybit(body);
+    if (!candles.length) throw new Error('bybit returned no candles');
+    return candles.slice(-limit);
+  },
+  async depth(sym, limit) {
+    // Spot book takes 1..1000 levels; the caller asks for at most 50.
+    const url = `${BYBIT_HOST}/v5/market/orderbook?category=spot&symbol=${encodeURIComponent(bybit.market(sym))}&limit=${limit}`;
+    const res = await fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`bybit depth HTTP ${res.status}`);
+    const body = await res.json();
+    if (!body || body.retCode !== 0 || !body.result) throw bybitError('depth', body);
+    return parseBook({ bids: body.result.b, asks: body.result.a });
+  },
+};
+
+// --- Gate.io (spot, API v4) -----------------------------------------------
+// https://www.gate.com/docs/apiv4/ (GET /spot/candlesticks)
+// Rows are NOT in OHLC order:
+// [t(sec), quote volume, close, high, low, open, base volume, window closed?]
+// oldest first, at most 1000 points per request. An unknown pair is HTTP 400
+// with label INVALID_CURRENCY_PAIR.
+
+function parseGateio(rows) {
+  if (!Array.isArray(rows)) return [];
+  return sortAndTrim(
+    rows.map((r) => {
+      if (!Array.isArray(r)) return null;
+      const t = num(r[0]);
+      if (t == null) return null;
+      return candle(t * 1000, r[5], r[3], r[4], r[2], r[6]);
+    }),
+  );
+}
+
+const GATEIO_HOST = 'https://api.gateio.ws/api/v4';
+const GATEIO_QUOTES = new Set(['USDT', 'USDC', 'BTC', 'ETH']);
+
+async function gateioError(what, res) {
+  let label = '';
+  try {
+    const body = await res.json();
+    label = (body && (body.label || body.message)) || '';
+  } catch {
+    /* body was not JSON */
+  }
+  return new Error(`gateio ${what} HTTP ${res.status}${label ? ` ${label}` : ''}`);
+}
+
+const gateio = {
+  label: 'Gate.io',
+  intervals: { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', '1d': '1d', '1w': '7d' },
+  maxLimit: 1000,
+  market: (sym) => `${sym.base}_${sym.quote}`,
+  supported(sym) {
+    return GATEIO_QUOTES.has(sym.quote);
+  },
+  async fetch(sym, interval, limit) {
+    const url = `${GATEIO_HOST}/spot/candlesticks?currency_pair=${encodeURIComponent(gateio.market(sym))}&interval=${gateio.intervals[interval]}&limit=${limit}`;
+    const res = await fetch(url, {
+      headers: { 'user-agent': USER_AGENT, accept: 'application/json' },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!res.ok) throw await gateioError('candles', res);
+    const candles = parseGateio(await res.json());
+    if (!candles.length) throw new Error('gateio returned no candles');
+    return candles.slice(-limit);
+  },
+  async depth(sym, limit) {
+    const url = `${GATEIO_HOST}/spot/order_book?currency_pair=${encodeURIComponent(gateio.market(sym))}&limit=${limit}`;
+    const res = await fetch(url, {
+      headers: { 'user-agent': USER_AGENT, accept: 'application/json' },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!res.ok) throw await gateioError('depth', res);
+    const body = await res.json();
+    return parseBook({ bids: body && body.bids, asks: body && body.asks });
   },
 };
 
@@ -1401,8 +1537,8 @@ async function getQuotes(symbols = []) {
   return { provider: 'binance', label: binance.label, quotes };
 }
 
-const PROVIDERS = { binance, okx, kraken, coinbase };
-const PROVIDER_ORDER = ['binance', 'okx', 'kraken', 'coinbase'];
+const PROVIDERS = { binance, okx, bybit, gateio, kraken, coinbase };
+const PROVIDER_ORDER = ['binance', 'okx', 'bybit', 'gateio', 'kraken', 'coinbase'];
 
 function usable(name, sym, interval) {
   const provider = PROVIDERS[name];
@@ -1571,7 +1707,7 @@ async function topSymbols(limit = 30) {
 
 const _internals = { sortAndTrim, candle, usable };
 
-return { normalizeSymbol, parseBinanceKlines, parseOkx, parseKraken, parseCoinbase, parseBook, parseAggTrades, getAggTrades, isEquitySymbol, parseYahooChart, getEquityCandles, getQuotes, getCandles, getDepth, resolveProvider, searchSymbols, topSymbols, INTERVALS, PROVIDERS, PROVIDER_ORDER, _internals };
+return { normalizeSymbol, parseBinanceKlines, parseOkx, parseBybit, parseGateio, parseKraken, parseCoinbase, parseBook, parseAggTrades, getAggTrades, isEquitySymbol, parseYahooChart, getEquityCandles, getQuotes, getCandles, getDepth, resolveProvider, searchSymbols, topSymbols, INTERVALS, PROVIDERS, PROVIDER_ORDER, _internals };
 })();
 
 __m['lib/security.js'] = (function () {
@@ -3958,10 +4094,15 @@ function validateCandles(candles) {
 
 function runBacktest(candles, {
   strategy = 'maCross', params = {}, script = null, capital = 10000, feeRate = 0.001, slippage = 0.0005,
-  sizePct = 100, allowShort = false, stopLossPct = null, takeProfitPct = null,
+  sizePct = 100, allowShort = false, stopLossPct = null, takeProfitPct = null, startIndex = 0,
 } = {}) {
   const bad = validateCandles(candles);
   if (bad) return { ok: false, error: bad };
+  // startIndex: signals still see every bar (indicator warm-up), but nothing is
+  // opened before it and the stats only cover bars from it onwards.
+  if (!(Number.isInteger(startIndex) && startIndex >= 0 && startIndex < candles.length - 1)) {
+    return { ok: false, error: `start index must be a whole number from 0 to ${candles.length - 2}` };
+  }
   if (!(capital > 0)) return { ok: false, error: 'capital must be positive' };
   if (!(feeRate >= 0 && feeRate < 1)) return { ok: false, error: 'fee rate must be between 0 and 1' };
   if (!(slippage >= 0 && slippage < 1)) return { ok: false, error: 'slippage must be between 0 and 1' };
@@ -3984,7 +4125,7 @@ function runBacktest(candles, {
     if (!res.ok) return res;
     signals = res.signals;
   }
-  return simulate(candles, signals, { capital, feeRate, slippage, sizePct, allowShort, stopLossPct, takeProfitPct });
+  return simulate(candles, signals, { capital, feeRate, slippage, sizePct, allowShort, stopLossPct, takeProfitPct, startIndex });
 }
 
 function simulate(candles, signals, o) {
@@ -4047,7 +4188,7 @@ function simulate(candles, signals, o) {
     // 2. Then last close's decision is filled at this open.
     if (i > 0) {
       if (pos && pos.side !== pending) exit(i, bar.o, 'signal');
-      if (!pos && pending !== 0 && pending !== blocked) enter(i, pending);
+      if (!pos && pending !== 0 && pending !== blocked && i >= o.startIndex) enter(i, pending);
     }
     // 3. Intrabar, from the fill onwards. Both touched: we cannot know the order,
     //    so assume the stop came first (the conservative answer).
@@ -4073,7 +4214,7 @@ function simulate(candles, signals, o) {
     record(n - 1, last, pos.side * (last - pos.entryPrice) * pos.qty - pos.entryFee, pos.entryFee, 'end', true);
     openTrade = trades[trades.length - 1];
   }
-  const stats = computeStats(candles, equity, trades, { capital: o.capital, feesPaid, exposed, openTrade });
+  const stats = computeStats(candles, equity, trades, { capital: o.capital, feesPaid, exposed, openTrade, start: o.startIndex });
   return { ok: true, trades, equity, stats };
 }
 
@@ -4091,8 +4232,9 @@ function medianSpacing(candles) {
   return gaps.length % 2 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
 }
 
-function computeStats(candles, equity, trades, { capital, feesPaid, exposed, openTrade }) {
+function computeStats(candles, equity, trades, { capital, feesPaid, exposed, openTrade, start = 0 }) {
   const n = candles.length;
+  const bars = n - start; // bars the stats cover: start .. n-1
   const closed = trades.filter((t) => !t.open);
   const wins = closed.filter((t) => t.pnl > 0);
   const losses = closed.filter((t) => t.pnl < 0);
@@ -4102,17 +4244,19 @@ function computeStats(candles, equity, trades, { capital, feesPaid, exposed, ope
 
   let peak = capital;
   let maxDd = 0;
-  for (const e of equity) {
+  for (let i = start; i < n; i++) {
+    const e = equity[i];
     if (e > peak) peak = e;
     if (peak > 0) maxDd = Math.max(maxDd, (peak - e) / peak);
   }
 
   // Sharpe from per-bar returns, annualised by how many such bars fit in a
   // year (markets here trade around the clock, so a 365-day year).
-  const spacing = medianSpacing(candles);
+  const spacing = medianSpacing(start ? candles.slice(start) : candles);
   const barsPerYear = spacing ? (365 * 86400000) / spacing : null;
   const rets = [];
-  for (let i = 1; i < n; i++) if (equity[i - 1] > 0) rets.push(equity[i] / equity[i - 1] - 1);
+  // With start > 0, the first return is bar start against the untouched capital.
+  for (let i = Math.max(1, start); i < n; i++) if (equity[i - 1] > 0) rets.push(equity[i] / equity[i - 1] - 1);
   let sharpe = null;
   if (barsPerYear && rets.length > 1) {
     const m = mean(rets);
@@ -4126,7 +4270,7 @@ function computeStats(candles, equity, trades, { capital, feesPaid, exposed, ope
   return {
     netProfit: finalEquity - capital,
     netProfitPct: (finalEquity / capital - 1) * 100,
-    buyHoldPct: (candles[n - 1].c / candles[0].c - 1) * 100,
+    buyHoldPct: (candles[n - 1].c / candles[start].c - 1) * 100,
     maxDrawdownPct: maxDd * 100,
     trades: closed.length,
     wins: wins.length,
@@ -4141,7 +4285,7 @@ function computeStats(candles, equity, trades, { capital, feesPaid, exposed, ope
     expectancy: mean(closed.map((t) => t.pnl)),
     sharpe,
     barsPerYear,
-    exposurePct: (exposed / n) * 100,
+    exposurePct: (exposed / bars) * 100,
     feesPaid,
     finalEquity,
     openTrade,
@@ -4203,7 +4347,145 @@ function tradesToCSV(trades) {
   return [CSV_COLUMNS.join(','), ...rows].join('\n');
 }
 
-return { runBacktest, optimize, tradesToCSV, STRATEGIES, STRATEGY_SCRIPT_EXAMPLE };
+// ---------------------------------------------------------------------------
+// Robustness tools: walk-forward, Monte Carlo, multi-symbol scan.
+
+const MIN_WF_BARS = 60;
+
+// Mean log growth of equity per bar: ln(final / capital) / bars. Null when the
+// account was wiped out (no log) or there are no bars.
+function perBarGrowth(stats, capital, bars) {
+  if (!(bars > 0) || !(stats.finalEquity > 0)) return null;
+  return Math.log(stats.finalEquity / capital) / bars;
+}
+
+/**
+ * Optimise on the first splitPct% of the bars, then trade the rest with the
+ * winning parameters. The out-of-sample run sees the whole series so indicators
+ * are warmed up, but opens nothing before the split and measures from it.
+ *
+ * degradation = out-of-sample log growth per bar / in-sample log growth per bar.
+ * Both parts use the same bar spacing, so this equals the ratio of their
+ * continuously compounded annual returns. 1 means the edge held up, 0.5 that
+ * half of it survived, below 0 that out-of-sample lost money. Null when the
+ * in-sample run did not grow (the ratio means nothing) or either run hit zero.
+ */
+function walkForward(candles, { strategy, grid, params = {}, splitPct = 70, ...rest } = {}) {
+  const bad = validateCandles(candles);
+  if (bad) return { ok: false, error: bad };
+  if (!(Number.isFinite(splitPct) && splitPct > 0 && splitPct < 100)) return { ok: false, error: 'the split must be between 0 and 100%' };
+  if (rest.script != null) return { ok: false, error: 'walk-forward works on built-in strategies only' };
+  delete rest.startIndex; // the split decides where the out-of-sample run starts
+  const n = candles.length;
+  const splitIndex = Math.floor((n * splitPct) / 100);
+  if (splitIndex < MIN_WF_BARS || n - splitIndex < MIN_WF_BARS) {
+    return { ok: false, error: `walk-forward needs at least ${MIN_WF_BARS} bars on each side of the split (got ${splitIndex} and ${n - splitIndex})` };
+  }
+  const opt = optimize(candles.slice(0, splitIndex), { ...rest, strategy, grid, params });
+  if (!opt.ok) return opt;
+  if (!opt.results.length) return { ok: false, error: 'no parameter combination could be tested in-sample' };
+  const best = opt.results[0];
+  const oos = runBacktest(candles, { ...rest, strategy, params: best.params, startIndex: splitIndex });
+  if (!oos.ok) return oos;
+
+  const capital = rest.capital ?? 10000;
+  const gIn = perBarGrowth(best.stats, capital, splitIndex);
+  const gOut = perBarGrowth(oos.stats, capital, n - splitIndex);
+  const degradation = gIn != null && gOut != null && gIn > 0 ? gOut / gIn : null;
+  const annual = (g, bpy) => (g != null && bpy ? (Math.exp(g * bpy) - 1) * 100 : null);
+  return {
+    ok: true,
+    splitIndex,
+    splitTime: candles[splitIndex].t,
+    best: { params: best.params, inSample: best.stats },
+    outOfSample: oos.stats,
+    oosTrades: oos.trades,
+    degradation,
+    annualReturnPct: { inSample: annual(gIn, best.stats.barsPerYear), outOfSample: annual(gOut, oos.stats.barsPerYear) },
+    combos: opt.combos,
+  };
+}
+
+// Small seeded PRNG so a Monte Carlo run is reproducible.
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Linear interpolation between closest ranks; xs must be sorted ascending.
+function percentile(xs, p) {
+  const pos = (xs.length - 1) * p;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return xs[lo] + (xs[hi] - xs[lo]) * (pos - lo);
+}
+
+/**
+ * Bootstrap the closed trades: each run draws the same number of trades with
+ * replacement and compounds their pnlPct on the capital (as if every trade used
+ * the whole account). Shows how much of the result is luck of the order and mix.
+ */
+function monteCarlo(trades, { runs = 1000, capital = 10000, seed = 1 } = {}) {
+  const pcts = (Array.isArray(trades) ? trades : []).filter((t) => t && !t.open && Number.isFinite(t.pnlPct)).map((t) => t.pnlPct);
+  if (pcts.length < 5) return { ok: false, error: `Monte Carlo needs at least 5 closed trades (got ${pcts.length})` };
+  if (!(Number.isInteger(runs) && runs >= 1 && runs <= 100000)) return { ok: false, error: 'runs must be a whole number from 1 to 100000' };
+  if (!(capital > 0)) return { ok: false, error: 'capital must be positive' };
+  const rand = mulberry32(Number.isFinite(seed) ? seed : 1);
+  const m = pcts.length;
+  const finals = new Array(runs);
+  const dds = new Array(runs);
+  let losing = 0;
+  for (let r = 0; r < runs; r++) {
+    let eq = capital;
+    let peak = capital;
+    let maxDd = 0;
+    for (let k = 0; k < m; k++) {
+      eq *= Math.max(0, 1 + pcts[Math.floor(rand() * m)] / 100);
+      if (eq > peak) peak = eq;
+      maxDd = Math.max(maxDd, (peak - eq) / peak);
+    }
+    finals[r] = eq;
+    dds[r] = maxDd * 100;
+    if (eq < capital) losing += 1;
+  }
+  finals.sort((a, b) => a - b);
+  dds.sort((a, b) => a - b);
+  return {
+    ok: true,
+    runs,
+    trades: m,
+    finalEquity: { p5: percentile(finals, 0.05), p50: percentile(finals, 0.5), p95: percentile(finals, 0.95) },
+    maxDrawdownPct: { p50: percentile(dds, 0.5), p95: percentile(dds, 0.95), worst: dds[runs - 1] },
+    probLoss: losing / runs,
+  };
+}
+
+/** Run one backtest per symbol; rows best first by net profit, failures last. */
+function scanStrategy(seriesBySymbol, options = {}) {
+  if (!seriesBySymbol || typeof seriesBySymbol !== 'object' || Array.isArray(seriesBySymbol)) {
+    return { ok: false, error: 'give the candles as { SYMBOL: candles[] }' };
+  }
+  const opts = { ...options };
+  const rows = Object.keys(seriesBySymbol).map((symbol) => {
+    let res;
+    try {
+      res = runBacktest(seriesBySymbol[symbol], opts);
+    } catch (err) {
+      res = { ok: false, error: err.message };
+    }
+    return res.ok ? { symbol, ok: true, stats: res.stats } : { symbol, ok: false, error: res.error };
+  });
+  const good = rows.filter((r) => r.ok).sort((a, b) => b.stats.netProfitPct - a.stats.netProfitPct);
+  return { ok: true, rows: [...good, ...rows.filter((r) => !r.ok)] };
+}
+
+return { runBacktest, optimize, tradesToCSV, walkForward, monteCarlo, scanStrategy, STRATEGIES, STRATEGY_SCRIPT_EXAMPLE };
 })();
 
 __m['public/screener.js'] = (function () {
@@ -4333,6 +4615,56 @@ async function mapLimit(items, limit, task) {
 return { screenMetrics, applyScreen, mapLimit, SCREENS };
 })();
 
+__m['public/workspace.js'] = (function () {
+
+// Workspace files: everything OpenCandle keeps in localStorage, in one JSON
+// file, so a setup can move between browsers. Pure, so it is tested in Node.
+
+const WORKSPACE_PREFIX = 'opencandle.';
+const WORKSPACE_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Check a workspace file before anything is written. Only "opencandle." keys
+ * with JSON string values are taken, and custom scripts come in switched off:
+ * a script is code, and code from a file someone sent you should not run
+ * until you have read it and turned it on yourself.
+ */
+function readWorkspace(text) {
+  if (typeof text !== 'string' || text.length > WORKSPACE_MAX_BYTES) throw new Error('the file is too large to be a workspace');
+  let payload;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    throw new Error('the file is not JSON');
+  }
+  if (!payload || payload.app !== 'opencandle' || payload.kind !== 'workspace' || !payload.entries || typeof payload.entries !== 'object') {
+    throw new Error('this is not an OpenCandle workspace file');
+  }
+  const entries = {};
+  let scripts = 0;
+  for (const [key, value] of Object.entries(payload.entries)) {
+    if (!key.startsWith(WORKSPACE_PREFIX) || typeof value !== 'string') continue;
+    let parsed;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      continue;
+    }
+    if (key === 'opencandle.scripts' && Array.isArray(parsed)) {
+      parsed = parsed.filter((s) => s && typeof s.source === 'string').map((s) => ({ ...s, on: false }));
+      scripts = parsed.length;
+      entries[key] = JSON.stringify(parsed);
+      continue;
+    }
+    entries[key] = value;
+  }
+  return { entries, scripts };
+}
+
+
+return { readWorkspace, WORKSPACE_PREFIX, WORKSPACE_MAX_BYTES };
+})();
+
 __m['public/chart.js'] = (function () {
 const { volumeProfile } = __m['public/indicators.js'];
 // Canvas chart engine: candles, volume, indicator overlays and panes, drawing
@@ -4399,6 +4731,24 @@ function positionLevels(d) {
     targetPct: entry ? ((target - entry) / entry) * 100 : 0,
     stopPct: entry ? ((stop - entry) / entry) * 100 : 0,
   };
+}
+
+/**
+ * Prices a drawing sits at for time `t`, for drawing alerts: one level for a
+ * horizontal line, the line through both points for a trendline or ray
+ * (extended), both lines of a channel, and top and bottom of a rectangle.
+ */
+function drawingLevelsAt(d, t) {
+  if (!d) return [];
+  if (d.type === 'hlevel') return Number.isFinite(d.price) ? [d.price] : [];
+  if (!d.p1 || !d.p2) return [];
+  if (d.type === 'rect') return [Math.max(d.p1.price, d.p2.price), Math.min(d.p1.price, d.p2.price)];
+  if (d.type !== 'trend' && d.type !== 'ray' && d.type !== 'channel') return [];
+  const dt = d.p2.t - d.p1.t;
+  if (!dt) return [];
+  if (d.type === 'ray' && t < Math.min(d.p1.t, d.p2.t)) return [];
+  const base = d.p1.price + ((d.p2.price - d.p1.price) * (t - d.p1.t)) / dt;
+  return d.type === 'channel' ? [base, base + channelOffset(d)] : [base];
 }
 
 /** Price offset of a parallel channel's second line from its base line p1-p2. */
@@ -4585,6 +4935,11 @@ class Chart {
     return Boolean(this.compares && this.compares.length && this.candles.length);
   }
 
+  /** Log price axis: on when asked for, never in percent (compare) mode. */
+  logMode() {
+    return Boolean(this.logScale) && !this.percentMode();
+  }
+
   percentBase(L = this.layout()) {
     const bar = this.candles[L.start];
     return bar && bar.c ? bar.c : null;
@@ -4655,14 +5010,28 @@ class Chart {
       min -= p;
       max += p;
     }
+    if (this.logMode() && min > 0) {
+      // Pad by a ratio, not a difference, so the bottom never reaches zero.
+      const f = Math.pow(max / min, 0.06) || 1.01;
+      return { min: min / f, max: max * f, log: true };
+    }
     const pad = (max - min) * 0.06;
     return { min: min - pad, max: max + pad };
+  }
+
+  /** Ticks for the price axis: evenly spaced in log space on a log axis. */
+  axisTicks(range, target) {
+    return range.log ? logTicks(range.min, range.max, target) : niceTicks(range.min, range.max, target);
   }
 
   /** y for a value already in axis units (percent in compare mode). */
   yForDisplay(value, L = this.layout(), range = this.priceRange(L)) {
     const pane = L.panes[0];
     const h = pane.bottom - pane.top;
+    if (range.log) {
+      if (!(value > 0)) return pane.bottom + h;
+      return pane.bottom - ((Math.log(value) - Math.log(range.min)) / (Math.log(range.max) - Math.log(range.min))) * h;
+    }
     return pane.bottom - ((value - range.min) / (range.max - range.min)) * h;
   }
 
@@ -4673,6 +5042,10 @@ class Chart {
   priceForY(y, L = this.layout(), range = this.priceRange(L)) {
     const pane = L.panes[0];
     const h = pane.bottom - pane.top;
+    if (range.log) {
+      const lmin = Math.log(range.min);
+      return Math.exp(lmin + ((pane.bottom - y) / h) * (Math.log(range.max) - lmin));
+    }
     return this.fromDisplay(range.min + ((pane.bottom - y) / h) * (range.max - range.min), L);
   }
 
@@ -4975,7 +5348,7 @@ class Chart {
     const pricePane = L.panes[0];
     ctx.strokeStyle = THEME.grid;
     ctx.lineWidth = 1;
-    for (const value of niceTicks(range.min, range.max, 6)) {
+    for (const value of this.axisTicks(range, 6)) {
       const y = Math.round(this.yForDisplay(value, L, range)) + 0.5;
       if (y < pricePane.top || y > pricePane.bottom) continue;
       ctx.beginPath();
@@ -5804,6 +6177,8 @@ class Chart {
     ctx.clip();
     ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
     for (const alert of this.alerts) {
+      // Indicator and drawing alerts have no price of their own to draw.
+      if (!Number.isFinite(alert.price)) continue;
       const y = this.yForPrice(alert.price, L, range);
       ctx.strokeStyle = alert.triggered ? 'rgba(139,151,168,0.5)' : 'rgba(240,185,11,0.85)';
       ctx.setLineDash([2, 4]);
@@ -5835,7 +6210,7 @@ class Chart {
     const tagY = lastBar ? this.yForPrice(lastBar.c, L, range) : null;
     const percentAxis = this.percentMode();
     const axisLabel = (value) => (percentAxis ? `${value >= 0 ? '+' : ''}${value.toFixed(1)}%` : formatPrice(value));
-    for (const value of niceTicks(range.min, range.max, 6)) {
+    for (const value of this.axisTicks(range, 6)) {
       const y = this.yForDisplay(value, L, range);
       if (y < pricePane.top + 6 || y > pricePane.bottom - 2) continue;
       if (tagY != null && Math.abs(y - tagY) < 9) continue;
@@ -6100,6 +6475,26 @@ function distanceToSegment(px, py, a, b) {
   return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy));
 }
 
+/** Round to two significant digits, so log ticks read 20, 50, 100 and not 47.3. */
+function roundSignificant(v) {
+  if (!(v > 0)) return v;
+  const mag = Math.pow(10, Math.floor(Math.log10(v)) - 1);
+  return Math.round(v / mag) * mag;
+}
+
+function logTicks(min, max, target) {
+  if (!(min > 0) || !(max > min)) return [];
+  const lmin = Math.log(min);
+  const lmax = Math.log(max);
+  const count = Math.max(2, target);
+  const out = [];
+  for (let k = 0; k <= count; k++) {
+    const v = Number(roundSignificant(Math.exp(lmin + ((lmax - lmin) * k) / count)).toPrecision(12));
+    if (v >= min && v <= max && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
 function niceTicks(min, max, target) {
   const span = max - min;
   if (!Number.isFinite(span) || span <= 0) return [];
@@ -6141,7 +6536,7 @@ function formatTime(t, interval, withDate = false, timeZone = null) {
   return withDate ? `${date} ${time}` : time;
 }
 
-return { setChartTheme, positionLevels, channelOffset, buildSeries, drawingPoints, niceTicks, formatPrice, setChartLocale, formatTime, Chart };
+return { setChartTheme, positionLevels, drawingLevelsAt, channelOffset, buildSeries, drawingPoints, logTicks, niceTicks, formatPrice, setChartLocale, formatTime, Chart };
 })();
 
 __m['public/i18n.js'] = (function () {
@@ -6488,16 +6883,18 @@ return { data, dataMode };
 })();
 
 __m['public/app.js'] = (function () {
-const { Chart, formatPrice, formatTime, setChartLocale, setChartTheme } = __m['public/chart.js'];
+const { Chart, formatPrice, formatTime, setChartLocale, setChartTheme, drawingLevelsAt } = __m['public/chart.js'];
 const { INDICATOR_DEFS, computeIndicator, vwap } = __m['public/indicators.js'];
 const { PaperAccount, DEFAULT_BALANCE } = __m['public/paper.js'];
 const { runScript, SCRIPT_EXAMPLES } = __m['public/scripts.js'];
 const { data, dataMode } = __m['public/data.js'];
-const { STRATEGIES, runBacktest, optimize, tradesToCSV, STRATEGY_SCRIPT_EXAMPLE } = __m['public/backtest.js'];
+const { STRATEGIES, runBacktest, optimize, tradesToCSV, STRATEGY_SCRIPT_EXAMPLE, walkForward, monteCarlo, scanStrategy } = __m['public/backtest.js'];
 const { screenMetrics, SCREENS, applyScreen, mapLimit } = __m['public/screener.js'];
+const { readWorkspace, WORKSPACE_PREFIX } = __m['public/workspace.js'];
 const { applyLanguage, STRINGS, t } = __m['public/i18n.js'];
 // OpenCandle UI: a grid of chart panes, each with its own symbol and timeframe,
 // wired to public market data, indicators, drawing tools, replay and paper trading.
+
 
 
 
@@ -6796,6 +7193,7 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
   buildPaneIntervals(pane);
   state.panes.push(pane);
   pane.chart.showVolumeProfile = Boolean(state.volumeProfile);
+  pane.chart.logScale = Boolean(state.logScale);
   return pane;
 }
 
@@ -7063,7 +7461,7 @@ function buildIndicatorUI() {
     const params = (def.params || [])
       .map(
         (param) =>
-          `<input type="number" data-ind="${id}" data-param="${param.key}" value="${cfg[param.key]}" min="${param.min ?? 1}" max="${param.max ?? 400}" step="${param.step ?? 1}" title="${param.label}" aria-label="${def.label} ${param.label}">`,
+          `<input type="number" data-ind="${id}" data-param="${param.key}" value="${esc(cfg[param.key])}" min="${param.min ?? 1}" max="${param.max ?? 400}" step="${param.step ?? 1}" title="${param.label}" aria-label="${def.label} ${param.label}">`,
       )
       .join('');
     row.innerHTML = `
@@ -7072,7 +7470,7 @@ function buildIndicatorUI() {
         <span>${def.label}</span>
       </label>
       <span class="params">${params}</span>
-      <input type="color" class="ind-color" data-ind="${id}" data-color="1" value="${cfg.color || def.color}" title="${def.label} colour" aria-label="${def.label} colour">`;
+      <input type="color" class="ind-color" data-ind="${id}" data-color="1" value="${esc(cfg.color || def.color)}" title="${def.label} colour" aria-label="${def.label} colour">`;
     (def.kind === 'overlay' ? overlays : panes).appendChild(row);
   }
   for (const box of $$('input[data-ind]')) {
@@ -7097,6 +7495,7 @@ function persistSettings() {
     chartType: state.chartType,
     sessions: state.sessions,
     volumeProfile: Boolean(state.volumeProfile),
+    logScale: Boolean(state.logScale),
     timeZone: state.timeZone,
     indicatorConfig: state.indicatorConfig,
     panes: state.panes.map((p) => ({ symbol: p.symbol, interval: p.interval, compares: p.compares.map((c) => ({ symbol: c.symbol, color: c.color })) })),
@@ -7114,6 +7513,7 @@ function loadSettings() {
   if (saved.chartType) state.chartType = saved.chartType;
   if (typeof saved.sessions === 'boolean') state.sessions = saved.sessions;
   if (typeof saved.volumeProfile === 'boolean') state.volumeProfile = saved.volumeProfile;
+  if (typeof saved.logScale === 'boolean') state.logScale = saved.logScale;
   if (saved.timeZone) state.timeZone = saved.timeZone;
   const first = (Array.isArray(saved.panes) && saved.panes[0]) || {};
   return {
@@ -7124,6 +7524,8 @@ function loadSettings() {
 }
 
 function loadDrawings(pane) {
+  pane.undo = [];
+  pane.redo = [];
   pane.drawings = readJSON(STORAGE.drawings(pane.symbol, pane.interval), []);
   pane.chart.setDrawings(pane.drawings);
   pane.chart.selectedId = null;
@@ -7448,6 +7850,7 @@ function renderObjectList(pane = activePane()) {
       (d) => `<div class="object-row ${d.id === pane.chart.selectedId ? 'selected' : ''}" data-object="${esc(d.id)}">
         <span class="swatch" style="background:${esc(d.color || '#c9d4e3')}"></span>
         <span class="object-name">${esc(DRAWING_LABELS[d.type] || d.type)}${d.text ? `: ${esc(d.text)}` : ''}</span>
+        ${['hlevel', 'trend', 'ray', 'channel', 'rect'].includes(d.type) ? `<button class="watch-remove" data-alert-object="${esc(d.id)}" title="Alert when the price crosses this drawing">\u{1F514}</button>` : ''}
         <button class="watch-remove" data-delete-object="${esc(d.id)}" title="Delete">x</button>
       </div>`,
     )
@@ -7469,8 +7872,15 @@ function renderObjectList(pane = activePane()) {
       scheduleDraw();
     });
   }
+  for (const button of wrap.querySelectorAll('[data-alert-object]')) {
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      addDrawingAlert(pane, button.dataset.alertObject);
+    });
+  }
   for (const button of wrap.querySelectorAll('[data-delete-object]')) {
     button.addEventListener('click', () => {
+      pushHistory(pane);
       pane.drawings = pane.drawings.filter((d) => d.id !== button.dataset.deleteObject);
       pane.chart.setDrawings(pane.drawings);
       if (pane.chart.selectedId === button.dataset.deleteObject) pane.chart.selectedId = null;
@@ -7495,7 +7905,38 @@ function applyDrawingStyle() {
   renderObjectList(pane);
 }
 
+// Undo / redo for drawings: a snapshot of the pane's drawings before each change.
+const HISTORY_LIMIT = 50;
+
+function pushHistory(pane) {
+  pane.undo = pane.undo || [];
+  pane.undo.push(JSON.stringify(pane.drawings));
+  if (pane.undo.length > HISTORY_LIMIT) pane.undo.shift();
+  pane.redo = [];
+}
+
+function restoreHistory(pane, from, to) {
+  if (!pane[from] || !pane[from].length) {
+    setStatus(from === 'undo' ? 'nothing to undo' : 'nothing to redo');
+    return;
+  }
+  pane[to] = pane[to] || [];
+  pane[to].push(JSON.stringify(pane.drawings));
+  try {
+    pane.drawings = JSON.parse(pane[from].pop());
+  } catch {
+    return;
+  }
+  pane.chart.setDrawings(pane.drawings);
+  pane.chart.selectedId = null;
+  persistDrawings(pane);
+  renderObjectList(pane);
+  scheduleDraw();
+  setStatus(from === 'undo' ? 'undone' : 'redone');
+}
+
 function addDrawing(pane, drawing) {
+  pushHistory(pane);
   const d = {
     id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     color: drawingStyle.color,
@@ -7513,6 +7954,7 @@ function addDrawing(pane, drawing) {
 function deleteSelected() {
   const pane = activePane();
   if (!pane.chart.selectedId) return;
+  pushHistory(pane);
   pane.drawings = pane.drawings.filter((d) => d.id !== pane.chart.selectedId);
   pane.chart.setDrawings(pane.drawings);
   pane.chart.selectedId = null;
@@ -7564,6 +8006,7 @@ function onPointerDown(pane, event) {
 
   const hit = pane.chart.hitTest(p.x, p.y);
   if (hit) {
+    pushHistory(pane);
     pane.chart.selectedId = hit.drawing.id;
     drag = {
       kind: 'draw',
@@ -7634,7 +8077,11 @@ function onPointerUp(pane, event) {
       return;
     }
   }
-  if (drag && drag.kind === 'draw' && drag.pane === pane) persistDrawings(pane);
+  if (drag && drag.kind === 'draw' && drag.pane === pane) {
+    // A click that only selected a drawing changed nothing: drop its undo step.
+    if (pane.undo && pane.undo[pane.undo.length - 1] === JSON.stringify(pane.drawings)) pane.undo.pop();
+    persistDrawings(pane);
+  }
   if (drag && drag.kind === 'brush' && drag.pane === pane && pane.chart.pending) {
     if (pane.chart.pending.points.length > 2) addDrawing(pane, pane.chart.pending);
     pane.chart.pending = null;
@@ -7646,6 +8093,14 @@ function onPointerUp(pane, event) {
 window.addEventListener('keydown', (event) => {
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
   const key = event.key.toLowerCase();
+  if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
+    event.preventDefault();
+    if (key === 'y' || event.shiftKey) restoreHistory(activePane(), 'redo', 'undo');
+    else restoreHistory(activePane(), 'undo', 'redo');
+    return;
+  }
+  // Ctrl/Cmd shortcuts belong to the browser (copy, find...), not to the tool keys.
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (key === 'escape') {
     for (const pane of state.panes) pane.chart.pending = null;
     setTool('cursor');
@@ -8186,10 +8641,54 @@ function fireAlert(pane, alert, text) {
   scheduleDraw();
 }
 
+/** Alert when the price crosses a drawing: a level, a trendline or ray, a channel or a zone edge. */
+function addDrawingAlert(pane, drawingId) {
+  const drawing = pane.drawings.find((d) => d.id === drawingId);
+  const last = pane.chart.lastVisible();
+  if (!drawing || !last) return;
+  const levels = drawingLevelsAt(drawing, last.t);
+  if (!levels.length) {
+    setStatus('that drawing has no price at the current bar yet', 'error');
+    return;
+  }
+  const list = alertsFor(pane.symbol);
+  list.push({
+    id: `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
+    kind: 'drawing',
+    drawingId,
+    interval: pane.interval,
+    label: DRAWING_LABELS[drawing.type] || drawing.type,
+    direction: 'cross',
+    sides: levels.map((level) => Math.sign(last.c - level)),
+    createdAt: Date.now(),
+    triggered: false,
+  });
+  persistAlerts(pane.symbol);
+  renderAlerts();
+  setStatus(`alert set: price crossing the ${(DRAWING_LABELS[drawing.type] || drawing.type).toLowerCase()}`);
+}
+
 function checkAlerts(pane, price) {
   const list = alertsFor(pane.symbol);
   if (!list.length) return;
   let fired = false;
+
+  const bar = pane.chart.lastVisible();
+  for (const alert of list) {
+    if (alert.kind !== 'drawing' || alert.triggered || alert.interval !== pane.interval || !bar || !Number.isFinite(price)) continue;
+    if (state.replay.active && state.replay.fired.has(alert.id)) continue;
+    const drawing = pane.drawings.find((d) => d.id === alert.drawingId);
+    if (!drawing) continue;
+    const levels = drawingLevelsAt(drawing, bar.t);
+    const sides = levels.map((level) => Math.sign(price - level));
+    const before = Array.isArray(alert.sides) ? alert.sides : [];
+    const crossed = sides.findIndex((side, i) => side !== 0 && before[i] != null && before[i] !== 0 && side !== before[i]);
+    if (!state.replay.active) alert.sides = sides;
+    if (crossed >= 0) {
+      fireAlert(pane, alert, `${pane.symbol} crossed the ${alert.label.toLowerCase()} at ${formatPrice(levels[crossed])}, now ${formatPrice(price)}`);
+      fired = true;
+    }
+  }
 
   if (Number.isFinite(price)) {
     const priceAlert = list.find(
@@ -8257,8 +8756,9 @@ function renderAlerts() {
   wrap.innerHTML = [...list]
     .reverse()
     .map((a) => {
-      const label = a.kind === 'indicator' ? `${(INDICATOR_DEFS[a.indicator] && INDICATOR_DEFS[a.indicator].label) || a.indicator}` : 'price';
-      const level = a.kind === 'indicator' ? a.level : formatPrice(a.price);
+      const label =
+        a.kind === 'indicator' ? `${(INDICATOR_DEFS[a.indicator] && INDICATOR_DEFS[a.indicator].label) || a.indicator}` : a.kind === 'drawing' ? `${a.label || 'drawing'} (${a.interval})` : 'price';
+      const level = a.kind === 'indicator' ? a.level : a.kind === 'drawing' ? '' : formatPrice(a.price);
       return `<div class="alert-item ${a.triggered ? 'done' : ''}">
         <span class="dir">${esc(a.direction)}</span>
         <span class="px">${esc(label)} ${esc(level)}</span>
@@ -9058,6 +9558,205 @@ function renderScreener() {
   }
 }
 
+// --- workspace export / import ------------------------------------------------
+// Everything OpenCandle keeps lives in localStorage under "opencandle.". A
+// workspace file is those keys and values, so a whole setup moves between
+// browsers or machines in one file.
+
+
+function exportWorkspace() {
+  const entries = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith(WORKSPACE_PREFIX)) entries[key] = localStorage.getItem(key);
+  }
+  const payload = { app: 'opencandle', kind: 'workspace', version: 1, exportedAt: new Date().toISOString(), entries };
+  downloadFile(`opencandle-workspace-${new Date().toISOString().slice(0, 10)}.json`, 'application/json', JSON.stringify(payload, null, 2));
+  setStatus(`exported ${Object.keys(entries).length} saved items`);
+}
+
+let importArmed = null;
+function importWorkspaceFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const { entries, scripts } = readWorkspace(String(reader.result));
+      const count = Object.keys(entries).length;
+      if (!count) throw new Error('the workspace file holds nothing to load');
+      // Importing replaces what is saved here, so ask with a second click, like the account reset.
+      importArmed = { entries, scripts };
+      const button = $('#import-workspace');
+      button.textContent = `Replace ${count} items? Click again`;
+      setTimeout(() => {
+        if (importArmed && importArmed.entries === entries) {
+          importArmed = null;
+          button.textContent = 'Import workspace';
+        }
+      }, 6000);
+    } catch (err) {
+      setStatus(err.message, 'error');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function applyImportedWorkspace() {
+  const { entries, scripts } = importArmed;
+  importArmed = null;
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith(WORKSPACE_PREFIX)) localStorage.removeItem(key);
+  }
+  for (const [key, value] of Object.entries(entries)) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* storage full: keep what fits */
+    }
+  }
+  if (scripts) {
+    try {
+      sessionStorage.setItem('opencandle-import-note', `${scripts} custom script(s) were imported switched off. Read each one in the Script tab before turning it on.`);
+    } catch {
+      /* no session storage: the scripts are still off */
+    }
+  }
+  location.reload();
+}
+
+// --- robust backtest: walk-forward, Monte Carlo, many symbols ------------------
+
+function runWalkForwardNow() {
+  const pane = activePane();
+  const options = backtestOptions();
+  const def = options.script ? null : STRATEGIES[options.strategy];
+  if (!def) {
+    $('#bt-error').textContent = 'walk-forward works on the built-in strategies';
+    return;
+  }
+  const numeric = def.params.filter((param) => !Array.isArray(param.options)).slice(0, 2);
+  const grid = {};
+  for (const param of numeric) {
+    const base = Number(options.params[param.key]) || def.defaults[param.key];
+    const integer = !param.step || param.step >= 1;
+    grid[param.key] = [...new Set([0.5, 0.75, 1, 1.25, 1.5, 2].map((f) => base * f).map((v) => (integer ? Math.round(v) : Number(v.toFixed(2)))).map((v) => Math.min(param.max ?? v, Math.max(param.min ?? v, v))))];
+  }
+  const { script, params, ...rest } = options;
+  void script;
+  const fixed = { ...params };
+  for (const key of Object.keys(grid)) delete fixed[key];
+  const candles = knownCandles(pane);
+  const out = walkForward(candles, { ...rest, params: fixed, grid, splitPct: Number($('#bt-split').value) || 70 });
+  if (!out.ok) {
+    $('#bt-error').textContent = out.error;
+    return;
+  }
+  $('#bt-error').textContent = '';
+  const ins = out.best.inSample;
+  const oos = out.outOfSample;
+  const verdict =
+    out.degradation == null
+      ? 'The best settings did not make money even on the part they were picked on.'
+      : out.degradation >= 0.7
+        ? 'The edge mostly held on data the optimizer never saw.'
+        : out.degradation > 0
+          ? 'Some of the edge survived, but much less than the optimization promised.'
+          : 'The edge did not survive: on unseen data the best settings lost money.';
+  const keys = Object.keys(out.best.params).filter((k) => k in grid);
+  $('#bt-results').innerHTML = `
+    <p class="hint">${esc(pane.symbol)} ${esc(pane.interval)}: optimized on the first ${out.splitIndex} bars, tested on the last ${candles.length - out.splitIndex} (from ${esc(formatTime(out.splitTime, pane.interval, true))}).</p>
+    <div class="bt-stats">
+      <div><span>Best settings</span><b>${esc(keys.map((k) => `${k} ${out.best.params[k]}`).join(', '))}</b></div>
+      <div><span>Degradation</span><b>${esc(out.degradation == null ? '-' : out.degradation.toFixed(2))}</b></div>
+      <div><span>In-sample net</span><b class="${signedClass(ins.netProfitPct)}">${esc(pctText(ins.netProfitPct))}</b></div>
+      <div><span>Out-of-sample net</span><b class="${signedClass(oos.netProfitPct)}">${esc(pctText(oos.netProfitPct))}</b></div>
+      <div><span>Out-of-sample buy &amp; hold</span><b class="${signedClass(oos.buyHoldPct)}">${esc(pctText(oos.buyHoldPct))}</b></div>
+      <div><span>Out-of-sample max DD</span><b class="down">${esc(Number.isFinite(oos.maxDrawdownPct) ? `-${oos.maxDrawdownPct.toFixed(2)}%` : '-')}</b></div>
+      <div><span>Out-of-sample trades</span><b>${esc(String(oos.trades))}</b></div>
+      <div><span>Out-of-sample win rate</span><b>${esc(Number.isFinite(oos.winRate) ? `${oos.winRate.toFixed(1)}%` : '-')}</b></div>
+    </div>
+    <p class="hint">${esc(verdict)} Degradation is the out-of-sample growth rate divided by the in-sample one: 1 means it held, 0 means nothing survived.</p>`;
+  pane.chart.setBacktest({ trades: out.oosTrades || [] });
+  scheduleDraw();
+}
+
+function runMonteCarloNow() {
+  if (!bt.last) {
+    $('#bt-error').textContent = 'run a backtest first';
+    return;
+  }
+  const out = monteCarlo(bt.last.trades, { runs: 1000, capital: Number($('#bt-capital').value) || 10000, seed: 7 });
+  if (!out.ok) {
+    $('#bt-error').textContent = out.error;
+    return;
+  }
+  $('#bt-error').textContent = '';
+  const box = document.createElement('div');
+  box.className = 'bt-mc';
+  box.innerHTML = `<h3 style="margin-top: 10px">Monte Carlo, ${out.runs} reshuffles of ${out.trades} trades</h3>
+    <div class="bt-stats">
+      <div><span>Final equity, bad case (5%)</span><b>${esc(money(out.finalEquity.p5))}</b></div>
+      <div><span>Final equity, median</span><b>${esc(money(out.finalEquity.p50))}</b></div>
+      <div><span>Final equity, good case (95%)</span><b>${esc(money(out.finalEquity.p95))}</b></div>
+      <div><span>Chance of ending at a loss</span><b>${esc(`${(out.probLoss * 100).toFixed(1)}%`)}</b></div>
+      <div><span>Max drawdown, median</span><b class="down">${esc(`-${out.maxDrawdownPct.p50.toFixed(1)}%`)}</b></div>
+      <div><span>Max drawdown, 1 in 20</span><b class="down">${esc(`-${out.maxDrawdownPct.p95.toFixed(1)}%`)}</b></div>
+    </div>
+    <p class="hint">The same trades in a different order. It shows how much of the result is the order the trades happened to come in, assuming each trade uses the whole account.</p>`;
+  const old = $('#bt-results .bt-mc');
+  if (old) old.remove();
+  $('#bt-results').appendChild(box);
+}
+
+let scanRunning = false;
+async function runStrategyScanNow() {
+  if (scanRunning) return;
+  const pane = activePane();
+  const options = backtestOptions();
+  scanRunning = true;
+  const status = $('#bt-error');
+  try {
+    let symbols;
+    if ($('#bt-universe').value === 'watch') symbols = [...state.watchlist];
+    else symbols = ((await data.top(30)).symbols || []).map((row) => row.symbol);
+    const series = {};
+    let done = 0;
+    await mapLimit(symbols, 4, async (symbol) => {
+      const body = await data.candles({ symbol, interval: pane.interval, limit: 800 });
+      series[symbol] = body.candles;
+      done += 1;
+      status.textContent = `loaded ${done} / ${symbols.length}`;
+    });
+    status.textContent = '';
+    const out = scanStrategy(series, options);
+    if (!out.ok) throw new Error(out.error);
+    const rows = out.rows
+      .map((row) =>
+        row.ok
+          ? `<tr data-symbol="${esc(row.symbol)}"><td>${esc(row.symbol)}</td><td class="${signedClass(row.stats.netProfitPct)}">${esc(pctText(row.stats.netProfitPct))}</td><td class="${signedClass(row.stats.buyHoldPct)}">${esc(pctText(row.stats.buyHoldPct))}</td><td>${esc(Number.isFinite(row.stats.maxDrawdownPct) ? `-${row.stats.maxDrawdownPct.toFixed(1)}%` : '-')}</td><td>${esc(String(row.stats.trades))}</td></tr>`
+          : `<tr><td>${esc(row.symbol)}</td><td colspan="4">${esc(row.error)}</td></tr>`,
+      )
+      .join('');
+    const good = out.rows.filter((row) => row.ok);
+    const beat = good.filter((row) => row.stats.netProfitPct > row.stats.buyHoldPct).length;
+    $('#bt-results').innerHTML = `<p class="hint">The same strategy and settings on ${good.length} symbols, ${esc(pane.interval)}. It beat buy &amp; hold on ${beat} of them. Click a row to open that symbol.</p>
+      <div class="bt-opt"><table><thead><tr><th>symbol</th><th>net</th><th>hold</th><th>max DD</th><th>trades</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    for (const tr of $$('#bt-results tr[data-symbol]')) {
+      tr.addEventListener('click', () => {
+        pane.symbol = tr.dataset.symbol;
+        syncHeader();
+        persistSettings();
+        loadPane(pane);
+      });
+    }
+  } catch (err) {
+    status.textContent = err.message;
+  } finally {
+    scanRunning = false;
+  }
+}
+
 // --- wiring ----------------------------------------------------------------
 
 function buildIntervalButtons() {
@@ -9127,6 +9826,25 @@ $('#watch-symbol').addEventListener('keydown', (event) => {
 });
 $('#export-trades').addEventListener('click', exportTrades);
 $('#export-drawings').addEventListener('click', exportDrawings);
+$('#export-workspace').addEventListener('click', exportWorkspace);
+$('#import-workspace').addEventListener('click', () => {
+  if (importArmed) applyImportedWorkspace();
+  else $('#import-file').click();
+});
+$('#import-file').addEventListener('change', (event) => {
+  importWorkspaceFile(event.target.files && event.target.files[0]);
+  event.target.value = '';
+});
+$('#bt-walk').addEventListener('click', runWalkForwardNow);
+$('#bt-mc').addEventListener('click', runMonteCarloNow);
+$('#bt-scan').addEventListener('click', runStrategyScanNow);
+$('#log-toggle').addEventListener('click', () => {
+  state.logScale = !state.logScale;
+  $('#log-toggle').classList.toggle('active', state.logScale);
+  for (const pane of state.panes) pane.chart.logScale = state.logScale;
+  persistSettings();
+  scheduleDraw();
+});
 
 $('#theme-toggle').addEventListener('click', () => {
   applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
@@ -9444,6 +10162,22 @@ buildIntervalButtons();
 $('#chart-type').value = state.chartType;
 $('#sessions-toggle').classList.toggle('active', state.sessions);
 $('#vp-toggle').classList.toggle('active', Boolean(state.volumeProfile));
+$('#log-toggle').classList.toggle('active', Boolean(state.logScale));
+try {
+  const note = sessionStorage.getItem('opencandle-import-note');
+  if (note) {
+    sessionStorage.removeItem('opencandle-import-note');
+    setStatus(note);
+  }
+} catch {
+  /* no session storage */
+}
+// Installable as an app when served over http(s); the single file from disk has no worker to register.
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && dataMode === 'server') {
+  navigator.serviceWorker.register('/sw.js').catch(() => {
+    /* not available here: the app works the same without it */
+  });
+}
 $('#tz-select').value = state.timeZone;
 
 const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4) : [{ symbol: saved.symbol, interval: saved.interval }];

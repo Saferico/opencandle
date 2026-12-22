@@ -54,7 +54,7 @@ In your browser's `localStorage`, per symbol and timeframe. Clearing site data c
 No. There is no exchange key, no signed request and no code path that could send an order. Paper only.
 
 **Which exchange answers?**
-The server picks from Binance, OKX, Kraken and Coinbase in that order. From a network where Binance returns 451, the chain falls through to the next one, which is why the app keeps working.
+The server picks from Binance, OKX, Bybit, Gate.io, Kraken and Coinbase in that order. From a network where Binance returns 451, the chain falls through to the next one, which is why the app keeps working.
 
 **Why does the token security panel say `unknown`?**
 Because the three sources it asks (DexScreener, GoPlus, honeypot.is) did not answer for that contract, or there is no pair to match. `unknown` is never filled in with a guess.
@@ -77,7 +77,7 @@ The symbol or the interval is not served by any provider in the chain, or the ne
 Live updates use Server-Sent Events. A proxy that buffers responses will hold them; the server sends a comment line to keep the connection warm, and a hard refresh re-establishes it.
 
 **Binance returns 451.**
-Geographic restriction. Nothing is broken: the chain falls through to OKX, Kraken or Coinbase, and the header shows which one answered.
+Geographic restriction. Nothing is broken: the chain falls through to OKX, Bybit, Gate.io, Kraken or Coinbase, and the header shows which one answered.
 
 **Drawings disappeared.**
 They are stored per symbol and timeframe in `localStorage`. Switching symbol or interval hides them by design; clearing site data deletes them.
