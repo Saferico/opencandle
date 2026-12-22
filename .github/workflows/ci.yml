@@ -52,7 +52,9 @@ jobs:
           git diff --exit-code -- site/
 
   macos:
-    name: macOS, Node ${{ matrix.node }}
+    # No matrix interpolation in this name: a job skipped by its own `if` is
+    # rendered before the matrix expands, and the raw expression would show.
+    name: macOS nightly
     # Nightly and on demand only, because a macOS job that never gets a runner
     # would otherwise turn every push red for a reason that is not the code.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
