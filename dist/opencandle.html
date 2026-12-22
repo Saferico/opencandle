@@ -538,6 +538,37 @@ main {
 .symbol-pair { color: var(--muted); font-size: 11px; margin-left: auto; }
 [data-theme='light'] .symbol-menu { box-shadow: 0 12px 30px rgba(15, 23, 42, 0.15); }
 
+/* --- pending orders, backtest, screener ---------------------------------- */
+.order .order-type, .order .order-bracket { grid-column: 1 / -1; display: flex; gap: 6px; }
+.order .order-type select, .order .order-type input, .order .order-bracket input { flex: 1; min-width: 0; }
+.order select, .bt-form select, .bt-params select { background: #0e131a; border: 1px solid var(--line); border-radius: 6px; color: var(--text); padding: 4px 6px; font-size: 11.5px; }
+[data-theme='light'] .order select, [data-theme='light'] .bt-form select, [data-theme='light'] .bt-params select { background: #ffffff; }
+#set-bracket { width: 100%; margin-bottom: 4px; }
+.order-row { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 11.5px; }
+.order-row .side.buy { color: #4fd1c5; }
+.order-row .side.sell { color: #ff8a87; }
+.bt-form { display: flex; flex-direction: column; gap: 6px; }
+.bt-form > label { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--muted); }
+.bt-form > label select { flex: 1; }
+.bt-params { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin: 4px 0; }
+.bt-params label { display: flex; flex-direction: column; gap: 2px; font-size: 10.5px; color: var(--muted); }
+.bt-params input, .bt-params select { width: 100%; }
+#bt-script { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+.bt-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin: 8px 0; font-size: 11.5px; }
+.bt-stats div { display: flex; justify-content: space-between; border-bottom: 1px dotted var(--line); padding: 2px 0; }
+.bt-stats b.up, .sc-table .up { color: #4fd1c5; }
+.bt-stats b.down, .sc-table .down { color: #ff8a87; }
+.bt-equity { width: 100%; height: 70px; display: block; margin: 6px 0; }
+.bt-trades, .bt-opt { max-height: 220px; overflow: auto; font-size: 11px; }
+.bt-trades table, .bt-opt table, .sc-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.bt-trades td, .bt-trades th, .bt-opt td, .bt-opt th, .sc-table td, .sc-table th { padding: 3px 4px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.bt-trades td:first-child, .bt-trades th:first-child, .sc-table td:first-child, .sc-table th:first-child, .bt-opt td:first-child, .bt-opt th:first-child { text-align: left; }
+.bt-opt tr, .sc-table tbody tr { cursor: pointer; }
+.bt-opt tr:hover, .sc-table tbody tr:hover { background: rgba(127, 127, 127, 0.08); }
+.sc-table th { cursor: pointer; color: var(--muted); font-weight: 500; }
+#sc-results { max-height: 420px; overflow: auto; margin-top: 8px; }
+#vp-toggle.active { color: var(--text); border-color: var(--accent, #f0b90b); }
+
 </style>
   </head>
   <body>
@@ -584,6 +615,8 @@ main {
           <button data-panel="indicators" class="active" data-i18n="tab_indicators">Indicators</button>
           <button data-panel="paper" data-i18n="tab_paper">Paper</button>
           <button data-panel="trades" data-i18n="tab_trades">Trades</button>
+          <button data-panel="backtest" data-i18n="tab_backtest">Backtest</button>
+          <button data-panel="screener" data-i18n="tab_screener">Screener</button>
           <button data-panel="book" data-i18n="tab_book">Book</button>
           <button data-panel="objects" data-i18n="tab_objects">Objects</button>
           <button data-panel="watch" data-i18n="tab_watch">Watch</button>
@@ -619,6 +652,18 @@ main {
             <div class="row"><span data-i18n="fees_paid">Fees paid</span><b id="p-fees">-</b></div>
             <div class="row"><span data-i18n="net_pnl">Net P&amp;L</span><b id="p-total">-</b></div>
             <div class="order">
+              <div class="order-type">
+                <select id="order-type" aria-label="Order type">
+                  <option value="market">market</option>
+                  <option value="limit">limit</option>
+                  <option value="stop">stop</option>
+                </select>
+                <input id="order-price" type="number" step="any" min="0" placeholder="price" aria-label="Order price" hidden />
+              </div>
+              <div class="order-bracket">
+                <input id="order-sl" type="number" step="any" min="0" placeholder="stop loss" aria-label="Stop loss price" />
+                <input id="order-tp" type="number" step="any" min="0" placeholder="take profit" aria-label="Take profit price" />
+              </div>
               <div class="qty"><input id="order-qty" type="number" step="any" min="0" placeholder="quantity" aria-label="Order quantity" /></div>
               <div class="quick">
                 <button data-frac="0.25">25%</button>
@@ -628,14 +673,66 @@ main {
               <button class="buy" id="buy" data-i18n="buy">Buy</button>
               <button class="sell" id="sell" data-i18n="sell">Sell</button>
             </div>
+            <button id="set-bracket" title="Attach the stop loss and take profit above to the open position">Set SL / TP on position</button>
+            <h3 style="margin-top: 12px">Pending orders</h3>
+            <div id="order-list"></div>
             <button class="danger" id="reset-account" data-i18n="reset_account">Reset account to 10,000</button>
-            <p class="hint">Virtual money only. Fills happen at the last visible close, 0.1% fee per side. No exchange keys are used anywhere in this app.</p>
+            <p class="hint">Virtual money only. Market orders fill at the last visible close; limit and stop orders, stop loss and take profit fill when a later bar touches their price (at the open if it gaps through). If one bar touches both a stop and a target, the stop is assumed to come first. 0.1% fee per side. No exchange keys are used anywhere in this app.</p>
           </div>
 
           <div class="panel" data-panel="trades" hidden>
             <h3 data-i18n="trade_log">Trade log</h3>
             <div id="trade-log"></div>
             <button id="export-trades" data-i18n="export_trades">Export trades (CSV)</button>
+          </div>
+
+          <div class="panel" data-panel="backtest" hidden>
+            <h3>Strategy backtest <span id="bt-symbol" class="panel-tag"></span></h3>
+            <div class="bt-form">
+              <label>Strategy <select id="bt-strategy" aria-label="Strategy"></select></label>
+              <div id="bt-params" class="bt-params"></div>
+              <textarea id="bt-script" spellcheck="false" rows="8" aria-label="Strategy script" hidden></textarea>
+              <div class="bt-params">
+                <label>capital <input id="bt-capital" type="number" value="10000" min="1" step="any" /></label>
+                <label>fee % <input id="bt-fee" type="number" value="0.1" min="0" max="5" step="0.01" /></label>
+                <label>slippage % <input id="bt-slip" type="number" value="0.05" min="0" max="5" step="0.01" /></label>
+                <label>size % <input id="bt-size" type="number" value="100" min="1" max="100" step="1" /></label>
+                <label>stop loss % <input id="bt-sl" type="number" min="0" step="0.1" placeholder="off" /></label>
+                <label>take profit % <input id="bt-tp" type="number" min="0" step="0.1" placeholder="off" /></label>
+              </div>
+              <label class="inline"><input type="checkbox" id="bt-short" /> allow shorts</label>
+              <div class="script-actions">
+                <button id="bt-run">Run backtest</button>
+                <button id="bt-optimize" title="Try a grid of the first two parameters and rank them">Optimize</button>
+                <button id="bt-clear">Clear</button>
+              </div>
+              <p class="script-error" id="bt-error"></p>
+            </div>
+            <div id="bt-results"></div>
+            <p class="hint">Runs in your browser on the candles loaded in the focused pane. A signal on a bar's close fills at the next bar's open, with the fee and slippage above on both sides, so the test never trades on a price it could not have seen. Past results on one sample of history are not a forecast.</p>
+          </div>
+
+          <div class="panel" data-panel="screener" hidden>
+            <h3>Screener</h3>
+            <div class="bt-params">
+              <label>list <select id="sc-universe" aria-label="Symbols to scan">
+                <option value="top">top 30 by volume</option>
+                <option value="watch">my watchlist</option>
+              </select></label>
+              <label>interval <select id="sc-interval" aria-label="Screener interval">
+                <option value="15m">15m</option>
+                <option value="1h">1h</option>
+                <option value="4h" selected>4h</option>
+                <option value="1d">1d</option>
+              </select></label>
+              <label>filter <select id="sc-screen" aria-label="Screener filter"></select></label>
+            </div>
+            <div class="script-actions">
+              <button id="sc-run">Scan</button>
+              <span id="sc-status" class="hint"></span>
+            </div>
+            <div id="sc-results"></div>
+            <p class="hint">Each symbol is loaded from the same public sources as the chart, four at a time. Click a row to open it on the focused pane. Click a column title to sort.</p>
           </div>
 
           <div class="panel" data-panel="book" hidden>
@@ -727,6 +824,7 @@ main {
 
     <footer class="replay-bar" id="replay-bar">
       <button id="sessions-toggle" title="Shade the Asia, London and New York sessions">Sessions</button>
+      <button id="vp-toggle" title="Volume by price for the bars in view, with the point of control and the 70% value area">Volume profile</button>
       <select id="tz-select" aria-label="Chart timezone" title="Chart timezone">
         <option value="local">local time</option>
         <option value="UTC">UTC</option>
@@ -1438,9 +1536,42 @@ async function searchSymbols(query = '', rawLimit = 12) {
   return scored.slice(0, limit).map(([, s]) => s);
 }
 
+// Stablecoins and leveraged tokens trade a lot but say nothing about the market.
+const NOT_A_MARKET = /^(USDC|FDUSD|TUSD|BUSD|DAI|USDP|EUR|AEUR|PAXG|WBTC|WBETH)USDT$|(UP|DOWN|BULL|BEAR)USDT$/;
+
+/**
+ * The most traded USDT pairs right now, from Binance's public 24h ticker, for
+ * the screener. Falls back to a fixed list of large pairs when the ticker is
+ * unreachable, and says so in `fallback`.
+ */
+async function topSymbols(limit = 30) {
+  const wanted = Math.min(Math.max(Math.floor(Number(limit)) || 30, 1), 100);
+  for (const host of BINANCE_HOSTS) {
+    try {
+      const res = await fetch(`${host}/api/v3/ticker/24hr`, {
+        headers: { 'user-agent': USER_AGENT },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (!res.ok) continue;
+      const rows = await res.json();
+      if (!Array.isArray(rows)) continue;
+      const list = rows
+        .filter((row) => typeof row.symbol === 'string' && row.symbol.endsWith('USDT') && !NOT_A_MARKET.test(row.symbol))
+        .map((row) => ({ symbol: row.symbol, quoteVolume: num(row.quoteVolume) || 0, changePct: num(row.priceChangePercent) }))
+        .filter((row) => row.quoteVolume > 0)
+        .sort((a, b) => b.quoteVolume - a.quoteVolume)
+        .slice(0, wanted);
+      if (list.length) return { provider: 'binance', fallback: false, symbols: list };
+    } catch {
+      /* try the next host */
+    }
+  }
+  return { provider: 'builtin', fallback: true, symbols: POPULAR.slice(0, wanted).map((symbol) => ({ symbol, quoteVolume: null, changePct: null })) };
+}
+
 const _internals = { sortAndTrim, candle, usable };
 
-return { normalizeSymbol, parseBinanceKlines, parseOkx, parseKraken, parseCoinbase, parseBook, parseAggTrades, getAggTrades, isEquitySymbol, parseYahooChart, getEquityCandles, getQuotes, getCandles, getDepth, resolveProvider, searchSymbols, INTERVALS, PROVIDERS, PROVIDER_ORDER, _internals };
+return { normalizeSymbol, parseBinanceKlines, parseOkx, parseKraken, parseCoinbase, parseBook, parseAggTrades, getAggTrades, isEquitySymbol, parseYahooChart, getEquityCandles, getQuotes, getCandles, getDepth, resolveProvider, searchSymbols, topSymbols, INTERVALS, PROVIDERS, PROVIDER_ORDER, _internals };
 })();
 
 __m['lib/security.js'] = (function () {
@@ -2545,6 +2676,311 @@ function hullMA(values, period = 20) {
   return wma(raw.map((v) => (v == null ? NaN : v)), root).map((v) => (Number.isFinite(v) ? v : null));
 }
 
+// --- Stochastic RSI --------------------------------------------------------
+
+/** Stochastic of RSI: where RSI sits inside its own recent range, %K smoothed and %D its average. 0..100. */
+function stochRsi(closes, rsiPeriod = 14, stochPeriod = 14, k = 3, d = 3) {
+  const r = rsi(closes, rsiPeriod);
+  const raw = new Array(closes.length).fill(null);
+  if (Number.isInteger(stochPeriod) && stochPeriod > 0) {
+    for (let i = 0; i < r.length; i++) {
+      if (i - stochPeriod + 1 < 0 || r[i - stochPeriod + 1] == null) continue;
+      let hi = -Infinity;
+      let lo = Infinity;
+      for (let j = i - stochPeriod + 1; j <= i; j++) {
+        if (r[j] > hi) hi = r[j];
+        if (r[j] < lo) lo = r[j];
+      }
+      raw[i] = hi === lo ? 50 : ((r[i] - lo) / (hi - lo)) * 100;
+    }
+  }
+  // The running sums in sma() can drift a hair past the bounds; keep the 0..100 promise.
+  const clamp = (values) => values.map((v) => (v == null ? null : Math.min(100, Math.max(0, v))));
+  const kLine = clamp(sma(raw, k));
+  return { k: kLine, d: clamp(sma(kLine, d)) };
+}
+
+// --- Floor pivots ----------------------------------------------------------
+
+const DAY_MS = 86400000;
+const WEEK_MS = 7 * DAY_MS;
+const MONDAY_OFFSET = 4 * DAY_MS; // 1970-01-01 was a Thursday
+
+/** Session key and start for a session length in ms, or 'week' (Monday UTC) or 'month' (calendar, UTC). */
+function sessionOf(t, session) {
+  if (session === 'month') {
+    const date = new Date(t);
+    const y = date.getUTCFullYear();
+    const m = date.getUTCMonth();
+    return { key: y * 12 + m, start: Date.UTC(y, m, 1) };
+  }
+  if (session === 'week') {
+    const key = Math.floor((t - MONDAY_OFFSET) / WEEK_MS);
+    return { key, start: key * WEEK_MS + MONDAY_OFFSET };
+  }
+  const key = Math.floor(t / session);
+  return { key, start: key * session };
+}
+
+/**
+ * Classic floor pivots. Each session's levels come from the previous session's
+ * high, low and close and stay flat through the session, so nothing looks ahead.
+ * `session` is a length in ms (default one UTC day) or 'week' / 'month'. The
+ * first session is null; so is the second when the data starts part-way into
+ * the first (its high/low/close would be incomplete).
+ */
+function pivots(candles, session = DAY_MS) {
+  const n = candles.length;
+  const keys = ['p', 'r1', 'r2', 'r3', 's1', 's2', 's3'];
+  const out = Object.fromEntries(keys.map((key) => [key, new Array(n).fill(null)]));
+  if (session !== 'week' && session !== 'month' && !(session > 0)) return out;
+  let current = null; // { key, h, l, c, complete }
+  let levels = null;
+  for (let i = 0; i < n; i++) {
+    const c = candles[i];
+    if (!Number.isFinite(c.t)) continue;
+    const s = sessionOf(c.t, session);
+    if (!current || s.key !== current.key) {
+      if (current && current.complete) {
+        const { h, l, c: close } = current;
+        const p = (h + l + close) / 3;
+        levels = { p, r1: 2 * p - l, s1: 2 * p - h, r2: p + (h - l), s2: p - (h - l), r3: h + 2 * (p - l), s3: l - 2 * (h - p) };
+      } else {
+        levels = null;
+      }
+      current = { key: s.key, h: c.h, l: c.l, c: c.c, complete: current != null || c.t === s.start };
+    } else {
+      if (c.h > current.h) current.h = c.h;
+      if (c.l < current.l) current.l = c.l;
+      current.c = c.c;
+    }
+    if (levels) for (const key of keys) out[key][i] = levels[key];
+  }
+  return out;
+}
+
+/** Typical spacing of the bars, in ms (the median gap). */
+function barInterval(candles) {
+  const gaps = [];
+  for (let i = 1; i < candles.length && gaps.length < 200; i++) {
+    const g = candles[i].t - candles[i - 1].t;
+    if (g > 0) gaps.push(g);
+  }
+  if (!gaps.length) return 0;
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
+}
+
+/**
+ * The session pivots use when none is set: a day for bars under an hour, a week
+ * for bars under a day, a month otherwise (TradingView's auto rule). When the
+ * loaded history is too short to hold three such sessions, step down to a
+ * shorter one that still spans several bars, so the levels can be drawn.
+ */
+function autoPivotSession(candles) {
+  const interval = barInterval(candles);
+  if (!interval) return DAY_MS;
+  const ladder = ['month', 'week', DAY_MS, 4 * 3600000, 3600000];
+  let index = interval < 3600000 ? 2 : interval < DAY_MS ? 1 : 0;
+  const count = (session) => {
+    let seen = 0;
+    let last = null;
+    for (const c of candles) {
+      const { key } = sessionOf(c.t, session);
+      if (key !== last) {
+        seen += 1;
+        last = key;
+      }
+    }
+    return seen;
+  };
+  const length = (session) => (session === 'month' ? 30 * DAY_MS : session === 'week' ? WEEK_MS : session);
+  while (index < ladder.length - 1 && count(ladder[index]) < 3 && length(ladder[index + 1]) >= 4 * interval) index += 1;
+  return ladder[index];
+}
+
+// --- ZigZag ----------------------------------------------------------------
+
+/**
+ * Swing pivots that reversed by at least `deviationPct` percent. `values[i]` is
+ * the swing high (bar high) or low (bar low) at a pivot bar, null elsewhere.
+ * Drawing a pivot at its own bar is look-ahead by nature: the pivot is only
+ * known later, at `confirmedAt[i]` (the bar whose range completed the
+ * reversal). A strategy or alert must use confirmedAt, never values alone.
+ * `last` is the current, still unconfirmed extreme ({ index, price, kind }),
+ * which may still move; it is not in `values`.
+ */
+function zigzag(candles, deviationPct = 5) {
+  const n = candles.length;
+  const values = new Array(n).fill(null);
+  const confirmedAt = new Array(n).fill(null);
+  const pivotKind = new Array(n).fill(null);
+  if (!n || !(deviationPct > 0)) return { values, confirmedAt, kind: pivotKind, last: null };
+  const dev = deviationPct / 100;
+  let dir = 0; // 0 unknown, 1 hunting a high, -1 hunting a low
+  let hi = { index: 0, price: candles[0].h };
+  let lo = { index: 0, price: candles[0].l };
+  let cand = null;
+
+  const confirm = (pivot, kind, at) => {
+    values[pivot.index] = pivot.price;
+    confirmedAt[pivot.index] = at;
+    pivotKind[pivot.index] = kind;
+  };
+  const extremeAfter = (from, to, kind) => {
+    let best = null;
+    for (let j = from; j <= to; j++) {
+      const price = kind === 'high' ? candles[j].h : candles[j].l;
+      if (best == null || (kind === 'high' ? price > best.price : price < best.price)) best = { index: j, price };
+    }
+    return best;
+  };
+
+  for (let i = 1; i < n; i++) {
+    const c = candles[i];
+    if (dir === 0) {
+      const up = c.h >= lo.price * (1 + dev);
+      const down = c.l <= hi.price * (1 - dev);
+      if (up && (!down || lo.index <= hi.index)) {
+        confirm(lo, 'low', i);
+        dir = 1;
+        cand = extremeAfter(lo.index + 1, i, 'high');
+      } else if (down) {
+        confirm(hi, 'high', i);
+        dir = -1;
+        cand = extremeAfter(hi.index + 1, i, 'low');
+      } else {
+        if (c.h > hi.price) hi = { index: i, price: c.h };
+        if (c.l < lo.price) lo = { index: i, price: c.l };
+      }
+    } else if (dir === 1) {
+      if (c.h > cand.price) cand = { index: i, price: c.h };
+      else if (c.l <= cand.price * (1 - dev)) {
+        confirm(cand, 'high', i);
+        dir = -1;
+        cand = extremeAfter(cand.index + 1, i, 'low');
+      }
+    } else if (c.l < cand.price) {
+      cand = { index: i, price: c.l };
+    } else if (c.h >= cand.price * (1 + dev)) {
+      confirm(cand, 'low', i);
+      dir = 1;
+      cand = extremeAfter(cand.index + 1, i, 'high');
+    }
+  }
+  const last = cand ? { ...cand, kind: dir === 1 ? 'high' : 'low' } : null;
+  return { values, confirmedAt, kind: pivotKind, last };
+}
+
+// --- Volume profile --------------------------------------------------------
+
+/**
+ * Volume by price over the candles given (pass the visible range). The price
+ * span is cut into `rows` equal rows; each candle's volume is shared equally
+ * by the rows its high-low range touches, counted as up volume when it closed
+ * at or above its open. poc is the middle of the busiest row; vah/val bound the
+ * value area, grown from the POC towards the busier neighbour until it holds
+ * 70% of the volume.
+ */
+function volumeProfile(candles, rows = 24) {
+  const empty = { rows: [], poc: null, vah: null, val: null, totalVolume: 0 };
+  const bars = candles.filter((c) => Number.isFinite(c.h) && Number.isFinite(c.l));
+  const count = Number.isInteger(rows) && rows > 0 ? rows : 24;
+  if (!bars.length) return empty;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const c of bars) {
+    if (c.l < lo) lo = c.l;
+    if (c.h > hi) hi = c.h;
+  }
+  const n = hi > lo ? count : 1;
+  const step = hi > lo ? (hi - lo) / n : 0;
+  const out = Array.from({ length: n }, (_, r) => ({
+    low: lo + r * step,
+    high: r === n - 1 ? hi : lo + (r + 1) * step,
+    volume: 0,
+    upVolume: 0,
+    downVolume: 0,
+  }));
+  const rowOf = (price) => (step ? Math.min(n - 1, Math.max(0, Math.floor((price - lo) / step))) : 0);
+  let total = 0;
+  for (const c of bars) {
+    const v = Number.isFinite(c.v) && c.v > 0 ? c.v : 0;
+    if (!v) continue;
+    const from = rowOf(Math.min(c.l, c.h));
+    const to = rowOf(Math.max(c.l, c.h));
+    const share = v / (to - from + 1);
+    const up = !(c.c < c.o);
+    for (let r = from; r <= to; r++) {
+      out[r].volume += share;
+      if (up) out[r].upVolume += share;
+      else out[r].downVolume += share;
+    }
+    total += v;
+  }
+  if (!total) return { ...empty, rows: out };
+  let pocRow = 0;
+  for (let r = 1; r < n; r++) if (out[r].volume > out[pocRow].volume) pocRow = r;
+  let top = pocRow;
+  let bottom = pocRow;
+  let inArea = out[pocRow].volume;
+  while (inArea < total * 0.7 - 1e-9 && (top < n - 1 || bottom > 0)) {
+    const above = top < n - 1 ? out[top + 1].volume : -1;
+    const below = bottom > 0 ? out[bottom - 1].volume : -1;
+    if (above >= below) inArea += out[++top].volume;
+    else inArea += out[--bottom].volume;
+  }
+  return {
+    rows: out,
+    poc: (out[pocRow].low + out[pocRow].high) / 2,
+    vah: out[top].high,
+    val: out[bottom].low,
+    totalVolume: total,
+  };
+}
+
+// --- VWMA, DEMA, TEMA ------------------------------------------------------
+
+/** Volume-weighted moving average. A window with no volume falls back to the plain average. */
+function vwma(closes, volumes, period = 20) {
+  const out = new Array(closes.length).fill(null);
+  if (!Number.isInteger(period) || period <= 0) return out;
+  for (let i = period - 1; i < closes.length; i++) {
+    let pv = 0;
+    let vol = 0;
+    let sum = 0;
+    let ok = true;
+    for (let j = i - period + 1; j <= i; j++) {
+      const c = closes[j];
+      if (c == null || !Number.isFinite(c)) {
+        ok = false;
+        break;
+      }
+      const v = volumes && Number.isFinite(volumes[j]) && volumes[j] > 0 ? volumes[j] : 0;
+      pv += c * v;
+      vol += v;
+      sum += c;
+    }
+    if (ok) out[i] = vol > 0 ? pv / vol : sum / period;
+  }
+  return out;
+}
+
+/** Double exponential moving average: 2*EMA - EMA(EMA). */
+function dema(values, period = 20) {
+  const e1 = ema(values, period);
+  const e2 = ema(e1, period);
+  return values.map((_, i) => (e1[i] == null || e2[i] == null ? null : 2 * e1[i] - e2[i]));
+}
+
+/** Triple exponential moving average: 3*EMA - 3*EMA(EMA) + EMA(EMA(EMA)). */
+function tema(values, period = 20) {
+  const e1 = ema(values, period);
+  const e2 = ema(e1, period);
+  const e3 = ema(e2, period);
+  return values.map((_, i) => (e1[i] == null || e2[i] == null || e3[i] == null ? null : 3 * e1[i] - 3 * e2[i] + e3[i]));
+}
+
 const INDICATOR_DEFS = {
   sma: { label: 'SMA', kind: 'overlay', color: '#f0b90b', defaults: { period: 50 }, params: [{ key: 'period', label: 'period', min: 1, max: 400 }] },
   ema: { label: 'EMA', kind: 'overlay', color: '#7b61ff', defaults: { period: 21 }, params: [{ key: 'period', label: 'period', min: 1, max: 400 }] },
@@ -2555,7 +2991,13 @@ const INDICATOR_DEFS = {
   ichimoku: { label: 'Ichimoku', kind: 'overlay', color: '#38bdf8', defaults: { conversion: 9, base: 26, spanB: 52, displacement: 26 }, params: [{ key: 'conversion', label: 'tenkan', min: 1, max: 400 }, { key: 'base', label: 'kijun', min: 1, max: 400 }, { key: 'spanB', label: 'senkou B', min: 1, max: 400 }] },
   supertrend: { label: 'Supertrend', kind: 'overlay', color: '#34d399', defaults: { period: 10, mult: 3 }, params: [{ key: 'period', label: 'atr period', min: 1, max: 200 }, { key: 'mult', label: 'atr x', min: 0.1, max: 20, step: 0.1 }] },
   psar: { label: 'Parabolic SAR', kind: 'overlay', color: '#facc15', defaults: { step: 0.02, max: 0.2 }, params: [{ key: 'step', label: 'step', min: 0.001, max: 0.2, step: 0.001 }, { key: 'max', label: 'max', min: 0.01, max: 1, step: 0.01 }] },
+  vwma: { label: 'VWMA', kind: 'overlay', color: '#fb923c', defaults: { period: 20 }, params: [{ key: 'period', label: 'period', min: 1, max: 400 }] },
+  dema: { label: 'DEMA', kind: 'overlay', color: '#e879f9', defaults: { period: 20 }, params: [{ key: 'period', label: 'period', min: 1, max: 400 }] },
+  tema: { label: 'TEMA', kind: 'overlay', color: '#2dd4bf', defaults: { period: 20 }, params: [{ key: 'period', label: 'period', min: 1, max: 400 }] },
+  pivots: { label: 'Pivots', kind: 'overlay', color: '#e6e6e6', defaults: { session: 0 }, params: [{ key: 'session', label: 'session hours (0 = auto)', min: 0, max: 8760 }] },
+  zigzag: { label: 'ZigZag', kind: 'overlay', color: '#fde047', defaults: { deviation: 5 }, params: [{ key: 'deviation', label: 'deviation %', min: 0.1, max: 50, step: 0.1 }] },
   vwap: { label: 'VWAP', kind: 'overlay', color: '#e6e6e6', defaults: {}, params: [] },
+  stochrsi: { label: 'Stoch RSI', kind: 'pane', color: '#38bdf8', defaults: { rsi: 14, stoch: 14, k: 3, d: 3 }, params: [{ key: 'rsi', label: 'rsi', min: 2, max: 200 }, { key: 'stoch', label: 'stoch', min: 1, max: 200 }, { key: 'k', label: 'k', min: 1, max: 50 }, { key: 'd', label: 'd', min: 1, max: 50 }] },
   rsi: { label: 'RSI', kind: 'pane', color: '#ff9f43', defaults: { period: 14 }, params: [{ key: 'period', label: 'period', min: 2, max: 400 }] },
   macd: { label: 'MACD', kind: 'pane', color: '#26a69a', defaults: { fast: 12, slow: 26, signal: 9 }, params: [{ key: 'fast', label: 'fast', min: 1, max: 200 }, { key: 'slow', label: 'slow', min: 2, max: 400 }, { key: 'signal', label: 'signal', min: 1, max: 200 }] },
   atr: { label: 'ATR', kind: 'pane', color: '#a78bfa', defaults: { period: 14 }, params: [{ key: 'period', label: 'period', min: 1, max: 400 }] },
@@ -2639,6 +3081,42 @@ function computeIndicator(id, closes, params = {}, candles = null) {
     }
     case 'psar':
       return { lines: [line('psar', psar(bars, p.step, p.max), { width: 1, dots: true })] };
+    case 'vwma':
+      return { lines: [line('vwma', vwma(closes, bars.map((c) => c.v), p.period))] };
+    case 'dema':
+      return { lines: [line('dema', dema(closes, p.period))] };
+    case 'tema':
+      return { lines: [line('tema', tema(closes, p.period))] };
+    case 'pivots': {
+      const hours = Number(p.session);
+      const session = hours > 0 ? hours * 3600000 : autoPivotSession(bars);
+      const pv = pivots(bars, session);
+      const level = (key, c, extra = {}) => ({ key, values: pv[key], color: c, width: 1, step: true, ...extra });
+      return {
+        lines: [
+          level('p', color, { dash: [6, 4], width: 1.2 }),
+          level('r1', '#ef4444'),
+          level('r2', '#ef4444', { dash: [2, 3] }),
+          level('r3', '#ef4444', { dash: [1, 4] }),
+          level('s1', '#22c55e'),
+          level('s2', '#22c55e', { dash: [2, 3] }),
+          level('s3', '#22c55e', { dash: [1, 4] }),
+        ],
+      };
+    }
+    case 'zigzag':
+      return { lines: [line('zigzag', zigzag(bars, p.deviation).values, { width: 1.5, connect: true })] };
+    case 'stochrsi': {
+      const sr = stochRsi(closes, p.rsi, p.stoch, p.k, p.d);
+      return {
+        lines: [
+          { key: 'k', values: sr.k, color, width: 1.5 },
+          { key: 'd', values: sr.d, color: '#ff9f43', width: 1.2 },
+        ],
+        range: [0, 100],
+        guides: [20, 80],
+      };
+    }
     case 'vwap':
       return { lines: [line('vwap', vwap(bars))] };
     case 'rsi':
@@ -2720,7 +3198,7 @@ function computeIndicator(id, closes, params = {}, candles = null) {
   }
 }
 
-return { sma, ema, rsi, macd, vwap, atr, stochastic, stdev, bollinger, ichimoku, supertrend, adx, cci, williamsR, obv, psar, keltner, donchian, mfi, aroon, trix, ultimateOscillator, chaikinMoneyFlow, roc, momentum, hullMA, computeIndicator, INDICATOR_DEFS };
+return { sma, ema, rsi, macd, vwap, atr, stochastic, stdev, bollinger, ichimoku, supertrend, adx, cci, williamsR, obv, psar, keltner, donchian, mfi, aroon, trix, ultimateOscillator, chaikinMoneyFlow, roc, momentum, hullMA, stochRsi, pivots, autoPivotSession, zigzag, volumeProfile, vwma, dema, tema, computeIndicator, INDICATOR_DEFS };
 })();
 
 __m['public/paper.js'] = (function () {
@@ -2735,6 +3213,69 @@ const DEFAULT_FEE_RATE = 0.001;
 
 const EPS = 1e-9;
 
+const ORDER_TYPES = new Set(['limit', 'stop']);
+const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+const positive = (v) => finite(v) && v > 0;
+const finiteOr = (v, fallback) => (finite(v) ? v : fallback);
+
+/** null/undefined stays null; anything else must be a positive finite number. */
+function optionalPrice(value, label) {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`${label} must be a positive number`);
+  return n;
+}
+
+/** For a long the stop sits below `ref` and the target above it; a short is mirrored. */
+function checkBracketSides(side, ref, stopLoss, takeProfit, refLabel) {
+  if (side === 'buy') {
+    if (stopLoss != null && !(stopLoss < ref)) throw new Error(`stop loss must be below the ${refLabel} for a long`);
+    if (takeProfit != null && !(takeProfit > ref)) throw new Error(`take profit must be above the ${refLabel} for a long`);
+  } else {
+    if (stopLoss != null && !(stopLoss > ref)) throw new Error(`stop loss must be above the ${refLabel} for a short`);
+    if (takeProfit != null && !(takeProfit < ref)) throw new Error(`take profit must be below the ${refLabel} for a short`);
+  }
+}
+
+/**
+ * The part of a bar an order or bracket is allowed to see. Something placed
+ * during or after the bar opened (`item.time >= candle.t`) never saw the earlier
+ * part of that bar, so it is only tested against the latest price (the close).
+ * On a live, still-forming bar that makes each update behave like a tick.
+ */
+function visibleRange(item, candle) {
+  if (finite(item.time) && item.time >= candle.t) return { o: candle.c, h: candle.c, l: candle.c };
+  return { o: candle.o, h: candle.h, l: candle.l };
+}
+
+function cleanOrder(o) {
+  if (!o || typeof o !== 'object') return null;
+  const type = String(o.type || '').toLowerCase();
+  const side = String(o.side || '').toLowerCase();
+  if (!ORDER_TYPES.has(type) || (side !== 'buy' && side !== 'sell')) return null;
+  if (!positive(o.qty) || !positive(o.price) || !positive(o.id)) return null;
+  if ((o.status ?? 'open') !== 'open') return null;
+  const sl = positive(o.stopLoss) ? o.stopLoss : null;
+  const tp = positive(o.takeProfit) ? o.takeProfit : null;
+  try {
+    checkBracketSides(side, o.price, sl, tp, 'order price');
+  } catch {
+    return null;
+  }
+  return {
+    id: o.id,
+    type,
+    side,
+    qty: o.qty,
+    price: o.price,
+    stopLoss: sl,
+    takeProfit: tp,
+    time: finiteOr(o.time, 0),
+    note: typeof o.note === 'string' ? o.note : '',
+    status: 'open',
+  };
+}
+
 class PaperAccount {
   constructor({ balance = DEFAULT_BALANCE, feeRate = DEFAULT_FEE_RATE } = {}) {
     if (!(balance > 0)) throw new Error('starting balance must be positive');
@@ -2748,6 +3289,9 @@ class PaperAccount {
     this.feesPaid = 0;
     this.trades = [];
     this.seq = 0;
+    this.orders = []; // pending limit/stop orders, oldest first
+    this.orderSeq = 0;
+    this.bracket = null; // { stopLoss, takeProfit, time } on the open position
   }
 
   /** How much of the base asset the free cash could buy at this price, fees included. */
@@ -2806,8 +3350,10 @@ class PaperAccount {
       );
     }
 
+    const before = this.position;
     this.cash = cash;
     this.position = Math.abs(position) < EPS ? 0 : position;
+    if (this.position === 0 || (before !== 0 && Math.sign(before) !== Math.sign(this.position))) this.bracket = null;
     this.avgEntry = avgEntry;
     this.realizedPnl += realized;
     this.feesPaid += fee;
@@ -2828,6 +3374,200 @@ class PaperAccount {
     };
     this.trades.push(trade);
     return trade;
+  }
+
+  // --- pending orders and brackets -----------------------------------------
+
+  /**
+   * Queue a limit or stop order. Nothing is reserved: cash and collateral are
+   * checked when it fills, through marketOrder, and an order that cannot be paid
+   * for then is rejected.
+   *   limit buy  fills when price trades at or below `price`
+   *   limit sell fills when price trades at or above `price`
+   *   stop buy   fills when price trades at or above `price`
+   *   stop sell  fills when price trades at or below `price`
+   * Pass `mark` (the current price) to refuse an order that would fill at once,
+   * and a market order should be used instead. `stopLoss`/`takeProfit` become
+   * the position's bracket when the order fills.
+   */
+  placeOrder({ type, side, qty, price, stopLoss = null, takeProfit = null, time = Date.now(), note = '', mark } = {}) {
+    const t = String(type || '').toLowerCase();
+    if (!ORDER_TYPES.has(t)) throw new Error("order type must be 'limit' or 'stop'");
+    const s = String(side || '').toLowerCase();
+    if (s !== 'buy' && s !== 'sell') throw new Error("side must be 'buy' or 'sell'");
+    const quantity = Number(qty);
+    const px = Number(price);
+    if (!Number.isFinite(quantity) || quantity <= 0) throw new Error('quantity must be a positive number');
+    if (!Number.isFinite(px) || px <= 0) throw new Error('price must be a positive number');
+    const sl = optionalPrice(stopLoss, 'stop loss');
+    const tp = optionalPrice(takeProfit, 'take profit');
+    checkBracketSides(s, px, sl, tp, 'order price');
+
+    if (mark != null) {
+      const m = Number(mark);
+      if (!Number.isFinite(m) || m <= 0) throw new Error('mark must be a positive number');
+      const immediate =
+        (t === 'limit' && s === 'buy' && px >= m) ||
+        (t === 'limit' && s === 'sell' && px <= m) ||
+        (t === 'stop' && s === 'buy' && px <= m) ||
+        (t === 'stop' && s === 'sell' && px >= m);
+      if (immediate) {
+        const where = (t === 'limit') === (s === 'buy') ? 'below' : 'above';
+        throw new Error(`a ${t} ${s} must be ${where} the current price (${m}); it would fill at once, use a market order`);
+      }
+    }
+
+    this.orderSeq += 1;
+    const order = {
+      id: this.orderSeq,
+      type: t,
+      side: s,
+      qty: quantity,
+      price: px,
+      stopLoss: sl,
+      takeProfit: tp,
+      time: Number.isFinite(Number(time)) ? Number(time) : Date.now(),
+      note: String(note ?? ''),
+      status: 'open',
+    };
+    this.orders.push(order);
+    return order;
+  }
+
+  /** Remove one pending order. Returns it marked 'cancelled', or null if there is no such open order. */
+  cancelOrder(id) {
+    const index = this.orders.findIndex((o) => o.id === id);
+    if (index < 0) return null;
+    const [order] = this.orders.splice(index, 1);
+    order.status = 'cancelled';
+    return order;
+  }
+
+  /** Remove every pending order. Returns the cancelled orders. */
+  cancelAll() {
+    const cancelled = this.orders;
+    this.orders = [];
+    for (const o of cancelled) o.status = 'cancelled';
+    return cancelled;
+  }
+
+  /**
+   * Attach a stop loss and/or take profit to the open position. A leg left
+   * undefined keeps its current value; null removes it. New levels are checked
+   * against `mark` when given (so a stop can trail into profit) and against
+   * the average entry otherwise. The bracket is dropped when the position goes
+   * flat or flips.
+   */
+  setBracket({ stopLoss, takeProfit, mark, time = Date.now() } = {}) {
+    if (this.position === 0) throw new Error('no open position to protect');
+    const side = this.position > 0 ? 'buy' : 'sell';
+    const current = this.bracket || { stopLoss: null, takeProfit: null };
+    const sl = stopLoss === undefined ? current.stopLoss : optionalPrice(stopLoss, 'stop loss');
+    const tp = takeProfit === undefined ? current.takeProfit : optionalPrice(takeProfit, 'take profit');
+    const m = Number(mark);
+    const useMark = mark != null && Number.isFinite(m) && m > 0;
+    // Only the legs being changed are checked; a kept leg was checked when it was set.
+    checkBracketSides(
+      side,
+      useMark ? m : this.avgEntry,
+      stopLoss === undefined ? null : sl,
+      takeProfit === undefined ? null : tp,
+      useMark ? 'current price' : 'entry price',
+    );
+    this.bracket = sl == null && tp == null ? null : { stopLoss: sl, takeProfit: tp, time: Number.isFinite(Number(time)) ? Number(time) : Date.now() };
+    return this.bracket;
+  }
+
+  clearBracket() {
+    this.bracket = null;
+  }
+
+  /**
+   * Feed one bar ({t,o,h,l,c}) to the pending orders and the bracket. Call it
+   * for every new bar and every update of the forming bar, never for bars that
+   * closed before an order was placed: anything placed at or after `candle.t`
+   * is only tested against the bar's close (see visibleRange), anything older
+   * against the full open/high/low. `time` stamps the resulting trades and
+   * defaults to `candle.t`.
+   *
+   * 1. Bracket first. A stop fills at its level, or at the open when the bar
+   *    gapped through it; a target fills at its level, or at the open when the
+   *    bar opened beyond it. When one bar touches both, the stop wins, unless
+   *    the bar opened beyond the target (then the target filled first).
+   * 2. Then pending orders, oldest first, filled through marketOrder at the
+   *    order price or the better open on a gap. An order marketOrder refuses
+   *    (cash, collateral) is rejected and dropped. A filled order that carries
+   *    stopLoss/takeProfit sets the bracket on the position it opened.
+   *
+   * Returns [{ kind: 'fill'|'stop'|'target'|'rejected', order?, trade?, reason? }].
+   */
+  processCandle(candle, { time } = {}) {
+    const events = [];
+    if (!candle || ![candle.t, candle.o, candle.h, candle.l, candle.c].every(finite)) return events;
+    const stamp = finite(time) ? time : candle.t;
+
+    if (this.bracket && this.position !== 0) {
+      const { stopLoss: sl, takeProfit: tp } = this.bracket;
+      const { o, h, l } = visibleRange(this.bracket, candle);
+      const long = this.position > 0;
+      const stopHit = sl != null && (long ? l <= sl : h >= sl);
+      const targetHit = tp != null && (long ? h >= tp : l <= tp);
+      const openedPastTarget = tp != null && (long ? o >= tp : o <= tp);
+      let exit = null;
+      if (stopHit && !(targetHit && openedPastTarget)) {
+        exit = { kind: 'stop', note: 'stop loss', price: long ? Math.min(o, sl) : Math.max(o, sl) };
+      } else if (targetHit) {
+        exit = { kind: 'target', note: 'take profit', price: long ? Math.max(o, tp) : Math.min(o, tp) };
+      }
+      if (exit) {
+        try {
+          const trade = this.marketOrder({ side: long ? 'sell' : 'buy', qty: Math.abs(this.position), price: exit.price, time: stamp, note: exit.note });
+          this.bracket = null;
+          events.push({ kind: exit.kind, trade });
+        } catch (err) {
+          events.push({ kind: 'rejected', reason: `${exit.note} could not close the position: ${err.message}` });
+        }
+      }
+    }
+
+    for (const order of [...this.orders]) {
+      const { o, h, l } = visibleRange(order, candle);
+      const buy = order.side === 'buy';
+      let fill = null;
+      if (order.type === 'limit') {
+        if (buy && l <= order.price) fill = Math.min(o, order.price);
+        else if (!buy && h >= order.price) fill = Math.max(o, order.price);
+      } else if (buy && h >= order.price) {
+        fill = Math.max(o, order.price);
+      } else if (!buy && l <= order.price) {
+        fill = Math.min(o, order.price);
+      }
+      if (fill == null) continue;
+      this.orders.splice(this.orders.indexOf(order), 1);
+      try {
+        const trade = this.marketOrder({
+          side: order.side,
+          qty: order.qty,
+          price: fill,
+          time: stamp,
+          note: order.note || `${order.type} ${order.side}`,
+        });
+        order.status = 'filled';
+        order.fillPrice = fill;
+        order.filledAt = stamp;
+        order.tradeId = trade.id;
+        const opened = buy ? this.position > 0 : this.position < 0;
+        if (opened && (order.stopLoss != null || order.takeProfit != null)) {
+          this.bracket = { stopLoss: order.stopLoss, takeProfit: order.takeProfit, time: candle.t };
+        }
+        events.push({ kind: 'fill', order, trade });
+      } catch (err) {
+        order.status = 'rejected';
+        order.reason = err.message;
+        events.push({ kind: 'rejected', order, reason: err.message });
+      }
+    }
+    return events;
   }
 
   unrealizedPnl(mark) {
@@ -2854,6 +3594,9 @@ class PaperAccount {
     this.feesPaid = 0;
     this.trades = [];
     this.seq = 0;
+    this.orders = [];
+    this.orderSeq = 0;
+    this.bracket = null;
   }
 
   toJSON() {
@@ -2867,18 +3610,40 @@ class PaperAccount {
       feesPaid: this.feesPaid,
       trades: this.trades,
       seq: this.seq,
+      orders: this.orders.map((o) => ({ ...o })),
+      orderSeq: this.orderSeq,
+      bracket: this.bracket ? { ...this.bracket } : null,
     };
   }
 
+  /**
+   * Rebuild an account from toJSON output. Accounts saved before pending orders
+   * existed (no orders/orderSeq/bracket) load unchanged. Corrupt fields fall back
+   * to a fresh account's values instead of throwing.
+   */
   static fromJSON(data) {
-    const account = new PaperAccount({ balance: data.startingBalance, feeRate: data.feeRate });
-    account.cash = data.cash;
-    account.position = data.position;
-    account.avgEntry = data.avgEntry;
-    account.realizedPnl = data.realizedPnl;
-    account.feesPaid = data.feesPaid;
-    account.trades = Array.isArray(data.trades) ? data.trades : [];
-    account.seq = data.seq || account.trades.length;
+    const d = data && typeof data === 'object' ? data : {};
+    const balance = positive(d.startingBalance) ? d.startingBalance : DEFAULT_BALANCE;
+    const feeRate = finite(d.feeRate) && d.feeRate >= 0 && d.feeRate < 1 ? d.feeRate : DEFAULT_FEE_RATE;
+    const account = new PaperAccount({ balance, feeRate });
+    account.cash = finiteOr(d.cash, balance);
+    account.position = finiteOr(d.position, 0);
+    account.avgEntry = account.position !== 0 && positive(d.avgEntry) ? d.avgEntry : 0;
+    if (account.position !== 0 && account.avgEntry === 0) account.position = 0; // a position with no entry price is unusable
+    account.realizedPnl = finiteOr(d.realizedPnl, 0);
+    account.feesPaid = finiteOr(d.feesPaid, 0);
+    account.trades = Array.isArray(d.trades) ? d.trades.filter((t) => t && typeof t === 'object') : [];
+    const maxTradeId = account.trades.reduce((m, t) => (finite(t.id) && t.id > m ? t.id : m), 0);
+    account.seq = Math.max(Number.isInteger(d.seq) && d.seq >= 0 ? d.seq : account.trades.length, maxTradeId);
+    account.orders = Array.isArray(d.orders) ? d.orders.map(cleanOrder).filter(Boolean) : [];
+    const maxOrderId = account.orders.reduce((m, o) => Math.max(m, o.id), 0);
+    account.orderSeq = Math.max(Number.isInteger(d.orderSeq) && d.orderSeq >= 0 ? d.orderSeq : 0, maxOrderId);
+    const b = d.bracket;
+    if (b && typeof b === 'object' && account.position !== 0) {
+      const sl = positive(b.stopLoss) ? b.stopLoss : null;
+      const tp = positive(b.takeProfit) ? b.takeProfit : null;
+      if (sl != null || tp != null) account.bracket = { stopLoss: sl, takeProfit: tp, time: finiteOr(b.time, 0) };
+    }
     return account;
   }
 }
@@ -3008,8 +3773,568 @@ function runScript(source, candles, { color = '#38bdf8', label = 'script' } = {}
 return { runScript, SCRIPT_HELPERS, SCRIPT_EXAMPLES };
 })();
 
-__m['public/chart.js'] = (function () {
+__m['public/backtest.js'] = (function () {
+const { sma, ema, rsi, macd, bollinger, donchian, supertrend, atr } = __m['public/indicators.js'];
+const { SCRIPT_HELPERS } = __m['public/scripts.js'];
+// Strategy backtester. A strategy turns candles into one signal per bar
+// (1 long, -1 short, 0 flat, null keep), and the engine trades those signals
+// bar by bar: decided on bar i's close, filled at bar i+1's open. Plain ES
+// module with no DOM access, so the same file runs in the browser and in Node.
 
+
+
+
+const closes = (candles) => candles.map((c) => c.c);
+
+// 1 while a is above b, -1 while below; null before both exist (or when equal).
+function regime(a, b) {
+  return a.map((v, i) => (v == null || b[i] == null || v === b[i] ? null : v > b[i] ? 1 : -1));
+}
+
+const int = (key, label, min, max) => ({ key, label, min, max, step: 1 });
+
+const STRATEGIES = {
+  maCross: {
+    label: 'Moving average cross',
+    params: [int('fast', 'fast', 1, 200), int('slow', 'slow', 2, 400), { key: 'kind', label: 'type', options: ['ema', 'sma'] }],
+    defaults: { fast: 9, slow: 21, kind: 'ema' },
+    signals(candles, p) {
+      const avg = p.kind === 'sma' ? sma : ema;
+      const close = closes(candles);
+      return regime(avg(close, p.fast), avg(close, p.slow));
+    },
+  },
+  rsiRevert: {
+    label: 'RSI mean reversion',
+    params: [int('period', 'period', 2, 100), { key: 'lower', label: 'oversold', min: 1, max: 50, step: 1 }, { key: 'upper', label: 'overbought', min: 50, max: 99, step: 1 }],
+    defaults: { period: 14, lower: 30, upper: 70 },
+    signals(candles, p) {
+      const r = rsi(closes(candles), p.period);
+      return r.map((v, i) => {
+        const prev = i > 0 ? r[i - 1] : null;
+        if (v == null || prev == null) return null;
+        if (prev < p.lower && v >= p.lower) return 1; // back up out of oversold
+        if (prev > p.upper && v <= p.upper) return -1; // back down out of overbought
+        return null;
+      });
+    },
+  },
+  macdCross: {
+    label: 'MACD signal cross',
+    params: [int('fast', 'fast', 1, 100), int('slow', 'slow', 2, 200), int('signal', 'signal', 1, 100)],
+    defaults: { fast: 12, slow: 26, signal: 9 },
+    signals(candles, p) {
+      const m = macd(closes(candles), p.fast, p.slow, p.signal);
+      return regime(m.line, m.signal);
+    },
+  },
+  bbRevert: {
+    label: 'Bollinger band reversion',
+    params: [int('period', 'period', 2, 200), { key: 'mult', label: 'width (σ)', min: 0.5, max: 5, step: 0.1 }],
+    defaults: { period: 20, mult: 2 },
+    signals(candles, p) {
+      const close = closes(candles);
+      const { middle, upper, lower } = bollinger(close, p.period, p.mult);
+      return close.map((c, i) => {
+        if (middle[i] == null) return null;
+        if (c < lower[i]) return 1;
+        if (c > upper[i]) return -1;
+        // Crossing back over the middle band closes whichever side we hold.
+        if (i > 0 && middle[i - 1] != null) {
+          const before = close[i - 1] - middle[i - 1];
+          if ((before < 0 && c >= middle[i]) || (before > 0 && c <= middle[i])) return 0;
+        }
+        return null;
+      });
+    },
+  },
+  breakout: {
+    label: 'Donchian breakout',
+    params: [int('period', 'period', 2, 200)],
+    defaults: { period: 20 },
+    signals(candles, p) {
+      // Compare with the previous bar's channel: today's channel already includes today's high.
+      const { upper, lower } = donchian(candles, p.period);
+      return candles.map((c, i) => {
+        if (i === 0 || upper[i - 1] == null) return null;
+        if (c.c > upper[i - 1]) return 1;
+        if (c.c < lower[i - 1]) return -1;
+        return null;
+      });
+    },
+  },
+  supertrend: {
+    label: 'Supertrend',
+    params: [int('period', 'ATR period', 2, 100), { key: 'mult', label: 'multiplier', min: 0.5, max: 10, step: 0.1 }],
+    defaults: { period: 10, mult: 3 },
+    signals(candles, p) {
+      return supertrend(candles, p.period, p.mult).direction.slice();
+    },
+  },
+};
+
+const STRATEGY_SCRIPT_EXAMPLE = `// Long while EMA 20 is above EMA 50, but only enter when RSI(14) is under 70.
+// Return one value per bar: 1 long, -1 short (flat unless shorts are on),
+// 0 flat, null keep what you hold. Use only data up to bar i.
+function signals(data, { ema, rsi }) {
+  const fast = ema(data.close, 20);
+  const slow = ema(data.close, 50);
+  const r = rsi(data.close, 14);
+  return data.close.map((_, i) => {
+    if (fast[i] == null || slow[i] == null || r[i] == null) return null;
+    if (fast[i] < slow[i]) return -1;
+    if (r[i] < 70) return 1;
+    return null; // overbought: hold, but do not chase
+  });
+}`;
+
+const HELPERS = { ...SCRIPT_HELPERS, sma, ema, rsi, macd, bollinger, donchian, supertrend, atr };
+
+function runSignalScript(source, candles) {
+  if (typeof source !== 'string' || !source.trim()) return { ok: false, error: 'the strategy script is empty' };
+  const data = {
+    open: candles.map((c) => c.o),
+    high: candles.map((c) => c.h),
+    low: candles.map((c) => c.l),
+    close: candles.map((c) => c.c),
+    volume: candles.map((c) => c.v),
+    time: candles.map((c) => c.t),
+  };
+  let fn;
+  try {
+    const factory = new Function('data', 'helpers', `"use strict";\n${source}\n;return typeof signals === "function" ? signals : null;`);
+    fn = factory(data, HELPERS);
+  } catch (err) {
+    return { ok: false, error: `the script did not load: ${err.message}` };
+  }
+  if (typeof fn !== 'function') return { ok: false, error: 'the script must define function signals(data, helpers) { ... }' };
+  let raw;
+  try {
+    raw = fn(data, HELPERS);
+  } catch (err) {
+    return { ok: false, error: `signals threw: ${err.message}` };
+  }
+  return checkSignals(raw, candles.length, 'signals()');
+}
+
+function checkSignals(raw, n, who) {
+  if (!Array.isArray(raw) || raw.length !== n) return { ok: false, error: `${who} must return an array of exactly ${n} values` };
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const v = raw[i];
+    if (v == null) out[i] = null;
+    else if (v === 1 || v === -1 || v === 0) out[i] = v;
+    else return { ok: false, error: `${who} returned ${String(v)} at bar ${i}; use 1, -1, 0 or null` };
+  }
+  return { ok: true, signals: out };
+}
+
+function resolveParams(def, given) {
+  const out = { ...def.defaults };
+  for (const spec of def.params) {
+    const v = given && given[spec.key] !== undefined ? given[spec.key] : out[spec.key];
+    if (spec.options) {
+      if (!spec.options.includes(v)) return { error: `${spec.key} must be one of ${spec.options.join(', ')}` };
+      out[spec.key] = v;
+      continue;
+    }
+    const num = Number(v);
+    if (!Number.isFinite(num)) return { error: `${spec.key} must be a number` };
+    // Indicator periods must be whole numbers or they return nothing at all.
+    out[spec.key] = spec.step === 1 ? Math.round(num) : num;
+    if (spec.step === 1 && out[spec.key] < 1) return { error: `${spec.key} must be at least 1` };
+  }
+  return { params: out };
+}
+
+function validateCandles(candles) {
+  if (!Array.isArray(candles) || candles.length < 30) return 'a backtest needs at least 30 candles';
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i];
+    if (!c || ![c.o, c.h, c.l, c.c].every(Number.isFinite)) return `candle ${i} has a missing or non-numeric price`;
+  }
+  return null;
+}
+
+function runBacktest(candles, {
+  strategy = 'maCross', params = {}, script = null, capital = 10000, feeRate = 0.001, slippage = 0.0005,
+  sizePct = 100, allowShort = false, stopLossPct = null, takeProfitPct = null,
+} = {}) {
+  const bad = validateCandles(candles);
+  if (bad) return { ok: false, error: bad };
+  if (!(capital > 0)) return { ok: false, error: 'capital must be positive' };
+  if (!(feeRate >= 0 && feeRate < 1)) return { ok: false, error: 'fee rate must be between 0 and 1' };
+  if (!(slippage >= 0 && slippage < 1)) return { ok: false, error: 'slippage must be between 0 and 1' };
+  if (!(sizePct > 0 && sizePct <= 100)) return { ok: false, error: 'position size must be between 0 and 100%' };
+  // A long's stop at 100% or more would sit at or below zero and never trigger.
+  if (stopLossPct != null && !(stopLossPct > 0 && stopLossPct < 100)) return { ok: false, error: 'stop loss must be between 0 and 100%' };
+  if (takeProfitPct != null && !(takeProfitPct > 0)) return { ok: false, error: 'take profit must be a positive percent' };
+
+  let signals;
+  if (script != null) {
+    const res = runSignalScript(script, candles);
+    if (!res.ok) return res;
+    signals = res.signals;
+  } else {
+    const def = STRATEGIES[strategy];
+    if (!def) return { ok: false, error: `unknown strategy "${strategy}"` };
+    const p = resolveParams(def, params);
+    if (p.error) return { ok: false, error: p.error };
+    const res = checkSignals(def.signals(candles, p.params), candles.length, strategy);
+    if (!res.ok) return res;
+    signals = res.signals;
+  }
+  return simulate(candles, signals, { capital, feeRate, slippage, sizePct, allowShort, stopLossPct, takeProfitPct });
+}
+
+function simulate(candles, signals, o) {
+  const n = candles.length;
+  const trades = [];
+  const equity = new Array(n);
+  let cash = o.capital; // realised balance; unrealised P&L is added on top
+  let pos = null;
+  let want = 0; // latest non-null signal
+  let pending = 0; // side decided at the previous close, filled at this open
+  let blocked = null; // side we were stopped or targeted out of, until the signal changes
+  let feesPaid = 0;
+  let exposed = 0;
+
+  const record = (exitIndex, exitPrice, pnl, fees, reason, open) => {
+    trades.push({
+      side: pos.side === 1 ? 'long' : 'short',
+      entryIndex: pos.entryIndex, exitIndex,
+      entryTime: candles[pos.entryIndex].t, exitTime: candles[exitIndex].t,
+      entryPrice: pos.entryPrice, exitPrice, qty: pos.qty,
+      pnl, pnlPct: (pnl / (pos.entryPrice * pos.qty)) * 100, fees, reason,
+      bars: exitIndex - pos.entryIndex, open,
+    });
+  };
+  // slip=false for take-profit fills: a resting limit order fills at its price.
+  const exit = (i, price, reason, slip = true) => {
+    const exitPrice = slip ? price * (1 - pos.side * o.slippage) : price;
+    const exitFee = exitPrice * pos.qty * o.feeRate;
+    const gross = pos.side * (exitPrice - pos.entryPrice) * pos.qty;
+    cash += gross - exitFee;
+    feesPaid += exitFee;
+    record(i, exitPrice, gross - pos.entryFee - exitFee, pos.entryFee + exitFee, reason, false);
+    if (reason === 'stop' || reason === 'target') blocked = pos.side;
+    pos = null;
+  };
+  const enter = (i, side) => {
+    const price = candles[i].o * (1 + side * o.slippage);
+    const budget = (cash * o.sizePct) / 100; // flat here, so cash is the whole equity
+    if (!(budget > 0)) return;
+    // Size so that notional plus the entry fee fits the budget.
+    const qty = budget / (price * (1 + o.feeRate));
+    const entryFee = price * qty * o.feeRate;
+    cash -= entryFee;
+    feesPaid += entryFee;
+    pos = {
+      side, qty, entryPrice: price, entryIndex: i, entryFee,
+      stop: o.stopLossPct != null ? price * (1 - (side * o.stopLossPct) / 100) : null,
+      target: o.takeProfitPct != null ? price * (1 + (side * o.takeProfitPct) / 100) : null,
+    };
+  };
+  // Has price p reached the stop (losing side) or the target (winning side)?
+  const beyondStop = (p) => pos.stop != null && (pos.side === 1 ? p <= pos.stop : p >= pos.stop);
+  const beyondTarget = (p) => pos.target != null && (pos.side === 1 ? p >= pos.target : p <= pos.target);
+
+  for (let i = 0; i < n; i++) {
+    const bar = candles[i];
+    // 1. The open: a gap through a stop or target fills at the open price.
+    if (pos && beyondStop(bar.o)) exit(i, bar.o, 'stop');
+    else if (pos && beyondTarget(bar.o)) exit(i, bar.o, 'target', false);
+    // 2. Then last close's decision is filled at this open.
+    if (i > 0) {
+      if (pos && pos.side !== pending) exit(i, bar.o, 'signal');
+      if (!pos && pending !== 0 && pending !== blocked) enter(i, pending);
+    }
+    // 3. Intrabar, from the fill onwards. Both touched: we cannot know the order,
+    //    so assume the stop came first (the conservative answer).
+    if (pos) {
+      const worst = pos.side === 1 ? bar.l : bar.h;
+      const best = pos.side === 1 ? bar.h : bar.l;
+      if (beyondStop(worst)) exit(i, pos.stop, 'stop');
+      else if (beyondTarget(best)) exit(i, pos.target, 'target', false);
+    }
+    // 4. Mark to market at the close.
+    if (pos) exposed += 1;
+    equity[i] = cash + (pos ? pos.side * (bar.c - pos.entryPrice) * pos.qty : 0);
+    // 5. Decide for the next bar using only signals up to this one.
+    if (signals[i] != null) want = signals[i];
+    const target = want === -1 && !o.allowShort ? 0 : want;
+    if (blocked !== null && target !== blocked) blocked = null;
+    pending = target === blocked ? 0 : target;
+  }
+
+  let openTrade = null;
+  if (pos) {
+    const last = candles[n - 1].c;
+    record(n - 1, last, pos.side * (last - pos.entryPrice) * pos.qty - pos.entryFee, pos.entryFee, 'end', true);
+    openTrade = trades[trades.length - 1];
+  }
+  const stats = computeStats(candles, equity, trades, { capital: o.capital, feesPaid, exposed, openTrade });
+  return { ok: true, trades, equity, stats };
+}
+
+const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+function medianSpacing(candles) {
+  const gaps = [];
+  for (let i = 1; i < candles.length; i++) {
+    const d = candles[i].t - candles[i - 1].t;
+    if (Number.isFinite(d) && d > 0) gaps.push(d);
+  }
+  if (!gaps.length) return null;
+  gaps.sort((a, b) => a - b);
+  const mid = gaps.length >> 1;
+  return gaps.length % 2 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
+}
+
+function computeStats(candles, equity, trades, { capital, feesPaid, exposed, openTrade }) {
+  const n = candles.length;
+  const closed = trades.filter((t) => !t.open);
+  const wins = closed.filter((t) => t.pnl > 0);
+  const losses = closed.filter((t) => t.pnl < 0);
+  const grossWin = wins.reduce((a, t) => a + t.pnl, 0);
+  const grossLoss = -losses.reduce((a, t) => a + t.pnl, 0);
+  const pct = (list) => list.map((t) => t.pnlPct);
+
+  let peak = capital;
+  let maxDd = 0;
+  for (const e of equity) {
+    if (e > peak) peak = e;
+    if (peak > 0) maxDd = Math.max(maxDd, (peak - e) / peak);
+  }
+
+  // Sharpe from per-bar returns, annualised by how many such bars fit in a
+  // year (markets here trade around the clock, so a 365-day year).
+  const spacing = medianSpacing(candles);
+  const barsPerYear = spacing ? (365 * 86400000) / spacing : null;
+  const rets = [];
+  for (let i = 1; i < n; i++) if (equity[i - 1] > 0) rets.push(equity[i] / equity[i - 1] - 1);
+  let sharpe = null;
+  if (barsPerYear && rets.length > 1) {
+    const m = mean(rets);
+    const sd = Math.sqrt(rets.reduce((a, r) => a + (r - m) ** 2, 0) / (rets.length - 1));
+    if (sd > 1e-12) sharpe = (m / sd) * Math.sqrt(barsPerYear);
+  }
+
+  const finalEquity = equity[n - 1];
+  const winPcts = pct(wins);
+  const lossPcts = pct(losses);
+  return {
+    netProfit: finalEquity - capital,
+    netProfitPct: (finalEquity / capital - 1) * 100,
+    buyHoldPct: (candles[n - 1].c / candles[0].c - 1) * 100,
+    maxDrawdownPct: maxDd * 100,
+    trades: closed.length,
+    wins: wins.length,
+    losses: losses.length,
+    winRate: closed.length ? (wins.length / closed.length) * 100 : null,
+    profitFactor: grossLoss > 0 ? grossWin / grossLoss : null,
+    avgTradePct: mean(pct(closed)),
+    avgWinPct: mean(winPcts),
+    avgLossPct: mean(lossPcts),
+    largestWinPct: winPcts.length ? Math.max(...winPcts) : null,
+    largestLossPct: lossPcts.length ? Math.min(...lossPcts) : null,
+    expectancy: mean(closed.map((t) => t.pnl)),
+    sharpe,
+    barsPerYear,
+    exposurePct: (exposed / n) * 100,
+    feesPaid,
+    finalEquity,
+    openTrade,
+  };
+}
+
+const MAX_COMBOS = 400;
+
+function optimize(candles, { strategy, grid, ...rest } = {}) {
+  const def = STRATEGIES[strategy];
+  if (!def) return { ok: false, error: `unknown strategy "${strategy}"` };
+  if (rest.script != null) return { ok: false, error: 'the optimizer works on built-in strategies only' };
+  const keys = Object.keys(grid || {});
+  if (!keys.length) return { ok: false, error: 'the grid is empty' };
+  for (const k of keys) {
+    if (!def.params.some((p) => p.key === k)) return { ok: false, error: `${strategy} has no parameter "${k}"` };
+    if (!Array.isArray(grid[k]) || !grid[k].length) return { ok: false, error: `give at least one value for ${k}` };
+  }
+  const total = keys.reduce((a, k) => a * grid[k].length, 1);
+  if (total > MAX_COMBOS) return { ok: false, error: `${total} combinations; the limit is ${MAX_COMBOS}` };
+
+  const results = [];
+  let skipped = 0;
+  let firstError = null;
+  const base = rest.params || {};
+  const walk = (depth, acc) => {
+    if (depth === keys.length) {
+      const params = { ...def.defaults, ...base, ...acc };
+      // A fast average at or above the slow one is the same idea mirrored; skip it.
+      if ((strategy === 'maCross' || strategy === 'macdCross') && Number(params.fast) >= Number(params.slow)) {
+        skipped += 1;
+        return;
+      }
+      const res = runBacktest(candles, { ...rest, strategy, params });
+      if (res.ok) results.push({ params, stats: res.stats });
+      else firstError = firstError || res.error;
+      return;
+    }
+    for (const v of grid[keys[depth]]) walk(depth + 1, { ...acc, [keys[depth]]: v });
+  };
+  walk(0, {});
+  if (!results.length && firstError) return { ok: false, error: firstError };
+  results.sort((a, b) => b.stats.netProfitPct - a.stats.netProfitPct);
+  return { ok: true, results, combos: total, skipped };
+}
+
+const CSV_COLUMNS = ['side', 'entryTime', 'exitTime', 'entryPrice', 'exitPrice', 'qty', 'pnl', 'pnlPct', 'fees', 'reason', 'bars', 'open'];
+
+function csvCell(v) {
+  const s = v == null ? '' : String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function tradesToCSV(trades) {
+  const iso = (t) => (Number.isFinite(t) ? new Date(t).toISOString() : '');
+  const rows = (trades || []).map((t) =>
+    CSV_COLUMNS.map((k) => csvCell(k === 'entryTime' || k === 'exitTime' ? iso(t[k]) : k === 'open' ? Boolean(t.open) : t[k])).join(','),
+  );
+  return [CSV_COLUMNS.join(','), ...rows].join('\n');
+}
+
+return { runBacktest, optimize, tradesToCSV, STRATEGIES, STRATEGY_SCRIPT_EXAMPLE };
+})();
+
+__m['public/screener.js'] = (function () {
+const { sma, ema, rsi, macd, atr, donchian } = __m['public/indicators.js'];
+// A screener: the same handful of numbers for every symbol in a list, and a few
+// ready-made filters on them. Pure functions over candles, so it runs in the
+// browser, in the single-file build and under `node --test` alike.
+
+
+
+const last = (values) => {
+  for (let i = values.length - 1; i >= 0; i--) if (values[i] != null) return values[i];
+  return null;
+};
+const at = (values, i) => (i >= 0 && i < values.length ? values[i] : null);
+
+/**
+ * The numbers the screener shows for one symbol, all from the last closed or
+ * forming bar of `candles`. Anything that needs more history than there is
+ * comes back null instead of a guess.
+ */
+function screenMetrics(candles) {
+  if (!Array.isArray(candles) || candles.length < 2) return null;
+  const closes = candles.map((c) => c.c);
+  const n = candles.length;
+  const lastBar = candles[n - 1];
+  const prev = candles[n - 2];
+  const r = rsi(closes, 14);
+  const m = macd(closes, 12, 26, 9);
+  const sma50 = sma(closes, 50);
+  const sma200 = sma(closes, 200);
+  const ema20 = ema(closes, 20);
+  const a = atr(candles, 14);
+  const dc = donchian(candles, 20);
+  const vols = candles.map((c) => c.v || 0);
+  const vAvg = sma(vols, 20);
+
+  const macdNow = at(m.line, n - 1);
+  const sigNow = at(m.signal, n - 1);
+  const macdPrev = at(m.line, n - 2);
+  const sigPrev = at(m.signal, n - 2);
+  const s50 = at(sma50, n - 1);
+  const s200 = at(sma200, n - 1);
+  const s50p = at(sma50, n - 2);
+  const s200p = at(sma200, n - 2);
+  // Breakout against the channel of the bars before this one, so the bar does not count itself.
+  const upperBefore = at(dc.upper, n - 2);
+  const lowerBefore = at(dc.lower, n - 2);
+  const volAvgBefore = at(vAvg, n - 2);
+  const atrNow = last(a);
+
+  return {
+    price: lastBar.c,
+    changePct: prev.c ? ((lastBar.c - prev.c) / prev.c) * 100 : null,
+    rsi: at(r, n - 1),
+    macdCross: macdNow != null && sigNow != null && macdPrev != null && sigPrev != null
+      ? macdPrev <= sigPrev && macdNow > sigNow
+        ? 'up'
+        : macdPrev >= sigPrev && macdNow < sigNow
+          ? 'down'
+          : null
+      : null,
+    aboveSma200: s200 == null ? null : lastBar.c > s200,
+    trend: s50 == null || s200 == null ? null : s50 > s200 ? 'up' : 'down',
+    goldenCross: s50 != null && s200 != null && s50p != null && s200p != null ? s50p <= s200p && s50 > s200 : null,
+    deathCross: s50 != null && s200 != null && s50p != null && s200p != null ? s50p >= s200p && s50 < s200 : null,
+    aboveEma20: at(ema20, n - 1) == null ? null : lastBar.c > at(ema20, n - 1),
+    breakoutUp: upperBefore == null ? null : lastBar.c > upperBefore,
+    breakoutDown: lowerBefore == null ? null : lastBar.c < lowerBefore,
+    volumeRatio: volAvgBefore ? (lastBar.v || 0) / volAvgBefore : null,
+    atrPct: atrNow != null && lastBar.c ? (atrNow / lastBar.c) * 100 : null,
+  };
+}
+
+/** Ready-made filters. Each one is a plain predicate over screenMetrics(). */
+const SCREENS = {
+  all: { label: 'Everything', test: () => true },
+  oversold: { label: 'RSI below 30 (oversold)', test: (m) => m.rsi != null && m.rsi < 30 },
+  overbought: { label: 'RSI above 70 (overbought)', test: (m) => m.rsi != null && m.rsi > 70 },
+  macdUp: { label: 'MACD crossed up on the last bar', test: (m) => m.macdCross === 'up' },
+  macdDown: { label: 'MACD crossed down on the last bar', test: (m) => m.macdCross === 'down' },
+  breakoutUp: { label: 'Close above the 20-bar high', test: (m) => m.breakoutUp === true },
+  breakoutDown: { label: 'Close below the 20-bar low', test: (m) => m.breakoutDown === true },
+  golden: { label: 'Golden cross (SMA 50 over 200)', test: (m) => m.goldenCross === true },
+  death: { label: 'Death cross (SMA 50 under 200)', test: (m) => m.deathCross === true },
+  uptrend: { label: 'Uptrend (price over SMA 200, SMA 50 over 200)', test: (m) => m.aboveSma200 === true && m.trend === 'up' },
+  volume: { label: 'Volume at least 2x its 20-bar average', test: (m) => m.volumeRatio != null && m.volumeRatio >= 2 },
+};
+
+/** Apply a screen to [{ symbol, metrics }] rows and sort by a metric key. */
+function applyScreen(rows, screenId = 'all', sortKey = 'changePct', descending = true) {
+  const screen = SCREENS[screenId] || SCREENS.all;
+  const kept = rows.filter((row) => row && row.metrics && screen.test(row.metrics));
+  const value = (row) => {
+    const v = row.metrics[sortKey];
+    return typeof v === 'number' && Number.isFinite(v) ? v : null;
+  };
+  kept.sort((a, b) => {
+    const va = value(a);
+    const vb = value(b);
+    if (va == null && vb == null) return a.symbol.localeCompare(b.symbol);
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    return descending ? vb - va : va - vb;
+  });
+  return kept;
+}
+
+/** Run `task` over `items` with at most `limit` in flight, keeping the input order. */
+async function mapLimit(items, limit, task) {
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      try {
+        out[i] = await task(items[i], i);
+      } catch (err) {
+        out[i] = { error: err };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+return { screenMetrics, applyScreen, mapLimit, SCREENS };
+})();
+
+__m['public/chart.js'] = (function () {
+const { volumeProfile } = __m['public/indicators.js'];
 // Canvas chart engine: candles, volume, indicator overlays and panes, drawing
 // tools, crosshair and axes. No charting library, no CDN, no build step.
 
@@ -3049,7 +4374,39 @@ function setChartTheme(mode) {
   Object.assign(THEME, mode === 'light' ? LIGHT_THEME : DARK_THEME);
 }
 
+
+
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+
+/**
+ * Levels of a risk/reward (position) drawing: p1 is the entry, p2 the target and
+ * the right edge, `stop` an absolute price (defaults to a 1:1 mirror of the target).
+ * A target above the entry is a long, below it a short.
+ */
+function positionLevels(d) {
+  const entry = d.p1.price;
+  const target = (d.p2 || d.p1).price;
+  const stop = Number.isFinite(d.stop) ? d.stop : entry - (target - entry);
+  const long = target >= entry;
+  const reward = Math.abs(target - entry);
+  const risk = Math.abs(entry - stop);
+  return {
+    entry,
+    target,
+    stop,
+    long,
+    rr: risk > 0 ? reward / risk : null,
+    targetPct: entry ? ((target - entry) / entry) * 100 : 0,
+    stopPct: entry ? ((stop - entry) / entry) * 100 : 0,
+  };
+}
+
+/** Price offset of a parallel channel's second line from its base line p1-p2. */
+function channelOffset(d) {
+  if (Number.isFinite(d.offset)) return d.offset;
+  const span = Math.abs((d.p2 || d.p1).price - d.p1.price);
+  return span ? span * 0.5 : Math.abs(d.p1.price) * 0.02 || 1;
+}
 
 const AXIS_RIGHT = 68;
 const AXIS_BOTTOM = 22;
@@ -3130,6 +4487,11 @@ class Chart {
 
   setAlerts(list) {
     this.alerts = Array.isArray(list) ? list : [];
+  }
+
+  /** Backtest result to mark on the chart: entries, exits and the line between them. */
+  setBacktest(result) {
+    this.backtest = result && Array.isArray(result.trades) ? result : null;
   }
 
   setPosition(pos) {
@@ -3386,6 +4748,30 @@ class Chart {
         if (Math.abs(x - p1.x) <= 60 && Math.abs(y - p1.y) <= 14) return { drawing: d, handle: null };
         continue;
       }
+      if (d.type === 'position') {
+        const lv = positionLevels(d);
+        const left = Math.min(p1.x, p2.x);
+        const w = Math.max(24, Math.abs(p2.x - p1.x));
+        const yS = this.yForPrice(lv.stop, L, range);
+        const yT = this.yForPrice(lv.target, L, range);
+        if (Math.hypot(left + w / 2 - x, yS - y) <= near) return { drawing: d, handle: 2 };
+        if (Math.hypot(p1.x - x, p1.y - y) <= near) return { drawing: d, handle: 0 };
+        if (Math.hypot(p2.x - x, yT - y) <= near) return { drawing: d, handle: 1 };
+        const top = Math.min(yS, yT, p1.y);
+        const bottom = Math.max(yS, yT, p1.y);
+        if (x >= left - near && x <= left + w + near && y >= top - near && y <= bottom + near) return { drawing: d, handle: null };
+        continue;
+      }
+      if (d.type === 'channel') {
+        const off = channelOffset(d);
+        const q1 = { x: p1.x, y: this.yForPrice(d.p1.price + off, L, range) };
+        const q2 = { x: p2.x, y: this.yForPrice(d.p2.price + off, L, range) };
+        if (Math.hypot((q1.x + q2.x) / 2 - x, (q1.y + q2.y) / 2 - y) <= near) return { drawing: d, handle: 2 };
+        if (Math.hypot(p1.x - x, p1.y - y) <= near) return { drawing: d, handle: 0 };
+        if (Math.hypot(p2.x - x, p2.y - y) <= near) return { drawing: d, handle: 1 };
+        if (distanceToSegment(x, y, p1, p2) <= near || distanceToSegment(x, y, q1, q2) <= near) return { drawing: d, handle: null };
+        continue;
+      }
       if (d.type === 'ellipse') {
         const cx = (p1.x + p2.x) / 2;
         const cy = (p1.y + p2.y) / 2;
@@ -3452,6 +4838,7 @@ class Chart {
     this.drawOverlays(L, range);
     this.drawCompares(L, range);
     this.drawSubPanes(L);
+    this.drawBacktest(L, range);
     this.drawDrawings(L, range);
     this.drawAlerts(L, range);
     this.drawPosition(L, range);
@@ -3844,10 +5231,19 @@ class Chart {
         ctx.lineWidth = line.width || 1.5;
         ctx.setLineDash(line.dash || []);
         let started = false;
-        for (let i = L.start; i < L.end; i++) {
+        let lastY = null;
+        // A connected line (ZigZag) joins its sparse points across the gaps,
+        // including the pivots just outside the view, so the leg into view shows.
+        let from = L.start;
+        let to = L.end;
+        if (line.connect) {
+          while (from > 0 && line.values[from] == null) from--;
+          while (to < line.values.length && line.values[to - 1] == null) to++;
+        }
+        for (let i = from; i < Math.min(to, line.values.length); i++) {
           const v = line.values[i];
           if (v == null) {
-            started = false;
+            if (!line.connect) started = false;
             continue;
           }
           const x = this.xForIndex(i, L);
@@ -3855,10 +5251,111 @@ class Chart {
           if (!started) {
             ctx.moveTo(x, y);
             started = true;
+          } else if (line.step && lastY != null && lastY !== y) {
+            // Pivot levels are flat for a whole session: jump, don't slope.
+            ctx.lineTo(x, lastY);
+            ctx.moveTo(x, y);
           } else ctx.lineTo(x, y);
+          lastY = y;
         }
         ctx.stroke();
         ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+    if (this.showVolumeProfile) this.drawVolumeProfile(L, range);
+  }
+
+  /** Volume by price over the bars in view, drawn from the right edge, with POC and value area. */
+  drawVolumeProfile(L, range) {
+    const visible = this.candles.slice(L.start, Math.min(L.end, this.replayIndex != null ? this.replayIndex + 1 : L.end));
+    if (visible.length < 2) return;
+    const vp = volumeProfile(visible, 28);
+    if (!vp || !vp.rows.length) return;
+    const max = Math.max(...vp.rows.map((r) => r.volume));
+    if (!(max > 0)) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    const width = (L.plotX1 - L.plotX0) * 0.22;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    for (const row of vp.rows) {
+      if (!row.volume) continue;
+      const yTop = this.yForPrice(row.high, L, range);
+      const yBot = this.yForPrice(row.low, L, range);
+      const h = Math.max(1, yBot - yTop - 1);
+      const inValue = vp.val != null && vp.vah != null && row.low >= vp.val - 1e-12 && row.high <= vp.vah + 1e-12;
+      const up = (row.upVolume / max) * width;
+      const down = (row.downVolume / max) * width;
+      ctx.fillStyle = inValue ? 'rgba(38,166,154,0.32)' : 'rgba(38,166,154,0.16)';
+      ctx.fillRect(L.plotX1 - up - down, yTop, up, h);
+      ctx.fillStyle = inValue ? 'rgba(239,83,80,0.32)' : 'rgba(239,83,80,0.16)';
+      ctx.fillRect(L.plotX1 - down, yTop, down, h);
+    }
+    if (vp.poc != null) {
+      const y = this.yForPrice(vp.poc, L, range);
+      ctx.strokeStyle = 'rgba(240,185,11,0.9)';
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(L.plotX1 - width, y);
+      ctx.lineTo(L.plotX1, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(240,185,11,0.95)';
+      ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText(`POC ${formatPrice(vp.poc)}`, L.plotX1 - width, y - 3);
+    }
+    ctx.restore();
+  }
+
+  /** Backtest trades: an arrow at each entry and exit, joined by a dotted line coloured by result. */
+  drawBacktest(L, range) {
+    if (!this.backtest) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    for (const tr of this.backtest.trades) {
+      const i1 = tr.entryIndex;
+      const i2 = tr.exitIndex ?? this.candles.length - 1;
+      if (i2 < L.start || i1 >= L.end) continue;
+      const x1 = this.xForIndex(i1, L);
+      const y1 = this.yForPrice(tr.entryPrice, L, range);
+      const x2 = this.xForIndex(i2, L);
+      const y2 = this.yForPrice(tr.exitPrice ?? tr.entryPrice, L, range);
+      const win = (tr.pnl || 0) >= 0;
+      ctx.strokeStyle = win ? 'rgba(38,166,154,0.8)' : 'rgba(239,83,80,0.8)';
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const long = tr.side === 'long';
+      ctx.fillStyle = long ? 'rgba(38,166,154,0.95)' : 'rgba(239,83,80,0.95)';
+      ctx.beginPath();
+      if (long) {
+        ctx.moveTo(x1, y1 + 6);
+        ctx.lineTo(x1 - 4, y1 + 13);
+        ctx.lineTo(x1 + 4, y1 + 13);
+      } else {
+        ctx.moveTo(x1, y1 - 6);
+        ctx.lineTo(x1 - 4, y1 - 13);
+        ctx.lineTo(x1 + 4, y1 - 13);
+      }
+      ctx.fill();
+      if (!tr.open) {
+        ctx.fillStyle = '#c9d4e3';
+        ctx.beginPath();
+        ctx.arc(x2, y2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = win ? 'rgba(38,166,154,0.95)' : 'rgba(239,83,80,0.95)';
+        ctx.fillText(`${tr.pnlPct >= 0 ? '+' : ''}${(tr.pnlPct || 0).toFixed(1)}%`, x2 + 4, y2 - 4);
       }
     }
     ctx.restore();
@@ -3996,6 +5493,77 @@ class Chart {
       const p1 = point(d.p1);
       const p2 = point(d.p2 || d.p1);
 
+      if (d.type === 'position') {
+        const lv = positionLevels(d);
+        const left = Math.min(p1.x, p2.x);
+        const w = Math.max(24, Math.abs(p2.x - p1.x));
+        const yE = p1.y;
+        const yT = this.yForPrice(lv.target, L, range);
+        const yS = this.yForPrice(lv.stop, L, range);
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(38,166,154,0.18)';
+        ctx.fillRect(left, Math.min(yE, yT), w, Math.abs(yT - yE));
+        ctx.fillStyle = 'rgba(239,83,80,0.18)';
+        ctx.fillRect(left, Math.min(yE, yS), w, Math.abs(yS - yE));
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(left, yE);
+        ctx.lineTo(left + w, yE);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(38,166,154,0.95)';
+        ctx.fillText(`target ${formatPrice(lv.target)} (${lv.targetPct >= 0 ? '+' : ''}${lv.targetPct.toFixed(2)}%)`, left + 4, yT + (lv.long ? 12 : -4));
+        ctx.fillStyle = 'rgba(239,83,80,0.95)';
+        ctx.fillText(`stop ${formatPrice(lv.stop)} (${lv.stopPct >= 0 ? '+' : ''}${lv.stopPct.toFixed(2)}%)`, left + 4, yS + (lv.long ? -4 : 12));
+        ctx.fillStyle = '#c9d4e3';
+        ctx.fillText(`${lv.long ? 'long' : 'short'} ${formatPrice(lv.entry)} · R:R ${lv.rr == null ? '-' : lv.rr.toFixed(2)}`, left + 4, yE - 4);
+        if (selected) {
+          ctx.beginPath();
+          ctx.arc(left + w / 2, yS, 4, 0, Math.PI * 2);
+          ctx.fillStyle = '#0b0e11';
+          ctx.fill();
+          ctx.strokeStyle = THEME.selected;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.fillStyle = color;
+        ctx.strokeStyle = color;
+      }
+
+      if (d.type === 'channel') {
+        const off = channelOffset(d);
+        const q1 = { x: p1.x, y: this.yForPrice(d.p1.price + off, L, range) };
+        const q2 = { x: p2.x, y: this.yForPrice((d.p2 || d.p1).price + off, L, range) };
+        ctx.fillStyle = 'rgba(201,212,227,0.07)';
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(q2.x, q2.y);
+        ctx.lineTo(q1.x, q1.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(q1.x, q1.y);
+        ctx.lineTo(q2.x, q2.y);
+        ctx.stroke();
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, (p1.y + q1.y) / 2);
+        ctx.lineTo(p2.x, (p2.y + q2.y) / 2);
+        ctx.stroke();
+        ctx.setLineDash(d.style === 'dashed' ? [6, 4] : d.style === 'dotted' ? [2, 3] : []);
+        if (selected) {
+          ctx.beginPath();
+          ctx.arc((q1.x + q2.x) / 2, (q1.y + q2.y) / 2, 4, 0, Math.PI * 2);
+          ctx.fillStyle = '#0b0e11';
+          ctx.fill();
+          ctx.strokeStyle = THEME.selected;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.strokeStyle = color;
+        }
+        ctx.fillStyle = color;
+      }
+
       if (d.type === 'measure') {
         const up = d.p2.price >= d.p1.price;
         ctx.fillStyle = up ? THEME.measureUp : THEME.measureDown;
@@ -4083,7 +5651,7 @@ class Chart {
         ctx.lineTo(p2.x - head * Math.cos(angle + 0.4), p2.y - head * Math.sin(angle + 0.4));
         ctx.closePath();
         ctx.fill();
-      } else if (d.type !== 'rect' && d.type !== 'fib' && d.type !== 'ellipse') {
+      } else if (d.type !== 'rect' && d.type !== 'fib' && d.type !== 'ellipse' && d.type !== 'position') {
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.lineTo(p2.x, p2.y);
@@ -4196,6 +5764,32 @@ class Chart {
       ctx.fillRect(L.plotX0 + 6, y - 9, w, 16);
       ctx.fillStyle = '#08110f';
       ctx.fillText(label, L.plotX0 + 11, y + 3);
+    }
+
+    // Pending paper orders and the open position's stop loss / take profit.
+    const levels = [];
+    for (const order of (pos && pos.orders) || []) {
+      levels.push({ price: order.price, color: order.side === 'buy' ? 'rgba(38,166,154,0.8)' : 'rgba(239,83,80,0.8)', text: `${order.type} ${order.side} ${formatPrice(order.price)}` });
+    }
+    if (pos && pos.bracket && pos.position) {
+      if (pos.bracket.stopLoss != null) levels.push({ price: pos.bracket.stopLoss, color: 'rgba(239,83,80,0.9)', text: `SL ${formatPrice(pos.bracket.stopLoss)}` });
+      if (pos.bracket.takeProfit != null) levels.push({ price: pos.bracket.takeProfit, color: 'rgba(38,166,154,0.9)', text: `TP ${formatPrice(pos.bracket.takeProfit)}` });
+    }
+    for (const level of levels) {
+      const y = this.yForPrice(level.price, L, range);
+      ctx.strokeStyle = level.color;
+      ctx.setLineDash([2, 4]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(L.plotX0, y);
+      ctx.lineTo(L.plotX1, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const w = ctx.measureText(level.text).width + 10;
+      ctx.fillStyle = level.color;
+      ctx.fillRect(L.plotX1 - w - 6, y - 9, w, 16);
+      ctx.fillStyle = '#08110f';
+      ctx.fillText(level.text, L.plotX1 - w - 1, y + 3);
     }
     ctx.restore();
   }
@@ -4547,7 +6141,7 @@ function formatTime(t, interval, withDate = false, timeZone = null) {
   return withDate ? `${date} ${time}` : time;
 }
 
-return { setChartTheme, buildSeries, drawingPoints, niceTicks, formatPrice, setChartLocale, formatTime, Chart };
+return { setChartTheme, positionLevels, channelOffset, buildSeries, drawingPoints, niceTicks, formatPrice, setChartLocale, formatTime, Chart };
 })();
 
 __m['public/i18n.js'] = (function () {
@@ -4570,6 +6164,8 @@ const STRINGS = {
     tab_indicators: 'Indicators',
     tab_paper: 'Paper',
     tab_trades: 'Trades',
+    tab_backtest: 'Backtest',
+    tab_screener: 'Screener',
     tab_book: 'Book',
     tab_alerts: 'Alerts',
     tab_objects: 'Objects',
@@ -4634,6 +6230,8 @@ const STRINGS = {
     tab_indicators: 'المؤشرات',
     tab_paper: 'الحساب',
     tab_trades: 'العمليات',
+    tab_backtest: 'اختبار رجعي',
+    tab_screener: 'الفرز',
     tab_book: 'العمق',
     tab_alerts: 'التنبيهات',
     tab_objects: 'العناصر',
@@ -4746,6 +6344,7 @@ const serverBackend = {
   ticks: (params) => getJSON(`/api/ticks?${new URLSearchParams({ symbol: params.symbol, pages: String(params.pages || 8) })}`),
   symbols: (query) => getJSON(`/api/symbols?q=${encodeURIComponent(query || '')}`),
   quotes: (symbols) => getJSON(`/api/quotes?symbols=${encodeURIComponent(symbols.join(','))}`),
+  top: (limit = 30) => getJSON(`/api/top?limit=${encodeURIComponent(String(limit))}`),
   security: (params) =>
     getJSON(
       `/api/security?${new URLSearchParams({
@@ -4805,6 +6404,10 @@ const directBackend = {
   async quotes(symbols) {
     const p = await providers();
     return p.getQuotes(symbols);
+  },
+  async top(limit = 30) {
+    const p = await providers();
+    return p.topSymbols(limit);
   },
   async security(params) {
     // Same checks as the server route, run in the page. If a source refuses a
@@ -4890,9 +6493,13 @@ const { INDICATOR_DEFS, computeIndicator, vwap } = __m['public/indicators.js'];
 const { PaperAccount, DEFAULT_BALANCE } = __m['public/paper.js'];
 const { runScript, SCRIPT_EXAMPLES } = __m['public/scripts.js'];
 const { data, dataMode } = __m['public/data.js'];
+const { STRATEGIES, runBacktest, optimize, tradesToCSV, STRATEGY_SCRIPT_EXAMPLE } = __m['public/backtest.js'];
+const { screenMetrics, SCREENS, applyScreen, mapLimit } = __m['public/screener.js'];
 const { applyLanguage, STRINGS, t } = __m['public/i18n.js'];
 // OpenCandle UI: a grid of chart panes, each with its own symbol and timeframe,
 // wired to public market data, indicators, drawing tools, replay and paper trading.
+
+
 
 
 
@@ -4932,6 +6539,8 @@ const TOOLS = [
   { id: 'arrow', icon: '\u27a4', label: 'Arrow', key: 'A', points: 2 },
   { id: 'ellipse', icon: '\u25ef', label: 'Ellipse', key: 'E', points: 2 },
   { id: 'text', icon: 'T', label: 'Text note', key: 'X', points: 1 },
+  { id: 'position', icon: '\u21c5', label: 'Long / short position (risk:reward)', key: 'L', points: 2 },
+  { id: 'channel', icon: '\u2225', label: 'Parallel channel', key: 'C', points: 2 },
   { id: 'brush', icon: '\u270e', label: 'Freehand', key: 'P', points: 'free' },
 ];
 
@@ -5186,6 +6795,7 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
   el.addEventListener('pointerdown', () => setActive(pane), true);
   buildPaneIntervals(pane);
   state.panes.push(pane);
+  pane.chart.showVolumeProfile = Boolean(state.volumeProfile);
   return pane;
 }
 
@@ -5486,6 +7096,7 @@ function persistSettings() {
     layout: state.panes.length,
     chartType: state.chartType,
     sessions: state.sessions,
+    volumeProfile: Boolean(state.volumeProfile),
     timeZone: state.timeZone,
     indicatorConfig: state.indicatorConfig,
     panes: state.panes.map((p) => ({ symbol: p.symbol, interval: p.interval, compares: p.compares.map((c) => ({ symbol: c.symbol, color: c.color })) })),
@@ -5502,6 +7113,7 @@ function loadSettings() {
   }
   if (saved.chartType) state.chartType = saved.chartType;
   if (typeof saved.sessions === 'boolean') state.sessions = saved.sessions;
+  if (typeof saved.volumeProfile === 'boolean') state.volumeProfile = saved.volumeProfile;
   if (saved.timeZone) state.timeZone = saved.timeZone;
   const first = (Array.isArray(saved.panes) && saved.panes[0]) || {};
   return {
@@ -5631,6 +7243,9 @@ async function loadPane(pane) {
     pane.chart.setLabel(body.symbol, pane.interval);
     pane.chart.setChartType(state.chartType);
     pane.chart.setData(pane.candles);
+    // A backtest belongs to the candles it ran on.
+    pane.chart.setBacktest(null);
+    if (pane === activePane()) clearBacktestView();
     pane.els.symbol.textContent = `${body.symbol} ${pane.interval}`;
     loadDrawings(pane);
     recomputeIndicators(pane);
@@ -5715,6 +7330,7 @@ function openStream(pane) {
         if (pane.chart.upsertCandle(candle)) {
           pane.candles = pane.chart.candles;
           recomputeIndicators(pane);
+          processPaperOrders(pane, candle);
           updatePaneQuote(pane);
           if (pane === activePane()) {
             updateHeaderQuote();
@@ -5816,6 +7432,8 @@ const DRAWING_LABELS = {
   ellipse: 'Ellipse',
   text: 'Text note',
   brush: 'Freehand',
+  position: 'Position',
+  channel: 'Channel',
 };
 
 function renderObjectList(pane = activePane()) {
@@ -5982,11 +7600,15 @@ function onPointerMove(pane, event) {
     else if (d.type === 'brush') {
       const dt = time - drag.start.points[0].t;
       d.points = drag.start.points.map((pt) => ({ t: pt.t + dt, price: pt.price + deltaPrice }));
-    } else if (drag.handle === 0) d.p1 = { t: time, price: p.price };
+    } else if (drag.handle === 2 && d.type === 'position') d.stop = p.price;
+    else if (drag.handle === 2 && d.type === 'channel') d.offset = p.price - (d.p1.price + d.p2.price) / 2;
+    else if (drag.handle === 0) d.p1 = { t: time, price: p.price };
     else if (drag.handle === 1) d.p2 = { t: time, price: p.price };
     else {
       d.p1 = { t: drag.start.p1.t, price: drag.start.p1.price + deltaPrice };
       d.p2 = { t: drag.start.p2.t, price: drag.start.p2.price + deltaPrice };
+      // A position's stop is an absolute price: it moves with the box.
+      if (d.type === 'position' && Number.isFinite(drag.start.stop)) d.stop = drag.start.stop + deltaPrice;
     }
   } else if (drag && drag.kind === 'pan' && drag.pane === pane) {
     const L = pane.chart.layout();
@@ -6116,9 +7738,12 @@ function stepReplay(delta) {
     state.replay.timer = null;
     $('#replay-play').textContent = '\u25b6 Play';
   }
+  const before = state.replay.index;
   state.replay.index = next;
   pane.chart.setReplay(next);
   recomputeIndicators(pane);
+  // Each bar the replay reveals is a bar that can fill pending orders and brackets.
+  for (let i = before + 1; i <= next; i++) processPaperOrders(pane, pane.candles[i]);
   updateReplayStatus();
   // The pane header quote has to move with the replay bar, or it sits there
   // showing the live close while the chart is 100 bars back.
@@ -6197,6 +7822,9 @@ function applyTick() {
   }
   state.replay.index = pane.chart.candles.length - 1;
   pane.chart.setReplay(state.replay.index);
+  const forming = pane.chart.candles[state.replay.index];
+  // A tick is a one-price bar: test pending orders against the trade price itself.
+  processPaperOrders(pane, { t: tick.t, o: tick.price, h: tick.price, l: tick.price, c: tick.price, v: tick.qty }, forming && forming.t);
   updatePaneQuote(pane);
   updateHeaderQuote();
   updatePaperPanel();
@@ -6267,7 +7895,7 @@ function currentAccount() {
 
 function syncPosition(pane) {
   const acct = accountFor(pane.symbol);
-  pane.chart.setPosition({ position: acct.position, avgEntry: acct.avgEntry });
+  pane.chart.setPosition({ position: acct.position, avgEntry: acct.avgEntry, orders: acct.orders || [], bracket: acct.bracket || null });
   pane.chart.setTrades(acct.trades);
 }
 
@@ -6332,37 +7960,156 @@ function renderTradeLog() {
     .join('');
 }
 
+const numberOrNull = (sel) => {
+  const raw = $(sel).value.trim();
+  if (raw === '') return null;
+  const v = Number(raw);
+  return Number.isFinite(v) && v > 0 ? v : NaN;
+};
+
+/** Time to stamp on an order or a fill: the replay bar while replaying, the wall clock otherwise. */
+function orderTime(pane) {
+  return state.replay.active && state.replay.index != null && pane.candles[state.replay.index] ? pane.candles[state.replay.index].t : Date.now();
+}
+
 function placeOrder(side) {
   const mark = currentMark();
   if (mark == null) {
     setStatus('no price yet', 'error');
     return;
   }
-  const symbol = activePane().symbol;
+  const pane = activePane();
+  const symbol = pane.symbol;
   const acct = currentAccount();
-  const input = $('#order-qty');
-  let qty = Number(input.value);
-  if (!Number.isFinite(qty) || qty <= 0) {
-    qty = side === 'buy' ? acct.maxBuyable(mark) : Math.abs(acct.position);
-  }
-  if (!(qty > 0)) {
-    setStatus(side === 'sell' ? 'nothing to sell' : 'no cash left', 'error');
+  const type = $('#order-type').value;
+  const stopLoss = numberOrNull('#order-sl');
+  const takeProfit = numberOrNull('#order-tp');
+  if (Number.isNaN(stopLoss) || Number.isNaN(takeProfit)) {
+    setStatus('stop loss and take profit must be positive prices', 'error');
     return;
   }
+  const input = $('#order-qty');
   try {
-    const pane = activePane();
-    const trade = acct.marketOrder({
-      side,
-      qty,
-      price: mark,
-      time: state.replay.active ? pane.candles[state.replay.index].t : Date.now(),
-      note: state.replay.active ? `replay bar ${state.replay.index + 1}` : 'live',
-    });
+    if (type === 'market') {
+      let qty = Number(input.value);
+      if (!Number.isFinite(qty) || qty <= 0) qty = side === 'buy' ? acct.maxBuyable(mark) : Math.abs(acct.position);
+      if (!(qty > 0)) {
+        setStatus(side === 'sell' ? 'nothing to sell' : 'no cash left', 'error');
+        return;
+      }
+      const trade = acct.marketOrder({
+        side,
+        qty,
+        price: mark,
+        time: orderTime(pane),
+        note: state.replay.active ? `replay bar ${state.replay.index + 1}` : 'live',
+      });
+      // A market order with SL / TP attaches them to the position it leaves behind.
+      if ((stopLoss != null || takeProfit != null) && acct.position !== 0) {
+        acct.setBracket({ stopLoss, takeProfit, mark, time: orderTime(pane) });
+      }
+      setStatus(`${trade.side} ${qtyText(trade.qty)} @ ${formatPrice(trade.price)}`);
+    } else {
+      const price = numberOrNull('#order-price');
+      if (!(price > 0)) {
+        setStatus(`a ${type} order needs a price`, 'error');
+        return;
+      }
+      let qty = Number(input.value);
+      if (!Number.isFinite(qty) || qty <= 0) qty = side === 'buy' ? acct.maxBuyable(price) : Math.abs(acct.position);
+      if (!(qty > 0)) {
+        setStatus('enter a quantity', 'error');
+        return;
+      }
+      const order = acct.placeOrder({
+        type,
+        side,
+        qty,
+        price,
+        stopLoss,
+        takeProfit,
+        mark,
+        time: orderTime(pane),
+        note: state.replay.active ? `replay bar ${state.replay.index + 1}` : 'live',
+      });
+      setStatus(`${order.type} ${order.side} ${qtyText(order.qty)} @ ${formatPrice(order.price)} placed`);
+    }
     input.value = '';
     persistAccount(symbol);
     updatePaperPanel();
     renderTradeLog();
-    setStatus(`${trade.side} ${qtyText(trade.qty)} @ ${formatPrice(trade.price)}`);
+    renderOrders();
+  } catch (err) {
+    setStatus(err.message, 'error');
+  }
+}
+
+/** Feed one bar to the pane's paper account, so pending orders and brackets can fill. */
+function processPaperOrders(pane, candle, barTime = null) {
+  if (!candle) return;
+  const acct = accountFor(pane.symbol);
+  if (!(acct.orders && acct.orders.length) && !acct.bracket) return;
+  const events = acct.processCandle(candle, barTime != null ? { time: barTime } : {});
+  if (!events.length) return;
+  persistAccount(pane.symbol);
+  for (const event of events) {
+    const what = event.kind === 'stop' ? 'stop loss' : event.kind === 'target' ? 'take profit' : event.kind === 'rejected' ? 'order rejected' : 'order filled';
+    const detail = event.trade ? `${event.trade.side} ${qtyText(event.trade.qty)} @ ${formatPrice(event.trade.price)}` : event.reason || '';
+    showToast(`<strong>${esc(pane.symbol)} ${esc(what)}</strong> ${esc(detail)}`);
+  }
+  if (pane === activePane()) {
+    updatePaperPanel();
+    renderTradeLog();
+    renderOrders();
+  } else syncPosition(pane);
+}
+
+function renderOrders() {
+  const wrap = $('#order-list');
+  if (!wrap) return;
+  const acct = currentAccount();
+  const rows = [];
+  if (acct.bracket && acct.position) {
+    const b = acct.bracket;
+    rows.push(`<div class="order-row"><span>bracket</span><span>${b.stopLoss != null ? `SL ${esc(formatPrice(b.stopLoss))}` : ''} ${b.takeProfit != null ? `TP ${esc(formatPrice(b.takeProfit))}` : ''}</span><button data-clear-bracket="1" title="Remove stop loss and take profit">x</button></div>`);
+  }
+  for (const order of acct.orders || []) {
+    const extras = [order.stopLoss != null && `SL ${formatPrice(order.stopLoss)}`, order.takeProfit != null && `TP ${formatPrice(order.takeProfit)}`].filter(Boolean).join(' ');
+    rows.push(`<div class="order-row"><span class="side ${esc(order.side)}">${esc(order.type)} ${esc(order.side)}</span><span>${esc(qtyText(order.qty))} @ ${esc(formatPrice(order.price))} ${esc(extras)}</span><button data-cancel-order="${esc(order.id)}" title="Cancel">x</button></div>`);
+  }
+  wrap.innerHTML = rows.length ? rows.join('') : '<p class="empty">No pending orders.</p>';
+  for (const button of wrap.querySelectorAll('[data-cancel-order]')) {
+    button.addEventListener('click', () => {
+      currentAccount().cancelOrder(Number(button.dataset.cancelOrder));
+      persistAccount(activePane().symbol);
+      renderOrders();
+      updatePaperPanel();
+    });
+  }
+  for (const button of wrap.querySelectorAll('[data-clear-bracket]')) {
+    button.addEventListener('click', () => {
+      currentAccount().clearBracket();
+      persistAccount(activePane().symbol);
+      renderOrders();
+      updatePaperPanel();
+    });
+  }
+}
+
+function setBracketFromInputs() {
+  const acct = currentAccount();
+  const stopLoss = numberOrNull('#order-sl');
+  const takeProfit = numberOrNull('#order-tp');
+  if (Number.isNaN(stopLoss) || Number.isNaN(takeProfit) || (stopLoss == null && takeProfit == null)) {
+    setStatus('enter a stop loss and/or take profit price first', 'error');
+    return;
+  }
+  try {
+    acct.setBracket({ stopLoss, takeProfit, mark: currentMark(), time: orderTime(activePane()) });
+    persistAccount(activePane().symbol);
+    renderOrders();
+    updatePaperPanel();
+    setStatus('stop loss / take profit set');
   } catch (err) {
     setStatus(err.message, 'error');
   }
@@ -6792,6 +8539,7 @@ function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
 function refreshPanels() {
   updatePaperPanel();
   renderTradeLog();
+  renderOrders();
   renderAlerts();
   if (state.bookVisible) refreshBook();
 }
@@ -6964,6 +8712,352 @@ function exportDrawings() {
   setStatus(`exported ${count} drawings`);
 }
 
+// --- strategy backtest ------------------------------------------------------
+
+const bt = { last: null };
+
+function buildBacktestUI() {
+  const select = $('#bt-strategy');
+  select.innerHTML =
+    Object.entries(STRATEGIES).map(([id, def]) => `<option value="${esc(id)}">${esc(def.label)}</option>`).join('') +
+    '<option value="script">custom script</option>';
+  $('#bt-script').value = STRATEGY_SCRIPT_EXAMPLE;
+  select.addEventListener('change', renderBacktestParams);
+  renderBacktestParams();
+}
+
+function renderBacktestParams() {
+  const id = $('#bt-strategy').value;
+  const def = STRATEGIES[id];
+  $('#bt-script').hidden = id !== 'script';
+  $('#bt-optimize').disabled = id === 'script';
+  const wrap = $('#bt-params');
+  if (!def) {
+    wrap.innerHTML = '';
+    return;
+  }
+  wrap.innerHTML = def.params
+    .map((param) => {
+      const value = def.defaults[param.key];
+      if (Array.isArray(param.options)) {
+        return `<label>${esc(param.label)} <select data-bt-param="${esc(param.key)}">${param.options
+          .map((o) => `<option value="${esc(o)}" ${o === value ? 'selected' : ''}>${esc(o)}</option>`)
+          .join('')}</select></label>`;
+      }
+      return `<label>${esc(param.label)} <input type="number" data-bt-param="${esc(param.key)}" value="${esc(value)}" min="${esc(param.min)}" max="${esc(param.max)}" step="${esc(param.step || 1)}" /></label>`;
+    })
+    .join('');
+}
+
+function backtestOptions() {
+  const id = $('#bt-strategy').value;
+  const params = {};
+  for (const input of $$('#bt-params [data-bt-param]')) {
+    params[input.dataset.btParam] = input.tagName === 'SELECT' ? input.value : Number(input.value);
+  }
+  const pct = (sel) => {
+    const v = Number($(sel).value);
+    return $(sel).value.trim() !== '' && v > 0 ? v : null;
+  };
+  return {
+    strategy: id === 'script' ? 'maCross' : id,
+    script: id === 'script' ? $('#bt-script').value : null,
+    params,
+    capital: Number($('#bt-capital').value) || 10000,
+    feeRate: Math.max(0, Number($('#bt-fee').value) || 0) / 100,
+    slippage: Math.max(0, Number($('#bt-slip').value) || 0) / 100,
+    sizePct: Math.min(100, Math.max(1, Number($('#bt-size').value) || 100)),
+    allowShort: $('#bt-short').checked,
+    stopLossPct: pct('#bt-sl'),
+    takeProfitPct: pct('#bt-tp'),
+  };
+}
+
+function clearBacktestView() {
+  bt.last = null;
+  const results = $('#bt-results');
+  if (results) results.innerHTML = '';
+  const error = $('#bt-error');
+  if (error) error.textContent = '';
+}
+
+const pctText = (v, dp = 2) => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v.toFixed(dp)}%` : '-');
+const signedClass = (v) => (Number.isFinite(v) ? (v >= 0 ? 'up' : 'down') : '');
+
+function runBacktestNow() {
+  const pane = activePane();
+  const candles = knownCandles(pane);
+  const result = runBacktest(candles, backtestOptions());
+  if (!result.ok) {
+    $('#bt-error').textContent = result.error;
+    return;
+  }
+  $('#bt-error').textContent = '';
+  bt.last = result;
+  pane.chart.setBacktest(result);
+  $('#bt-symbol').textContent = `${pane.symbol} ${pane.interval}`;
+  renderBacktestResult(pane, result, candles);
+  scheduleDraw();
+}
+
+function renderBacktestResult(pane, result, candles) {
+  const st = result.stats;
+  const cell = (label, value, cls = '') => `<div><span>${esc(label)}</span><b class="${cls}">${esc(value)}</b></div>`;
+  const first = candles[0];
+  const last = candles[candles.length - 1];
+  const tradeRows = [...result.trades]
+    .reverse()
+    .slice(0, 60)
+    .map(
+      (tr) => `<tr>
+        <td>${esc(tr.side)}${tr.open ? ' (open)' : ''}</td>
+        <td>${esc(formatTime(tr.entryTime, pane.interval, true))}</td>
+        <td>${esc(formatPrice(tr.entryPrice))}</td>
+        <td>${esc(tr.exitPrice == null ? '-' : formatPrice(tr.exitPrice))}</td>
+        <td class="${signedClass(tr.pnlPct)}">${esc(pctText(tr.pnlPct))}</td>
+        <td>${esc(tr.reason)}</td>
+      </tr>`,
+    )
+    .join('');
+  const pf = st.profitFactor == null ? (st.wins ? 'no losses' : '-') : Number.isFinite(st.profitFactor) ? st.profitFactor.toFixed(2) : '-';
+  $('#bt-results').innerHTML = `
+    <p class="hint">${esc(pane.symbol)} ${esc(pane.interval)} · ${candles.length} bars · ${esc(formatTime(first.t, pane.interval, true))} to ${esc(formatTime(last.t, pane.interval, true))}</p>
+    <canvas class="bt-equity" id="bt-equity" width="600" height="140"></canvas>
+    <div class="bt-stats">
+      ${cell('Net profit', pctText(st.netProfitPct), signedClass(st.netProfitPct))}
+      ${cell('Buy & hold', pctText(st.buyHoldPct), signedClass(st.buyHoldPct))}
+      ${cell('Max drawdown', Number.isFinite(st.maxDrawdownPct) ? `-${st.maxDrawdownPct.toFixed(2)}%` : '-', 'down')}
+      ${cell('Closed trades', String(st.trades))}
+      ${cell('Win rate', Number.isFinite(st.winRate) ? `${st.winRate.toFixed(1)}%` : '-')}
+      ${cell('Profit factor', pf)}
+      ${cell('Avg trade', pctText(st.avgTradePct), signedClass(st.avgTradePct))}
+      ${cell('Sharpe', Number.isFinite(st.sharpe) ? st.sharpe.toFixed(2) : '-')}
+      ${cell('Exposure', Number.isFinite(st.exposurePct) ? `${st.exposurePct.toFixed(0)}%` : '-')}
+      ${cell('Fees paid', money(st.feesPaid))}
+      ${cell('Final equity', money(st.finalEquity))}
+      ${cell('Largest loss', pctText(st.largestLossPct), signedClass(st.largestLossPct))}
+    </div>
+    <div class="script-actions"><button id="bt-export">Export trades (CSV)</button></div>
+    <div class="bt-trades"><table><thead><tr><th>side</th><th>entry</th><th>in</th><th>out</th><th>P&amp;L</th><th>exit</th></tr></thead><tbody>${
+      tradeRows || '<tr><td colspan="6">No trades on this history.</td></tr>'
+    }</tbody></table></div>`;
+  $('#bt-export').addEventListener('click', () => {
+    downloadFile(`opencandle-${pane.symbol}-${pane.interval}-backtest.csv`, 'text/csv', tradesToCSV(result.trades));
+  });
+  drawEquityCurve($('#bt-equity'), result.equity, candles);
+}
+
+/** A small equity curve against buy & hold, both starting from the same capital. */
+function drawEquityCurve(canvas, equity, candles) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  const values = equity.filter((v) => Number.isFinite(v));
+  if (values.length < 2 || !candles.length || !candles[0].c) return;
+  const start = values[0];
+  const hold = candles.map((c) => (start * c.c) / candles[0].c);
+  const all = [...values, ...hold];
+  const min = Math.min(...all);
+  const max = Math.max(...all);
+  const y = (v) => h - 6 - ((v - min) / (max - min || 1)) * (h - 30);
+  const x = (i) => (i / Math.max(1, equity.length - 1)) * w;
+  const line = (series, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let started = false;
+    series.forEach((v, i) => {
+      if (!Number.isFinite(v)) return;
+      if (!started) {
+        ctx.moveTo(x(i), y(v));
+        started = true;
+      } else ctx.lineTo(x(i), y(v));
+    });
+    ctx.stroke();
+  };
+  ctx.strokeStyle = 'rgba(127,127,127,0.35)';
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(0, y(start));
+  ctx.lineTo(w, y(start));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  line(hold, 'rgba(139,151,168,0.7)');
+  line(equity, '#f0b90b');
+  ctx.font = '20px ui-monospace, monospace';
+  ctx.fillStyle = '#f0b90b';
+  ctx.fillText('strategy', 8, 20);
+  ctx.fillStyle = 'rgba(139,151,168,0.9)';
+  ctx.fillText('buy & hold', 130, 20);
+}
+
+/** Grid search over the first two numeric parameters, around their current values. */
+function runOptimizeNow() {
+  const pane = activePane();
+  const options = backtestOptions();
+  const def = options.script ? null : STRATEGIES[options.strategy];
+  if (!def) return;
+  const numeric = def.params.filter((param) => !Array.isArray(param.options)).slice(0, 2);
+  const grid = {};
+  for (const param of numeric) {
+    const base = Number(options.params[param.key]) || def.defaults[param.key];
+    const integer = !param.step || param.step >= 1;
+    const values = [0.5, 0.75, 1, 1.25, 1.5, 2]
+      .map((f) => base * f)
+      .map((v) => (integer ? Math.round(v) : Number(v.toFixed(2))))
+      .map((v) => Math.min(param.max ?? v, Math.max(param.min ?? v, v)));
+    grid[param.key] = [...new Set(values)];
+  }
+  const { script, params, ...rest } = options;
+  void script;
+  const fixed = { ...params };
+  for (const key of Object.keys(grid)) delete fixed[key];
+  const candles = knownCandles(pane);
+  const out = optimize(candles, { ...rest, params: fixed, grid });
+  if (!out.ok) {
+    $('#bt-error').textContent = out.error;
+    return;
+  }
+  $('#bt-error').textContent = '';
+  const keys = Object.keys(grid);
+  const rows = out.results
+    .slice(0, 12)
+    .map(
+      (r, i) => `<tr data-opt="${i}">${keys.map((k) => `<td>${esc(r.params[k])}</td>`).join('')}
+        <td class="${signedClass(r.stats.netProfitPct)}">${esc(pctText(r.stats.netProfitPct))}</td>
+        <td>${esc(Number.isFinite(r.stats.maxDrawdownPct) ? `-${r.stats.maxDrawdownPct.toFixed(1)}%` : '-')}</td>
+        <td>${esc(String(r.stats.trades))}</td></tr>`,
+    )
+    .join('');
+  $('#bt-results').innerHTML = `<p class="hint">${out.results.length} combinations on ${candles.length} bars of ${esc(pane.symbol)} ${esc(pane.interval)}. The best result on past data is often overfitted, so check it on another symbol or timeframe before trusting it. Click a row to run it.</p>
+    <div class="bt-opt"><table><thead><tr>${keys.map((k) => `<th>${esc(k)}</th>`).join('')}<th>net</th><th>max DD</th><th>trades</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  for (const row of $$('#bt-results tr[data-opt]')) {
+    row.addEventListener('click', () => {
+      const chosen = out.results[Number(row.dataset.opt)];
+      for (const [key, value] of Object.entries(chosen.params)) {
+        const input = $(`#bt-params [data-bt-param="${key}"]`);
+        if (input) input.value = value;
+      }
+      runBacktestNow();
+    });
+  }
+}
+
+// --- screener -----------------------------------------------------------------
+
+const screener = { rows: [], sortKey: 'changePct', descending: true, running: false, interval: null };
+
+const SCREEN_COLUMNS = [
+  ['symbol', 'symbol'],
+  ['price', 'price'],
+  ['changePct', 'chg'],
+  ['rsi', 'RSI'],
+  ['volumeRatio', 'vol x'],
+  ['atrPct', 'ATR %'],
+  ['trend', 'trend'],
+];
+
+function buildScreenerUI() {
+  $('#sc-screen').innerHTML = Object.entries(SCREENS)
+    .map(([id, def]) => `<option value="${esc(id)}">${esc(def.label)}</option>`)
+    .join('');
+  $('#sc-screen').addEventListener('change', renderScreener);
+}
+
+async function runScreener() {
+  if (screener.running) return;
+  screener.running = true;
+  const status = $('#sc-status');
+  const interval = $('#sc-interval').value;
+  try {
+    let symbols;
+    let note = '';
+    if ($('#sc-universe').value === 'watch') symbols = [...state.watchlist];
+    else {
+      status.textContent = 'finding the most traded pairs...';
+      const top = await data.top(30);
+      symbols = (top.symbols || []).map((row) => row.symbol);
+      if (top.fallback) note = ' (the volume ranking did not answer, so this is a fixed list of large pairs)';
+    }
+    if (!symbols.length) {
+      status.textContent = 'no symbols to scan';
+      return;
+    }
+    let done = 0;
+    const results = await mapLimit(symbols, 4, async (symbol) => {
+      const body = await data.candles({ symbol, interval, limit: 300 });
+      done += 1;
+      status.textContent = `scanned ${done} / ${symbols.length}`;
+      return { symbol, metrics: screenMetrics(body.candles) };
+    });
+    screener.rows = results.filter((row) => row && row.metrics);
+    screener.interval = interval;
+    const failed = symbols.length - screener.rows.length;
+    status.textContent = `${screener.rows.length} scanned on ${interval}${failed ? `, ${failed} did not load` : ''}${note}`;
+    renderScreener();
+  } catch (err) {
+    status.textContent = err.message;
+  } finally {
+    screener.running = false;
+  }
+}
+
+function renderScreener() {
+  const wrap = $('#sc-results');
+  if (!screener.rows.length) {
+    wrap.innerHTML = '';
+    return;
+  }
+  const bySymbol = screener.sortKey === 'symbol';
+  const rows = applyScreen(screener.rows, $('#sc-screen').value, bySymbol ? 'changePct' : screener.sortKey, screener.descending);
+  if (bySymbol) rows.sort((a, b) => (screener.descending ? b.symbol.localeCompare(a.symbol) : a.symbol.localeCompare(b.symbol)));
+  const fmt = (key, m) => {
+    const v = m[key];
+    if (key === 'price') return formatPrice(v);
+    if (key === 'changePct') return pctText(v);
+    if (key === 'rsi') return Number.isFinite(v) ? v.toFixed(1) : '-';
+    if (key === 'volumeRatio') return Number.isFinite(v) ? `${v.toFixed(2)}x` : '-';
+    if (key === 'atrPct') return Number.isFinite(v) ? `${v.toFixed(2)}%` : '-';
+    return v == null ? '-' : String(v);
+  };
+  const cls = (key, m) => (key === 'changePct' ? signedClass(m.changePct) : key === 'trend' ? (m.trend === 'up' ? 'up' : m.trend === 'down' ? 'down' : '') : '');
+  const head = SCREEN_COLUMNS.map(
+    ([key, label]) => `<th data-sort="${esc(key)}">${esc(label)}${screener.sortKey === key ? (screener.descending ? ' \u25be' : ' \u25b4') : ''}</th>`,
+  ).join('');
+  const body =
+    rows
+      .map(
+        (row) =>
+          `<tr data-symbol="${esc(row.symbol)}">${SCREEN_COLUMNS.map(([key]) =>
+            key === 'symbol' ? `<td>${esc(row.symbol)}</td>` : `<td class="${cls(key, row.metrics)}">${esc(fmt(key, row.metrics))}</td>`,
+          ).join('')}</tr>`,
+      )
+      .join('') || `<tr><td colspan="${SCREEN_COLUMNS.length}">Nothing matches this filter right now.</td></tr>`;
+  wrap.innerHTML = `<table class="sc-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  for (const th of wrap.querySelectorAll('th[data-sort]')) {
+    th.addEventListener('click', () => {
+      if (screener.sortKey === th.dataset.sort) screener.descending = !screener.descending;
+      else {
+        screener.sortKey = th.dataset.sort;
+        screener.descending = th.dataset.sort !== 'symbol';
+      }
+      renderScreener();
+    });
+  }
+  for (const tr of wrap.querySelectorAll('tbody tr[data-symbol]')) {
+    tr.addEventListener('click', () => {
+      const pane = activePane();
+      pane.symbol = tr.dataset.symbol;
+      if (screener.interval) pane.interval = screener.interval;
+      syncHeader();
+      persistSettings();
+      loadPane(pane);
+    });
+  }
+}
+
 // --- wiring ----------------------------------------------------------------
 
 function buildIntervalButtons() {
@@ -7000,6 +9094,7 @@ for (const button of $$('#tabs button')) {
     setWatchVisible(button.dataset.panel === 'watch');
     if (button.dataset.panel === 'indicators') renderCompareList();
     if (button.dataset.panel === 'objects') renderObjectList();
+    if (button.dataset.panel === 'backtest') $('#bt-symbol').textContent = `${activePane().symbol} ${activePane().interval}`;
     if (button.dataset.panel === 'security' && !activePane().loading) loadSecurity(activePane());
   });
 }
@@ -7237,6 +9332,28 @@ $('#tick-play').addEventListener('click', () => {
 });
 
 $('#buy').addEventListener('click', () => placeOrder('buy'));
+$('#order-type').addEventListener('change', () => {
+  const market = $('#order-type').value === 'market';
+  $('#order-price').hidden = market;
+  if (!market && currentMark() != null) $('#order-price').placeholder = `price (now ${formatPrice(currentMark())})`;
+});
+$('#set-bracket').addEventListener('click', setBracketFromInputs);
+$('#bt-run').addEventListener('click', runBacktestNow);
+$('#bt-optimize').addEventListener('click', runOptimizeNow);
+$('#bt-clear').addEventListener('click', () => {
+  activePane().chart.setBacktest(null);
+  clearBacktestView();
+  scheduleDraw();
+});
+$('#sc-run').addEventListener('click', runScreener);
+$('#vp-toggle').addEventListener('click', () => {
+  state.volumeProfile = !state.volumeProfile;
+  $('#vp-toggle').classList.toggle('active', state.volumeProfile);
+  for (const pane of state.panes) pane.chart.showVolumeProfile = state.volumeProfile;
+  persistSettings();
+  scheduleDraw();
+});
+
 $('#sell').addEventListener('click', () => placeOrder('sell'));
 for (const button of $$('.order .quick button')) {
   button.addEventListener('click', () => {
@@ -7317,6 +9434,8 @@ applyLang(readJSON(PREF_KEYS.lang, 'en'));
 const saved = loadSettings();
 state.scripts = readJSON('opencandle.scripts', []).filter((s) => s && s.id && s.name && s.source);
 buildScriptUI();
+buildBacktestUI();
+buildScreenerUI();
 buildToolRail();
 fillAlertIndicators();
 renderAlertLog();
@@ -7324,6 +9443,7 @@ buildIndicatorUI();
 buildIntervalButtons();
 $('#chart-type').value = state.chartType;
 $('#sessions-toggle').classList.toggle('active', state.sessions);
+$('#vp-toggle').classList.toggle('active', Boolean(state.volumeProfile));
 $('#tz-select').value = state.timeZone;
 
 const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4) : [{ symbol: saved.symbol, interval: saved.interval }];

@@ -42,13 +42,17 @@ Fetched on 22 December 2026 from each project's own page. A blank in the source 
 | Install | `npm start`, or open one HTML file | Docker, or Python 3.11+ and Node 20+, an installer that creates secrets and an admin login | Python 3.12+, Docker recommended | Windows .exe only | Account in the browser |
 | Paper trading | Yes, per symbol, 0.1% fee | Yes, with slippage and cost analysis | Dry-run of a bot strategy | Not described | Not described on the pricing page |
 | Bar replay | Yes, bar and tick, future hidden | Listed, no detail | Not described | Not described | 6 months of 1-minute data on Essential ($12.95/mo), 1 year on Plus; tick replay 7 days, Ultimate only |
+| Strategy backtest | Yes, 6 built-in strategies or a script, optimizer, next-bar-open fills | Yes | Yes, its core job (Python strategies) | Not described | Yes, strategies written in Pine Script, with a report of metrics and trades [8] |
+| Limit / stop orders, SL / TP | Yes, in paper trading and replay | Paper orders with risk limits | Not described for dry-run | Not described | Strategy orders on the chart; paper trading not described on the fetched pages |
+| Screener | Yes, top 30 pairs or watchlist, 10 filters | Yes, broader, equities | Not described | Not described | Not described on the fetched pages |
 | Token contract checks next to the chart | Yes (DexScreener, GoPlus, honeypot.is) | No (filings analysis instead) | No | No | No |
 | Needs a key or account to start | No | No, optional keys add data | Exchange config for live trading | Exchange key for depth or orders | Yes |
 
 What this means in practice: OpenTerminalUI is the closest open-source rival and goes further on equities,
 screening and backtesting, but it is a multi-service install with an admin login. Freqtrade is for running
 bots, not for reading a chart by hand. OpenCandle's lane is the one nobody else covers: zero install, zero
-dependencies, bar and tick replay for free, and the contract behind the ticker checked in the same window.
+dependencies, bar and tick replay, a backtester and a screener for free, and the contract behind the ticker
+checked in the same window.
 
 ## Sources
 
@@ -66,3 +70,5 @@ dependencies, bar and tick replay for free, and the contract behind the ticker c
    https://github.com/cu3j3n18/OpenCharts
 7. TradingView, "How much data is available for Bar Replay?" and pricing page (Essential $12.95/mo billed annually,
    1 chart per tab on Basic): https://www.tradingview.com/support/solutions/43000692816 and https://www.tradingview.com/pricing/
+8. TradingView, "What are strategies, backtesting and forward testing?" ("Strategies are specific scripts, written in Pine Script language", Strategy Report with Metrics and List of Trades):
+   https://www.tradingview.com/support/solutions/43000562362-what-are-strategies-backtesting-and-forward-testing/

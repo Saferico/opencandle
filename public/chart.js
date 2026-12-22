@@ -37,7 +37,39 @@ export function setChartTheme(mode) {
   Object.assign(THEME, mode === 'light' ? LIGHT_THEME : DARK_THEME);
 }
 
+import { volumeProfile } from './indicators.js';
+
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+
+/**
+ * Levels of a risk/reward (position) drawing: p1 is the entry, p2 the target and
+ * the right edge, `stop` an absolute price (defaults to a 1:1 mirror of the target).
+ * A target above the entry is a long, below it a short.
+ */
+export function positionLevels(d) {
+  const entry = d.p1.price;
+  const target = (d.p2 || d.p1).price;
+  const stop = Number.isFinite(d.stop) ? d.stop : entry - (target - entry);
+  const long = target >= entry;
+  const reward = Math.abs(target - entry);
+  const risk = Math.abs(entry - stop);
+  return {
+    entry,
+    target,
+    stop,
+    long,
+    rr: risk > 0 ? reward / risk : null,
+    targetPct: entry ? ((target - entry) / entry) * 100 : 0,
+    stopPct: entry ? ((stop - entry) / entry) * 100 : 0,
+  };
+}
+
+/** Price offset of a parallel channel's second line from its base line p1-p2. */
+export function channelOffset(d) {
+  if (Number.isFinite(d.offset)) return d.offset;
+  const span = Math.abs((d.p2 || d.p1).price - d.p1.price);
+  return span ? span * 0.5 : Math.abs(d.p1.price) * 0.02 || 1;
+}
 
 const AXIS_RIGHT = 68;
 const AXIS_BOTTOM = 22;
@@ -118,6 +150,11 @@ export class Chart {
 
   setAlerts(list) {
     this.alerts = Array.isArray(list) ? list : [];
+  }
+
+  /** Backtest result to mark on the chart: entries, exits and the line between them. */
+  setBacktest(result) {
+    this.backtest = result && Array.isArray(result.trades) ? result : null;
   }
 
   setPosition(pos) {
@@ -374,6 +411,30 @@ export class Chart {
         if (Math.abs(x - p1.x) <= 60 && Math.abs(y - p1.y) <= 14) return { drawing: d, handle: null };
         continue;
       }
+      if (d.type === 'position') {
+        const lv = positionLevels(d);
+        const left = Math.min(p1.x, p2.x);
+        const w = Math.max(24, Math.abs(p2.x - p1.x));
+        const yS = this.yForPrice(lv.stop, L, range);
+        const yT = this.yForPrice(lv.target, L, range);
+        if (Math.hypot(left + w / 2 - x, yS - y) <= near) return { drawing: d, handle: 2 };
+        if (Math.hypot(p1.x - x, p1.y - y) <= near) return { drawing: d, handle: 0 };
+        if (Math.hypot(p2.x - x, yT - y) <= near) return { drawing: d, handle: 1 };
+        const top = Math.min(yS, yT, p1.y);
+        const bottom = Math.max(yS, yT, p1.y);
+        if (x >= left - near && x <= left + w + near && y >= top - near && y <= bottom + near) return { drawing: d, handle: null };
+        continue;
+      }
+      if (d.type === 'channel') {
+        const off = channelOffset(d);
+        const q1 = { x: p1.x, y: this.yForPrice(d.p1.price + off, L, range) };
+        const q2 = { x: p2.x, y: this.yForPrice(d.p2.price + off, L, range) };
+        if (Math.hypot((q1.x + q2.x) / 2 - x, (q1.y + q2.y) / 2 - y) <= near) return { drawing: d, handle: 2 };
+        if (Math.hypot(p1.x - x, p1.y - y) <= near) return { drawing: d, handle: 0 };
+        if (Math.hypot(p2.x - x, p2.y - y) <= near) return { drawing: d, handle: 1 };
+        if (distanceToSegment(x, y, p1, p2) <= near || distanceToSegment(x, y, q1, q2) <= near) return { drawing: d, handle: null };
+        continue;
+      }
       if (d.type === 'ellipse') {
         const cx = (p1.x + p2.x) / 2;
         const cy = (p1.y + p2.y) / 2;
@@ -440,6 +501,7 @@ export class Chart {
     this.drawOverlays(L, range);
     this.drawCompares(L, range);
     this.drawSubPanes(L);
+    this.drawBacktest(L, range);
     this.drawDrawings(L, range);
     this.drawAlerts(L, range);
     this.drawPosition(L, range);
@@ -832,10 +894,19 @@ export class Chart {
         ctx.lineWidth = line.width || 1.5;
         ctx.setLineDash(line.dash || []);
         let started = false;
-        for (let i = L.start; i < L.end; i++) {
+        let lastY = null;
+        // A connected line (ZigZag) joins its sparse points across the gaps,
+        // including the pivots just outside the view, so the leg into view shows.
+        let from = L.start;
+        let to = L.end;
+        if (line.connect) {
+          while (from > 0 && line.values[from] == null) from--;
+          while (to < line.values.length && line.values[to - 1] == null) to++;
+        }
+        for (let i = from; i < Math.min(to, line.values.length); i++) {
           const v = line.values[i];
           if (v == null) {
-            started = false;
+            if (!line.connect) started = false;
             continue;
           }
           const x = this.xForIndex(i, L);
@@ -843,10 +914,111 @@ export class Chart {
           if (!started) {
             ctx.moveTo(x, y);
             started = true;
+          } else if (line.step && lastY != null && lastY !== y) {
+            // Pivot levels are flat for a whole session: jump, don't slope.
+            ctx.lineTo(x, lastY);
+            ctx.moveTo(x, y);
           } else ctx.lineTo(x, y);
+          lastY = y;
         }
         ctx.stroke();
         ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+    if (this.showVolumeProfile) this.drawVolumeProfile(L, range);
+  }
+
+  /** Volume by price over the bars in view, drawn from the right edge, with POC and value area. */
+  drawVolumeProfile(L, range) {
+    const visible = this.candles.slice(L.start, Math.min(L.end, this.replayIndex != null ? this.replayIndex + 1 : L.end));
+    if (visible.length < 2) return;
+    const vp = volumeProfile(visible, 28);
+    if (!vp || !vp.rows.length) return;
+    const max = Math.max(...vp.rows.map((r) => r.volume));
+    if (!(max > 0)) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    const width = (L.plotX1 - L.plotX0) * 0.22;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    for (const row of vp.rows) {
+      if (!row.volume) continue;
+      const yTop = this.yForPrice(row.high, L, range);
+      const yBot = this.yForPrice(row.low, L, range);
+      const h = Math.max(1, yBot - yTop - 1);
+      const inValue = vp.val != null && vp.vah != null && row.low >= vp.val - 1e-12 && row.high <= vp.vah + 1e-12;
+      const up = (row.upVolume / max) * width;
+      const down = (row.downVolume / max) * width;
+      ctx.fillStyle = inValue ? 'rgba(38,166,154,0.32)' : 'rgba(38,166,154,0.16)';
+      ctx.fillRect(L.plotX1 - up - down, yTop, up, h);
+      ctx.fillStyle = inValue ? 'rgba(239,83,80,0.32)' : 'rgba(239,83,80,0.16)';
+      ctx.fillRect(L.plotX1 - down, yTop, down, h);
+    }
+    if (vp.poc != null) {
+      const y = this.yForPrice(vp.poc, L, range);
+      ctx.strokeStyle = 'rgba(240,185,11,0.9)';
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(L.plotX1 - width, y);
+      ctx.lineTo(L.plotX1, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(240,185,11,0.95)';
+      ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText(`POC ${formatPrice(vp.poc)}`, L.plotX1 - width, y - 3);
+    }
+    ctx.restore();
+  }
+
+  /** Backtest trades: an arrow at each entry and exit, joined by a dotted line coloured by result. */
+  drawBacktest(L, range) {
+    if (!this.backtest) return;
+    const ctx = this.ctx;
+    const pane = L.panes[0];
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.plotX0, pane.top, L.plotX1 - L.plotX0, pane.bottom - pane.top);
+    ctx.clip();
+    ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    for (const tr of this.backtest.trades) {
+      const i1 = tr.entryIndex;
+      const i2 = tr.exitIndex ?? this.candles.length - 1;
+      if (i2 < L.start || i1 >= L.end) continue;
+      const x1 = this.xForIndex(i1, L);
+      const y1 = this.yForPrice(tr.entryPrice, L, range);
+      const x2 = this.xForIndex(i2, L);
+      const y2 = this.yForPrice(tr.exitPrice ?? tr.entryPrice, L, range);
+      const win = (tr.pnl || 0) >= 0;
+      ctx.strokeStyle = win ? 'rgba(38,166,154,0.8)' : 'rgba(239,83,80,0.8)';
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const long = tr.side === 'long';
+      ctx.fillStyle = long ? 'rgba(38,166,154,0.95)' : 'rgba(239,83,80,0.95)';
+      ctx.beginPath();
+      if (long) {
+        ctx.moveTo(x1, y1 + 6);
+        ctx.lineTo(x1 - 4, y1 + 13);
+        ctx.lineTo(x1 + 4, y1 + 13);
+      } else {
+        ctx.moveTo(x1, y1 - 6);
+        ctx.lineTo(x1 - 4, y1 - 13);
+        ctx.lineTo(x1 + 4, y1 - 13);
+      }
+      ctx.fill();
+      if (!tr.open) {
+        ctx.fillStyle = '#c9d4e3';
+        ctx.beginPath();
+        ctx.arc(x2, y2, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = win ? 'rgba(38,166,154,0.95)' : 'rgba(239,83,80,0.95)';
+        ctx.fillText(`${tr.pnlPct >= 0 ? '+' : ''}${(tr.pnlPct || 0).toFixed(1)}%`, x2 + 4, y2 - 4);
       }
     }
     ctx.restore();
@@ -984,6 +1156,77 @@ export class Chart {
       const p1 = point(d.p1);
       const p2 = point(d.p2 || d.p1);
 
+      if (d.type === 'position') {
+        const lv = positionLevels(d);
+        const left = Math.min(p1.x, p2.x);
+        const w = Math.max(24, Math.abs(p2.x - p1.x));
+        const yE = p1.y;
+        const yT = this.yForPrice(lv.target, L, range);
+        const yS = this.yForPrice(lv.stop, L, range);
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(38,166,154,0.18)';
+        ctx.fillRect(left, Math.min(yE, yT), w, Math.abs(yT - yE));
+        ctx.fillStyle = 'rgba(239,83,80,0.18)';
+        ctx.fillRect(left, Math.min(yE, yS), w, Math.abs(yS - yE));
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(left, yE);
+        ctx.lineTo(left + w, yE);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(38,166,154,0.95)';
+        ctx.fillText(`target ${formatPrice(lv.target)} (${lv.targetPct >= 0 ? '+' : ''}${lv.targetPct.toFixed(2)}%)`, left + 4, yT + (lv.long ? 12 : -4));
+        ctx.fillStyle = 'rgba(239,83,80,0.95)';
+        ctx.fillText(`stop ${formatPrice(lv.stop)} (${lv.stopPct >= 0 ? '+' : ''}${lv.stopPct.toFixed(2)}%)`, left + 4, yS + (lv.long ? -4 : 12));
+        ctx.fillStyle = '#c9d4e3';
+        ctx.fillText(`${lv.long ? 'long' : 'short'} ${formatPrice(lv.entry)} · R:R ${lv.rr == null ? '-' : lv.rr.toFixed(2)}`, left + 4, yE - 4);
+        if (selected) {
+          ctx.beginPath();
+          ctx.arc(left + w / 2, yS, 4, 0, Math.PI * 2);
+          ctx.fillStyle = '#0b0e11';
+          ctx.fill();
+          ctx.strokeStyle = THEME.selected;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.fillStyle = color;
+        ctx.strokeStyle = color;
+      }
+
+      if (d.type === 'channel') {
+        const off = channelOffset(d);
+        const q1 = { x: p1.x, y: this.yForPrice(d.p1.price + off, L, range) };
+        const q2 = { x: p2.x, y: this.yForPrice((d.p2 || d.p1).price + off, L, range) };
+        ctx.fillStyle = 'rgba(201,212,227,0.07)';
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.lineTo(q2.x, q2.y);
+        ctx.lineTo(q1.x, q1.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(q1.x, q1.y);
+        ctx.lineTo(q2.x, q2.y);
+        ctx.stroke();
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, (p1.y + q1.y) / 2);
+        ctx.lineTo(p2.x, (p2.y + q2.y) / 2);
+        ctx.stroke();
+        ctx.setLineDash(d.style === 'dashed' ? [6, 4] : d.style === 'dotted' ? [2, 3] : []);
+        if (selected) {
+          ctx.beginPath();
+          ctx.arc((q1.x + q2.x) / 2, (q1.y + q2.y) / 2, 4, 0, Math.PI * 2);
+          ctx.fillStyle = '#0b0e11';
+          ctx.fill();
+          ctx.strokeStyle = THEME.selected;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.strokeStyle = color;
+        }
+        ctx.fillStyle = color;
+      }
+
       if (d.type === 'measure') {
         const up = d.p2.price >= d.p1.price;
         ctx.fillStyle = up ? THEME.measureUp : THEME.measureDown;
@@ -1071,7 +1314,7 @@ export class Chart {
         ctx.lineTo(p2.x - head * Math.cos(angle + 0.4), p2.y - head * Math.sin(angle + 0.4));
         ctx.closePath();
         ctx.fill();
-      } else if (d.type !== 'rect' && d.type !== 'fib' && d.type !== 'ellipse') {
+      } else if (d.type !== 'rect' && d.type !== 'fib' && d.type !== 'ellipse' && d.type !== 'position') {
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.lineTo(p2.x, p2.y);
@@ -1184,6 +1427,32 @@ export class Chart {
       ctx.fillRect(L.plotX0 + 6, y - 9, w, 16);
       ctx.fillStyle = '#08110f';
       ctx.fillText(label, L.plotX0 + 11, y + 3);
+    }
+
+    // Pending paper orders and the open position's stop loss / take profit.
+    const levels = [];
+    for (const order of (pos && pos.orders) || []) {
+      levels.push({ price: order.price, color: order.side === 'buy' ? 'rgba(38,166,154,0.8)' : 'rgba(239,83,80,0.8)', text: `${order.type} ${order.side} ${formatPrice(order.price)}` });
+    }
+    if (pos && pos.bracket && pos.position) {
+      if (pos.bracket.stopLoss != null) levels.push({ price: pos.bracket.stopLoss, color: 'rgba(239,83,80,0.9)', text: `SL ${formatPrice(pos.bracket.stopLoss)}` });
+      if (pos.bracket.takeProfit != null) levels.push({ price: pos.bracket.takeProfit, color: 'rgba(38,166,154,0.9)', text: `TP ${formatPrice(pos.bracket.takeProfit)}` });
+    }
+    for (const level of levels) {
+      const y = this.yForPrice(level.price, L, range);
+      ctx.strokeStyle = level.color;
+      ctx.setLineDash([2, 4]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(L.plotX0, y);
+      ctx.lineTo(L.plotX1, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const w = ctx.measureText(level.text).width + 10;
+      ctx.fillStyle = level.color;
+      ctx.fillRect(L.plotX1 - w - 6, y - 9, w, 16);
+      ctx.fillStyle = '#08110f';
+      ctx.fillText(level.text, L.plotX1 - w - 1, y + 3);
     }
     ctx.restore();
   }

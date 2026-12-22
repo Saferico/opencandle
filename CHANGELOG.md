@@ -2,6 +2,23 @@
 
 All notable changes to OpenCandle. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers match the badge in the README and the git tags.
 
+## [0.3.0] - 2026-12-22
+
+The features people reach for TradingView, FX Replay or OpenTerminalUI to get, now in the same local page. 128 tests (54 new), and a jsdom run of the single-file build clicks through every new panel.
+
+### Added
+
+- **Strategy backtester** (Backtest tab). Six built-in strategies (MA cross, RSI mean reversion, MACD cross, Bollinger reversion, Donchian breakout, Supertrend) or a custom `signals(data, helpers)` script. Fee, slippage, position size, shorts, stop loss and take profit. Signals on a close fill at the next bar's open; a bar touching both stop and target counts as the stop. Net profit against buy & hold, max drawdown, win rate, profit factor, average and largest trades, Sharpe, exposure, an equity curve, every trade drawn on the chart, CSV export, and a grid optimizer over two parameters. In bar replay it only sees the revealed bars.
+- **Pending paper orders.** Limit and stop orders, stop loss and take profit on an order or on the open position, drawn on the chart and listed with a cancel button. They fill when a later bar touches them, at the open when it gaps through, live, in bar replay and in tick replay.
+- **Screener** (Screener tab). The 30 most traded USDT pairs on Binance (stablecoins and leveraged tokens left out) or the watchlist, on 15m to 1d: price, change, RSI, volume against its 20-bar average, ATR %, trend, with filters for oversold, overbought, MACD crosses, 20-bar breakouts, golden and death crosses and volume spikes. New endpoint `/api/top`.
+- **Indicators:** Stochastic RSI, pivot points (session picked to fit the timeframe), ZigZag, VWMA, DEMA and TEMA. **Volume profile** of the bars in view, with point of control and the 70% value area (button in the bottom bar).
+- **Drawing tools:** parallel channel (`C`) and a long/short position box (`L`) with target, stop, both in percent and the risk:reward ratio; drag the stop handle to change it.
+
+### Changed
+
+- `build.mjs` refuses to build when app.js imports a module it would leave out of the single file.
+- Saved paper accounts with missing or broken numbers load as a fresh account instead of breaking the page.
+
 ## [0.2.0] - 2026-12-22
 
 A review release: every item below was reproduced before it was fixed, and each fix has a regression test in `test/fixes.test.js` (74 tests in total, up from 62).
@@ -64,5 +81,6 @@ First tagged release. The repository has 43 commits behind this tag; the list be
 - Readouts no longer keep stale values when a symbol fails to load, and no longer lie during replay.
 - The share card keeps its axis inside the frame; chain names are shown cleanly.
 
-[0.2.0]: https://github.com/Saferico/opencandle/compare/v0.1.0...main
+[0.3.0]: https://github.com/Saferico/opencandle/compare/v0.1.0...main
+[0.2.0]: https://github.com/Saferico/opencandle/commit/49ff178
 [0.1.0]: https://github.com/Saferico/opencandle/releases/tag/v0.1.0

@@ -13,6 +13,8 @@ const MODULES = [
   'public/indicators.js',
   'public/paper.js',
   'public/scripts.js',
+  'public/backtest.js',
+  'public/screener.js',
   'public/chart.js',
   'public/i18n.js',
   'public/data.js',
@@ -58,6 +60,13 @@ function moduleKey(from, currentDir) {
 }
 
 async function build() {
+  // Every module app.js pulls in has to be bundled, or the single file breaks
+  // at load. Fail the build instead of shipping that.
+  const appSource = await readFile(path.join(ROOT, 'public/app.js'), 'utf8');
+  for (const [, from] of appSource.matchAll(/^import\s+\{[^}]+\}\s+from\s+'([^']+)';?$/gm)) {
+    const key = moduleKey(from, 'public');
+    if (!MODULES.includes(key)) throw new Error(`build.mjs: ${key} is imported by app.js but not in MODULES`);
+  }
   const parts = [];
   for (const file of MODULES) {
     const source = await readFile(path.join(ROOT, file), 'utf8');

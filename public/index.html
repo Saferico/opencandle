@@ -52,6 +52,8 @@
           <button data-panel="indicators" class="active" data-i18n="tab_indicators">Indicators</button>
           <button data-panel="paper" data-i18n="tab_paper">Paper</button>
           <button data-panel="trades" data-i18n="tab_trades">Trades</button>
+          <button data-panel="backtest" data-i18n="tab_backtest">Backtest</button>
+          <button data-panel="screener" data-i18n="tab_screener">Screener</button>
           <button data-panel="book" data-i18n="tab_book">Book</button>
           <button data-panel="objects" data-i18n="tab_objects">Objects</button>
           <button data-panel="watch" data-i18n="tab_watch">Watch</button>
@@ -87,6 +89,18 @@
             <div class="row"><span data-i18n="fees_paid">Fees paid</span><b id="p-fees">-</b></div>
             <div class="row"><span data-i18n="net_pnl">Net P&amp;L</span><b id="p-total">-</b></div>
             <div class="order">
+              <div class="order-type">
+                <select id="order-type" aria-label="Order type">
+                  <option value="market">market</option>
+                  <option value="limit">limit</option>
+                  <option value="stop">stop</option>
+                </select>
+                <input id="order-price" type="number" step="any" min="0" placeholder="price" aria-label="Order price" hidden />
+              </div>
+              <div class="order-bracket">
+                <input id="order-sl" type="number" step="any" min="0" placeholder="stop loss" aria-label="Stop loss price" />
+                <input id="order-tp" type="number" step="any" min="0" placeholder="take profit" aria-label="Take profit price" />
+              </div>
               <div class="qty"><input id="order-qty" type="number" step="any" min="0" placeholder="quantity" aria-label="Order quantity" /></div>
               <div class="quick">
                 <button data-frac="0.25">25%</button>
@@ -96,14 +110,66 @@
               <button class="buy" id="buy" data-i18n="buy">Buy</button>
               <button class="sell" id="sell" data-i18n="sell">Sell</button>
             </div>
+            <button id="set-bracket" title="Attach the stop loss and take profit above to the open position">Set SL / TP on position</button>
+            <h3 style="margin-top: 12px">Pending orders</h3>
+            <div id="order-list"></div>
             <button class="danger" id="reset-account" data-i18n="reset_account">Reset account to 10,000</button>
-            <p class="hint">Virtual money only. Fills happen at the last visible close, 0.1% fee per side. No exchange keys are used anywhere in this app.</p>
+            <p class="hint">Virtual money only. Market orders fill at the last visible close; limit and stop orders, stop loss and take profit fill when a later bar touches their price (at the open if it gaps through). If one bar touches both a stop and a target, the stop is assumed to come first. 0.1% fee per side. No exchange keys are used anywhere in this app.</p>
           </div>
 
           <div class="panel" data-panel="trades" hidden>
             <h3 data-i18n="trade_log">Trade log</h3>
             <div id="trade-log"></div>
             <button id="export-trades" data-i18n="export_trades">Export trades (CSV)</button>
+          </div>
+
+          <div class="panel" data-panel="backtest" hidden>
+            <h3>Strategy backtest <span id="bt-symbol" class="panel-tag"></span></h3>
+            <div class="bt-form">
+              <label>Strategy <select id="bt-strategy" aria-label="Strategy"></select></label>
+              <div id="bt-params" class="bt-params"></div>
+              <textarea id="bt-script" spellcheck="false" rows="8" aria-label="Strategy script" hidden></textarea>
+              <div class="bt-params">
+                <label>capital <input id="bt-capital" type="number" value="10000" min="1" step="any" /></label>
+                <label>fee % <input id="bt-fee" type="number" value="0.1" min="0" max="5" step="0.01" /></label>
+                <label>slippage % <input id="bt-slip" type="number" value="0.05" min="0" max="5" step="0.01" /></label>
+                <label>size % <input id="bt-size" type="number" value="100" min="1" max="100" step="1" /></label>
+                <label>stop loss % <input id="bt-sl" type="number" min="0" step="0.1" placeholder="off" /></label>
+                <label>take profit % <input id="bt-tp" type="number" min="0" step="0.1" placeholder="off" /></label>
+              </div>
+              <label class="inline"><input type="checkbox" id="bt-short" /> allow shorts</label>
+              <div class="script-actions">
+                <button id="bt-run">Run backtest</button>
+                <button id="bt-optimize" title="Try a grid of the first two parameters and rank them">Optimize</button>
+                <button id="bt-clear">Clear</button>
+              </div>
+              <p class="script-error" id="bt-error"></p>
+            </div>
+            <div id="bt-results"></div>
+            <p class="hint">Runs in your browser on the candles loaded in the focused pane. A signal on a bar's close fills at the next bar's open, with the fee and slippage above on both sides, so the test never trades on a price it could not have seen. Past results on one sample of history are not a forecast.</p>
+          </div>
+
+          <div class="panel" data-panel="screener" hidden>
+            <h3>Screener</h3>
+            <div class="bt-params">
+              <label>list <select id="sc-universe" aria-label="Symbols to scan">
+                <option value="top">top 30 by volume</option>
+                <option value="watch">my watchlist</option>
+              </select></label>
+              <label>interval <select id="sc-interval" aria-label="Screener interval">
+                <option value="15m">15m</option>
+                <option value="1h">1h</option>
+                <option value="4h" selected>4h</option>
+                <option value="1d">1d</option>
+              </select></label>
+              <label>filter <select id="sc-screen" aria-label="Screener filter"></select></label>
+            </div>
+            <div class="script-actions">
+              <button id="sc-run">Scan</button>
+              <span id="sc-status" class="hint"></span>
+            </div>
+            <div id="sc-results"></div>
+            <p class="hint">Each symbol is loaded from the same public sources as the chart, four at a time. Click a row to open it on the focused pane. Click a column title to sort.</p>
           </div>
 
           <div class="panel" data-panel="book" hidden>
@@ -195,6 +261,7 @@
 
     <footer class="replay-bar" id="replay-bar">
       <button id="sessions-toggle" title="Shade the Asia, London and New York sessions">Sessions</button>
+      <button id="vp-toggle" title="Volume by price for the bars in view, with the point of control and the 70% value area">Volume profile</button>
       <select id="tz-select" aria-label="Chart timezone" title="Chart timezone">
         <option value="local">local time</option>
         <option value="UTC">UTC</option>

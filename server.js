@@ -21,6 +21,7 @@ import {
   normalizeSymbol,
   resolveProvider,
   searchSymbols,
+  topSymbols,
 } from './lib/providers.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -289,6 +290,13 @@ const server = http.createServer(async (req, res) => {
           provider: url.searchParams.get('provider') || 'auto',
         });
         return json(res, 200, { ...book, ts: Date.now() });
+      } catch (err) {
+        return json(res, 502, { error: err.message });
+      }
+    }
+    if (url.pathname === '/api/top') {
+      try {
+        return json(res, 200, await topSymbols(url.searchParams.get('limit') || 30));
       } catch (err) {
         return json(res, 502, { error: err.message });
       }

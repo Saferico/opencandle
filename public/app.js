@@ -6,6 +6,8 @@ import { INDICATOR_DEFS, computeIndicator, vwap } from './indicators.js';
 import { PaperAccount, DEFAULT_BALANCE } from './paper.js';
 import { runScript, SCRIPT_EXAMPLES } from './scripts.js';
 import { data, dataMode } from './data.js';
+import { STRATEGIES, runBacktest, optimize, tradesToCSV, STRATEGY_SCRIPT_EXAMPLE } from './backtest.js';
+import { screenMetrics, SCREENS, applyScreen, mapLimit } from './screener.js';
 import { applyLanguage, STRINGS, t } from './i18n.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -39,6 +41,8 @@ const TOOLS = [
   { id: 'arrow', icon: '\u27a4', label: 'Arrow', key: 'A', points: 2 },
   { id: 'ellipse', icon: '\u25ef', label: 'Ellipse', key: 'E', points: 2 },
   { id: 'text', icon: 'T', label: 'Text note', key: 'X', points: 1 },
+  { id: 'position', icon: '\u21c5', label: 'Long / short position (risk:reward)', key: 'L', points: 2 },
+  { id: 'channel', icon: '\u2225', label: 'Parallel channel', key: 'C', points: 2 },
   { id: 'brush', icon: '\u270e', label: 'Freehand', key: 'P', points: 'free' },
 ];
 
@@ -293,6 +297,7 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
   el.addEventListener('pointerdown', () => setActive(pane), true);
   buildPaneIntervals(pane);
   state.panes.push(pane);
+  pane.chart.showVolumeProfile = Boolean(state.volumeProfile);
   return pane;
 }
 
@@ -593,6 +598,7 @@ function persistSettings() {
     layout: state.panes.length,
     chartType: state.chartType,
     sessions: state.sessions,
+    volumeProfile: Boolean(state.volumeProfile),
     timeZone: state.timeZone,
     indicatorConfig: state.indicatorConfig,
     panes: state.panes.map((p) => ({ symbol: p.symbol, interval: p.interval, compares: p.compares.map((c) => ({ symbol: c.symbol, color: c.color })) })),
@@ -609,6 +615,7 @@ function loadSettings() {
   }
   if (saved.chartType) state.chartType = saved.chartType;
   if (typeof saved.sessions === 'boolean') state.sessions = saved.sessions;
+  if (typeof saved.volumeProfile === 'boolean') state.volumeProfile = saved.volumeProfile;
   if (saved.timeZone) state.timeZone = saved.timeZone;
   const first = (Array.isArray(saved.panes) && saved.panes[0]) || {};
   return {
@@ -738,6 +745,9 @@ async function loadPane(pane) {
     pane.chart.setLabel(body.symbol, pane.interval);
     pane.chart.setChartType(state.chartType);
     pane.chart.setData(pane.candles);
+    // A backtest belongs to the candles it ran on.
+    pane.chart.setBacktest(null);
+    if (pane === activePane()) clearBacktestView();
     pane.els.symbol.textContent = `${body.symbol} ${pane.interval}`;
     loadDrawings(pane);
     recomputeIndicators(pane);
@@ -822,6 +832,7 @@ function openStream(pane) {
         if (pane.chart.upsertCandle(candle)) {
           pane.candles = pane.chart.candles;
           recomputeIndicators(pane);
+          processPaperOrders(pane, candle);
           updatePaneQuote(pane);
           if (pane === activePane()) {
             updateHeaderQuote();
@@ -923,6 +934,8 @@ const DRAWING_LABELS = {
   ellipse: 'Ellipse',
   text: 'Text note',
   brush: 'Freehand',
+  position: 'Position',
+  channel: 'Channel',
 };
 
 function renderObjectList(pane = activePane()) {
@@ -1089,11 +1102,15 @@ function onPointerMove(pane, event) {
     else if (d.type === 'brush') {
       const dt = time - drag.start.points[0].t;
       d.points = drag.start.points.map((pt) => ({ t: pt.t + dt, price: pt.price + deltaPrice }));
-    } else if (drag.handle === 0) d.p1 = { t: time, price: p.price };
+    } else if (drag.handle === 2 && d.type === 'position') d.stop = p.price;
+    else if (drag.handle === 2 && d.type === 'channel') d.offset = p.price - (d.p1.price + d.p2.price) / 2;
+    else if (drag.handle === 0) d.p1 = { t: time, price: p.price };
     else if (drag.handle === 1) d.p2 = { t: time, price: p.price };
     else {
       d.p1 = { t: drag.start.p1.t, price: drag.start.p1.price + deltaPrice };
       d.p2 = { t: drag.start.p2.t, price: drag.start.p2.price + deltaPrice };
+      // A position's stop is an absolute price: it moves with the box.
+      if (d.type === 'position' && Number.isFinite(drag.start.stop)) d.stop = drag.start.stop + deltaPrice;
     }
   } else if (drag && drag.kind === 'pan' && drag.pane === pane) {
     const L = pane.chart.layout();
@@ -1223,9 +1240,12 @@ function stepReplay(delta) {
     state.replay.timer = null;
     $('#replay-play').textContent = '\u25b6 Play';
   }
+  const before = state.replay.index;
   state.replay.index = next;
   pane.chart.setReplay(next);
   recomputeIndicators(pane);
+  // Each bar the replay reveals is a bar that can fill pending orders and brackets.
+  for (let i = before + 1; i <= next; i++) processPaperOrders(pane, pane.candles[i]);
   updateReplayStatus();
   // The pane header quote has to move with the replay bar, or it sits there
   // showing the live close while the chart is 100 bars back.
@@ -1304,6 +1324,9 @@ function applyTick() {
   }
   state.replay.index = pane.chart.candles.length - 1;
   pane.chart.setReplay(state.replay.index);
+  const forming = pane.chart.candles[state.replay.index];
+  // A tick is a one-price bar: test pending orders against the trade price itself.
+  processPaperOrders(pane, { t: tick.t, o: tick.price, h: tick.price, l: tick.price, c: tick.price, v: tick.qty }, forming && forming.t);
   updatePaneQuote(pane);
   updateHeaderQuote();
   updatePaperPanel();
@@ -1374,7 +1397,7 @@ function currentAccount() {
 
 function syncPosition(pane) {
   const acct = accountFor(pane.symbol);
-  pane.chart.setPosition({ position: acct.position, avgEntry: acct.avgEntry });
+  pane.chart.setPosition({ position: acct.position, avgEntry: acct.avgEntry, orders: acct.orders || [], bracket: acct.bracket || null });
   pane.chart.setTrades(acct.trades);
 }
 
@@ -1439,37 +1462,156 @@ function renderTradeLog() {
     .join('');
 }
 
+const numberOrNull = (sel) => {
+  const raw = $(sel).value.trim();
+  if (raw === '') return null;
+  const v = Number(raw);
+  return Number.isFinite(v) && v > 0 ? v : NaN;
+};
+
+/** Time to stamp on an order or a fill: the replay bar while replaying, the wall clock otherwise. */
+function orderTime(pane) {
+  return state.replay.active && state.replay.index != null && pane.candles[state.replay.index] ? pane.candles[state.replay.index].t : Date.now();
+}
+
 function placeOrder(side) {
   const mark = currentMark();
   if (mark == null) {
     setStatus('no price yet', 'error');
     return;
   }
-  const symbol = activePane().symbol;
+  const pane = activePane();
+  const symbol = pane.symbol;
   const acct = currentAccount();
-  const input = $('#order-qty');
-  let qty = Number(input.value);
-  if (!Number.isFinite(qty) || qty <= 0) {
-    qty = side === 'buy' ? acct.maxBuyable(mark) : Math.abs(acct.position);
-  }
-  if (!(qty > 0)) {
-    setStatus(side === 'sell' ? 'nothing to sell' : 'no cash left', 'error');
+  const type = $('#order-type').value;
+  const stopLoss = numberOrNull('#order-sl');
+  const takeProfit = numberOrNull('#order-tp');
+  if (Number.isNaN(stopLoss) || Number.isNaN(takeProfit)) {
+    setStatus('stop loss and take profit must be positive prices', 'error');
     return;
   }
+  const input = $('#order-qty');
   try {
-    const pane = activePane();
-    const trade = acct.marketOrder({
-      side,
-      qty,
-      price: mark,
-      time: state.replay.active ? pane.candles[state.replay.index].t : Date.now(),
-      note: state.replay.active ? `replay bar ${state.replay.index + 1}` : 'live',
-    });
+    if (type === 'market') {
+      let qty = Number(input.value);
+      if (!Number.isFinite(qty) || qty <= 0) qty = side === 'buy' ? acct.maxBuyable(mark) : Math.abs(acct.position);
+      if (!(qty > 0)) {
+        setStatus(side === 'sell' ? 'nothing to sell' : 'no cash left', 'error');
+        return;
+      }
+      const trade = acct.marketOrder({
+        side,
+        qty,
+        price: mark,
+        time: orderTime(pane),
+        note: state.replay.active ? `replay bar ${state.replay.index + 1}` : 'live',
+      });
+      // A market order with SL / TP attaches them to the position it leaves behind.
+      if ((stopLoss != null || takeProfit != null) && acct.position !== 0) {
+        acct.setBracket({ stopLoss, takeProfit, mark, time: orderTime(pane) });
+      }
+      setStatus(`${trade.side} ${qtyText(trade.qty)} @ ${formatPrice(trade.price)}`);
+    } else {
+      const price = numberOrNull('#order-price');
+      if (!(price > 0)) {
+        setStatus(`a ${type} order needs a price`, 'error');
+        return;
+      }
+      let qty = Number(input.value);
+      if (!Number.isFinite(qty) || qty <= 0) qty = side === 'buy' ? acct.maxBuyable(price) : Math.abs(acct.position);
+      if (!(qty > 0)) {
+        setStatus('enter a quantity', 'error');
+        return;
+      }
+      const order = acct.placeOrder({
+        type,
+        side,
+        qty,
+        price,
+        stopLoss,
+        takeProfit,
+        mark,
+        time: orderTime(pane),
+        note: state.replay.active ? `replay bar ${state.replay.index + 1}` : 'live',
+      });
+      setStatus(`${order.type} ${order.side} ${qtyText(order.qty)} @ ${formatPrice(order.price)} placed`);
+    }
     input.value = '';
     persistAccount(symbol);
     updatePaperPanel();
     renderTradeLog();
-    setStatus(`${trade.side} ${qtyText(trade.qty)} @ ${formatPrice(trade.price)}`);
+    renderOrders();
+  } catch (err) {
+    setStatus(err.message, 'error');
+  }
+}
+
+/** Feed one bar to the pane's paper account, so pending orders and brackets can fill. */
+function processPaperOrders(pane, candle, barTime = null) {
+  if (!candle) return;
+  const acct = accountFor(pane.symbol);
+  if (!(acct.orders && acct.orders.length) && !acct.bracket) return;
+  const events = acct.processCandle(candle, barTime != null ? { time: barTime } : {});
+  if (!events.length) return;
+  persistAccount(pane.symbol);
+  for (const event of events) {
+    const what = event.kind === 'stop' ? 'stop loss' : event.kind === 'target' ? 'take profit' : event.kind === 'rejected' ? 'order rejected' : 'order filled';
+    const detail = event.trade ? `${event.trade.side} ${qtyText(event.trade.qty)} @ ${formatPrice(event.trade.price)}` : event.reason || '';
+    showToast(`<strong>${esc(pane.symbol)} ${esc(what)}</strong> ${esc(detail)}`);
+  }
+  if (pane === activePane()) {
+    updatePaperPanel();
+    renderTradeLog();
+    renderOrders();
+  } else syncPosition(pane);
+}
+
+function renderOrders() {
+  const wrap = $('#order-list');
+  if (!wrap) return;
+  const acct = currentAccount();
+  const rows = [];
+  if (acct.bracket && acct.position) {
+    const b = acct.bracket;
+    rows.push(`<div class="order-row"><span>bracket</span><span>${b.stopLoss != null ? `SL ${esc(formatPrice(b.stopLoss))}` : ''} ${b.takeProfit != null ? `TP ${esc(formatPrice(b.takeProfit))}` : ''}</span><button data-clear-bracket="1" title="Remove stop loss and take profit">x</button></div>`);
+  }
+  for (const order of acct.orders || []) {
+    const extras = [order.stopLoss != null && `SL ${formatPrice(order.stopLoss)}`, order.takeProfit != null && `TP ${formatPrice(order.takeProfit)}`].filter(Boolean).join(' ');
+    rows.push(`<div class="order-row"><span class="side ${esc(order.side)}">${esc(order.type)} ${esc(order.side)}</span><span>${esc(qtyText(order.qty))} @ ${esc(formatPrice(order.price))} ${esc(extras)}</span><button data-cancel-order="${esc(order.id)}" title="Cancel">x</button></div>`);
+  }
+  wrap.innerHTML = rows.length ? rows.join('') : '<p class="empty">No pending orders.</p>';
+  for (const button of wrap.querySelectorAll('[data-cancel-order]')) {
+    button.addEventListener('click', () => {
+      currentAccount().cancelOrder(Number(button.dataset.cancelOrder));
+      persistAccount(activePane().symbol);
+      renderOrders();
+      updatePaperPanel();
+    });
+  }
+  for (const button of wrap.querySelectorAll('[data-clear-bracket]')) {
+    button.addEventListener('click', () => {
+      currentAccount().clearBracket();
+      persistAccount(activePane().symbol);
+      renderOrders();
+      updatePaperPanel();
+    });
+  }
+}
+
+function setBracketFromInputs() {
+  const acct = currentAccount();
+  const stopLoss = numberOrNull('#order-sl');
+  const takeProfit = numberOrNull('#order-tp');
+  if (Number.isNaN(stopLoss) || Number.isNaN(takeProfit) || (stopLoss == null && takeProfit == null)) {
+    setStatus('enter a stop loss and/or take profit price first', 'error');
+    return;
+  }
+  try {
+    acct.setBracket({ stopLoss, takeProfit, mark: currentMark(), time: orderTime(activePane()) });
+    persistAccount(activePane().symbol);
+    renderOrders();
+    updatePaperPanel();
+    setStatus('stop loss / take profit set');
   } catch (err) {
     setStatus(err.message, 'error');
   }
@@ -1899,6 +2041,7 @@ function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
 function refreshPanels() {
   updatePaperPanel();
   renderTradeLog();
+  renderOrders();
   renderAlerts();
   if (state.bookVisible) refreshBook();
 }
@@ -2071,6 +2214,352 @@ function exportDrawings() {
   setStatus(`exported ${count} drawings`);
 }
 
+// --- strategy backtest ------------------------------------------------------
+
+const bt = { last: null };
+
+function buildBacktestUI() {
+  const select = $('#bt-strategy');
+  select.innerHTML =
+    Object.entries(STRATEGIES).map(([id, def]) => `<option value="${esc(id)}">${esc(def.label)}</option>`).join('') +
+    '<option value="script">custom script</option>';
+  $('#bt-script').value = STRATEGY_SCRIPT_EXAMPLE;
+  select.addEventListener('change', renderBacktestParams);
+  renderBacktestParams();
+}
+
+function renderBacktestParams() {
+  const id = $('#bt-strategy').value;
+  const def = STRATEGIES[id];
+  $('#bt-script').hidden = id !== 'script';
+  $('#bt-optimize').disabled = id === 'script';
+  const wrap = $('#bt-params');
+  if (!def) {
+    wrap.innerHTML = '';
+    return;
+  }
+  wrap.innerHTML = def.params
+    .map((param) => {
+      const value = def.defaults[param.key];
+      if (Array.isArray(param.options)) {
+        return `<label>${esc(param.label)} <select data-bt-param="${esc(param.key)}">${param.options
+          .map((o) => `<option value="${esc(o)}" ${o === value ? 'selected' : ''}>${esc(o)}</option>`)
+          .join('')}</select></label>`;
+      }
+      return `<label>${esc(param.label)} <input type="number" data-bt-param="${esc(param.key)}" value="${esc(value)}" min="${esc(param.min)}" max="${esc(param.max)}" step="${esc(param.step || 1)}" /></label>`;
+    })
+    .join('');
+}
+
+function backtestOptions() {
+  const id = $('#bt-strategy').value;
+  const params = {};
+  for (const input of $$('#bt-params [data-bt-param]')) {
+    params[input.dataset.btParam] = input.tagName === 'SELECT' ? input.value : Number(input.value);
+  }
+  const pct = (sel) => {
+    const v = Number($(sel).value);
+    return $(sel).value.trim() !== '' && v > 0 ? v : null;
+  };
+  return {
+    strategy: id === 'script' ? 'maCross' : id,
+    script: id === 'script' ? $('#bt-script').value : null,
+    params,
+    capital: Number($('#bt-capital').value) || 10000,
+    feeRate: Math.max(0, Number($('#bt-fee').value) || 0) / 100,
+    slippage: Math.max(0, Number($('#bt-slip').value) || 0) / 100,
+    sizePct: Math.min(100, Math.max(1, Number($('#bt-size').value) || 100)),
+    allowShort: $('#bt-short').checked,
+    stopLossPct: pct('#bt-sl'),
+    takeProfitPct: pct('#bt-tp'),
+  };
+}
+
+function clearBacktestView() {
+  bt.last = null;
+  const results = $('#bt-results');
+  if (results) results.innerHTML = '';
+  const error = $('#bt-error');
+  if (error) error.textContent = '';
+}
+
+const pctText = (v, dp = 2) => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v.toFixed(dp)}%` : '-');
+const signedClass = (v) => (Number.isFinite(v) ? (v >= 0 ? 'up' : 'down') : '');
+
+function runBacktestNow() {
+  const pane = activePane();
+  const candles = knownCandles(pane);
+  const result = runBacktest(candles, backtestOptions());
+  if (!result.ok) {
+    $('#bt-error').textContent = result.error;
+    return;
+  }
+  $('#bt-error').textContent = '';
+  bt.last = result;
+  pane.chart.setBacktest(result);
+  $('#bt-symbol').textContent = `${pane.symbol} ${pane.interval}`;
+  renderBacktestResult(pane, result, candles);
+  scheduleDraw();
+}
+
+function renderBacktestResult(pane, result, candles) {
+  const st = result.stats;
+  const cell = (label, value, cls = '') => `<div><span>${esc(label)}</span><b class="${cls}">${esc(value)}</b></div>`;
+  const first = candles[0];
+  const last = candles[candles.length - 1];
+  const tradeRows = [...result.trades]
+    .reverse()
+    .slice(0, 60)
+    .map(
+      (tr) => `<tr>
+        <td>${esc(tr.side)}${tr.open ? ' (open)' : ''}</td>
+        <td>${esc(formatTime(tr.entryTime, pane.interval, true))}</td>
+        <td>${esc(formatPrice(tr.entryPrice))}</td>
+        <td>${esc(tr.exitPrice == null ? '-' : formatPrice(tr.exitPrice))}</td>
+        <td class="${signedClass(tr.pnlPct)}">${esc(pctText(tr.pnlPct))}</td>
+        <td>${esc(tr.reason)}</td>
+      </tr>`,
+    )
+    .join('');
+  const pf = st.profitFactor == null ? (st.wins ? 'no losses' : '-') : Number.isFinite(st.profitFactor) ? st.profitFactor.toFixed(2) : '-';
+  $('#bt-results').innerHTML = `
+    <p class="hint">${esc(pane.symbol)} ${esc(pane.interval)} · ${candles.length} bars · ${esc(formatTime(first.t, pane.interval, true))} to ${esc(formatTime(last.t, pane.interval, true))}</p>
+    <canvas class="bt-equity" id="bt-equity" width="600" height="140"></canvas>
+    <div class="bt-stats">
+      ${cell('Net profit', pctText(st.netProfitPct), signedClass(st.netProfitPct))}
+      ${cell('Buy & hold', pctText(st.buyHoldPct), signedClass(st.buyHoldPct))}
+      ${cell('Max drawdown', Number.isFinite(st.maxDrawdownPct) ? `-${st.maxDrawdownPct.toFixed(2)}%` : '-', 'down')}
+      ${cell('Closed trades', String(st.trades))}
+      ${cell('Win rate', Number.isFinite(st.winRate) ? `${st.winRate.toFixed(1)}%` : '-')}
+      ${cell('Profit factor', pf)}
+      ${cell('Avg trade', pctText(st.avgTradePct), signedClass(st.avgTradePct))}
+      ${cell('Sharpe', Number.isFinite(st.sharpe) ? st.sharpe.toFixed(2) : '-')}
+      ${cell('Exposure', Number.isFinite(st.exposurePct) ? `${st.exposurePct.toFixed(0)}%` : '-')}
+      ${cell('Fees paid', money(st.feesPaid))}
+      ${cell('Final equity', money(st.finalEquity))}
+      ${cell('Largest loss', pctText(st.largestLossPct), signedClass(st.largestLossPct))}
+    </div>
+    <div class="script-actions"><button id="bt-export">Export trades (CSV)</button></div>
+    <div class="bt-trades"><table><thead><tr><th>side</th><th>entry</th><th>in</th><th>out</th><th>P&amp;L</th><th>exit</th></tr></thead><tbody>${
+      tradeRows || '<tr><td colspan="6">No trades on this history.</td></tr>'
+    }</tbody></table></div>`;
+  $('#bt-export').addEventListener('click', () => {
+    downloadFile(`opencandle-${pane.symbol}-${pane.interval}-backtest.csv`, 'text/csv', tradesToCSV(result.trades));
+  });
+  drawEquityCurve($('#bt-equity'), result.equity, candles);
+}
+
+/** A small equity curve against buy & hold, both starting from the same capital. */
+function drawEquityCurve(canvas, equity, candles) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  const values = equity.filter((v) => Number.isFinite(v));
+  if (values.length < 2 || !candles.length || !candles[0].c) return;
+  const start = values[0];
+  const hold = candles.map((c) => (start * c.c) / candles[0].c);
+  const all = [...values, ...hold];
+  const min = Math.min(...all);
+  const max = Math.max(...all);
+  const y = (v) => h - 6 - ((v - min) / (max - min || 1)) * (h - 30);
+  const x = (i) => (i / Math.max(1, equity.length - 1)) * w;
+  const line = (series, color) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let started = false;
+    series.forEach((v, i) => {
+      if (!Number.isFinite(v)) return;
+      if (!started) {
+        ctx.moveTo(x(i), y(v));
+        started = true;
+      } else ctx.lineTo(x(i), y(v));
+    });
+    ctx.stroke();
+  };
+  ctx.strokeStyle = 'rgba(127,127,127,0.35)';
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(0, y(start));
+  ctx.lineTo(w, y(start));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  line(hold, 'rgba(139,151,168,0.7)');
+  line(equity, '#f0b90b');
+  ctx.font = '20px ui-monospace, monospace';
+  ctx.fillStyle = '#f0b90b';
+  ctx.fillText('strategy', 8, 20);
+  ctx.fillStyle = 'rgba(139,151,168,0.9)';
+  ctx.fillText('buy & hold', 130, 20);
+}
+
+/** Grid search over the first two numeric parameters, around their current values. */
+function runOptimizeNow() {
+  const pane = activePane();
+  const options = backtestOptions();
+  const def = options.script ? null : STRATEGIES[options.strategy];
+  if (!def) return;
+  const numeric = def.params.filter((param) => !Array.isArray(param.options)).slice(0, 2);
+  const grid = {};
+  for (const param of numeric) {
+    const base = Number(options.params[param.key]) || def.defaults[param.key];
+    const integer = !param.step || param.step >= 1;
+    const values = [0.5, 0.75, 1, 1.25, 1.5, 2]
+      .map((f) => base * f)
+      .map((v) => (integer ? Math.round(v) : Number(v.toFixed(2))))
+      .map((v) => Math.min(param.max ?? v, Math.max(param.min ?? v, v)));
+    grid[param.key] = [...new Set(values)];
+  }
+  const { script, params, ...rest } = options;
+  void script;
+  const fixed = { ...params };
+  for (const key of Object.keys(grid)) delete fixed[key];
+  const candles = knownCandles(pane);
+  const out = optimize(candles, { ...rest, params: fixed, grid });
+  if (!out.ok) {
+    $('#bt-error').textContent = out.error;
+    return;
+  }
+  $('#bt-error').textContent = '';
+  const keys = Object.keys(grid);
+  const rows = out.results
+    .slice(0, 12)
+    .map(
+      (r, i) => `<tr data-opt="${i}">${keys.map((k) => `<td>${esc(r.params[k])}</td>`).join('')}
+        <td class="${signedClass(r.stats.netProfitPct)}">${esc(pctText(r.stats.netProfitPct))}</td>
+        <td>${esc(Number.isFinite(r.stats.maxDrawdownPct) ? `-${r.stats.maxDrawdownPct.toFixed(1)}%` : '-')}</td>
+        <td>${esc(String(r.stats.trades))}</td></tr>`,
+    )
+    .join('');
+  $('#bt-results').innerHTML = `<p class="hint">${out.results.length} combinations on ${candles.length} bars of ${esc(pane.symbol)} ${esc(pane.interval)}. The best result on past data is often overfitted, so check it on another symbol or timeframe before trusting it. Click a row to run it.</p>
+    <div class="bt-opt"><table><thead><tr>${keys.map((k) => `<th>${esc(k)}</th>`).join('')}<th>net</th><th>max DD</th><th>trades</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  for (const row of $$('#bt-results tr[data-opt]')) {
+    row.addEventListener('click', () => {
+      const chosen = out.results[Number(row.dataset.opt)];
+      for (const [key, value] of Object.entries(chosen.params)) {
+        const input = $(`#bt-params [data-bt-param="${key}"]`);
+        if (input) input.value = value;
+      }
+      runBacktestNow();
+    });
+  }
+}
+
+// --- screener -----------------------------------------------------------------
+
+const screener = { rows: [], sortKey: 'changePct', descending: true, running: false, interval: null };
+
+const SCREEN_COLUMNS = [
+  ['symbol', 'symbol'],
+  ['price', 'price'],
+  ['changePct', 'chg'],
+  ['rsi', 'RSI'],
+  ['volumeRatio', 'vol x'],
+  ['atrPct', 'ATR %'],
+  ['trend', 'trend'],
+];
+
+function buildScreenerUI() {
+  $('#sc-screen').innerHTML = Object.entries(SCREENS)
+    .map(([id, def]) => `<option value="${esc(id)}">${esc(def.label)}</option>`)
+    .join('');
+  $('#sc-screen').addEventListener('change', renderScreener);
+}
+
+async function runScreener() {
+  if (screener.running) return;
+  screener.running = true;
+  const status = $('#sc-status');
+  const interval = $('#sc-interval').value;
+  try {
+    let symbols;
+    let note = '';
+    if ($('#sc-universe').value === 'watch') symbols = [...state.watchlist];
+    else {
+      status.textContent = 'finding the most traded pairs...';
+      const top = await data.top(30);
+      symbols = (top.symbols || []).map((row) => row.symbol);
+      if (top.fallback) note = ' (the volume ranking did not answer, so this is a fixed list of large pairs)';
+    }
+    if (!symbols.length) {
+      status.textContent = 'no symbols to scan';
+      return;
+    }
+    let done = 0;
+    const results = await mapLimit(symbols, 4, async (symbol) => {
+      const body = await data.candles({ symbol, interval, limit: 300 });
+      done += 1;
+      status.textContent = `scanned ${done} / ${symbols.length}`;
+      return { symbol, metrics: screenMetrics(body.candles) };
+    });
+    screener.rows = results.filter((row) => row && row.metrics);
+    screener.interval = interval;
+    const failed = symbols.length - screener.rows.length;
+    status.textContent = `${screener.rows.length} scanned on ${interval}${failed ? `, ${failed} did not load` : ''}${note}`;
+    renderScreener();
+  } catch (err) {
+    status.textContent = err.message;
+  } finally {
+    screener.running = false;
+  }
+}
+
+function renderScreener() {
+  const wrap = $('#sc-results');
+  if (!screener.rows.length) {
+    wrap.innerHTML = '';
+    return;
+  }
+  const bySymbol = screener.sortKey === 'symbol';
+  const rows = applyScreen(screener.rows, $('#sc-screen').value, bySymbol ? 'changePct' : screener.sortKey, screener.descending);
+  if (bySymbol) rows.sort((a, b) => (screener.descending ? b.symbol.localeCompare(a.symbol) : a.symbol.localeCompare(b.symbol)));
+  const fmt = (key, m) => {
+    const v = m[key];
+    if (key === 'price') return formatPrice(v);
+    if (key === 'changePct') return pctText(v);
+    if (key === 'rsi') return Number.isFinite(v) ? v.toFixed(1) : '-';
+    if (key === 'volumeRatio') return Number.isFinite(v) ? `${v.toFixed(2)}x` : '-';
+    if (key === 'atrPct') return Number.isFinite(v) ? `${v.toFixed(2)}%` : '-';
+    return v == null ? '-' : String(v);
+  };
+  const cls = (key, m) => (key === 'changePct' ? signedClass(m.changePct) : key === 'trend' ? (m.trend === 'up' ? 'up' : m.trend === 'down' ? 'down' : '') : '');
+  const head = SCREEN_COLUMNS.map(
+    ([key, label]) => `<th data-sort="${esc(key)}">${esc(label)}${screener.sortKey === key ? (screener.descending ? ' \u25be' : ' \u25b4') : ''}</th>`,
+  ).join('');
+  const body =
+    rows
+      .map(
+        (row) =>
+          `<tr data-symbol="${esc(row.symbol)}">${SCREEN_COLUMNS.map(([key]) =>
+            key === 'symbol' ? `<td>${esc(row.symbol)}</td>` : `<td class="${cls(key, row.metrics)}">${esc(fmt(key, row.metrics))}</td>`,
+          ).join('')}</tr>`,
+      )
+      .join('') || `<tr><td colspan="${SCREEN_COLUMNS.length}">Nothing matches this filter right now.</td></tr>`;
+  wrap.innerHTML = `<table class="sc-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+  for (const th of wrap.querySelectorAll('th[data-sort]')) {
+    th.addEventListener('click', () => {
+      if (screener.sortKey === th.dataset.sort) screener.descending = !screener.descending;
+      else {
+        screener.sortKey = th.dataset.sort;
+        screener.descending = th.dataset.sort !== 'symbol';
+      }
+      renderScreener();
+    });
+  }
+  for (const tr of wrap.querySelectorAll('tbody tr[data-symbol]')) {
+    tr.addEventListener('click', () => {
+      const pane = activePane();
+      pane.symbol = tr.dataset.symbol;
+      if (screener.interval) pane.interval = screener.interval;
+      syncHeader();
+      persistSettings();
+      loadPane(pane);
+    });
+  }
+}
+
 // --- wiring ----------------------------------------------------------------
 
 function buildIntervalButtons() {
@@ -2107,6 +2596,7 @@ for (const button of $$('#tabs button')) {
     setWatchVisible(button.dataset.panel === 'watch');
     if (button.dataset.panel === 'indicators') renderCompareList();
     if (button.dataset.panel === 'objects') renderObjectList();
+    if (button.dataset.panel === 'backtest') $('#bt-symbol').textContent = `${activePane().symbol} ${activePane().interval}`;
     if (button.dataset.panel === 'security' && !activePane().loading) loadSecurity(activePane());
   });
 }
@@ -2344,6 +2834,28 @@ $('#tick-play').addEventListener('click', () => {
 });
 
 $('#buy').addEventListener('click', () => placeOrder('buy'));
+$('#order-type').addEventListener('change', () => {
+  const market = $('#order-type').value === 'market';
+  $('#order-price').hidden = market;
+  if (!market && currentMark() != null) $('#order-price').placeholder = `price (now ${formatPrice(currentMark())})`;
+});
+$('#set-bracket').addEventListener('click', setBracketFromInputs);
+$('#bt-run').addEventListener('click', runBacktestNow);
+$('#bt-optimize').addEventListener('click', runOptimizeNow);
+$('#bt-clear').addEventListener('click', () => {
+  activePane().chart.setBacktest(null);
+  clearBacktestView();
+  scheduleDraw();
+});
+$('#sc-run').addEventListener('click', runScreener);
+$('#vp-toggle').addEventListener('click', () => {
+  state.volumeProfile = !state.volumeProfile;
+  $('#vp-toggle').classList.toggle('active', state.volumeProfile);
+  for (const pane of state.panes) pane.chart.showVolumeProfile = state.volumeProfile;
+  persistSettings();
+  scheduleDraw();
+});
+
 $('#sell').addEventListener('click', () => placeOrder('sell'));
 for (const button of $$('.order .quick button')) {
   button.addEventListener('click', () => {
@@ -2424,6 +2936,8 @@ applyLang(readJSON(PREF_KEYS.lang, 'en'));
 const saved = loadSettings();
 state.scripts = readJSON('opencandle.scripts', []).filter((s) => s && s.id && s.name && s.source);
 buildScriptUI();
+buildBacktestUI();
+buildScreenerUI();
 buildToolRail();
 fillAlertIndicators();
 renderAlertLog();
@@ -2431,6 +2945,7 @@ buildIndicatorUI();
 buildIntervalButtons();
 $('#chart-type').value = state.chartType;
 $('#sessions-toggle').classList.toggle('active', state.sessions);
+$('#vp-toggle').classList.toggle('active', Boolean(state.volumeProfile));
 $('#tz-select').value = state.timeZone;
 
 const initialPanes = saved.panes && saved.panes.length ? saved.panes.slice(0, 4) : [{ symbol: saved.symbol, interval: saved.interval }];

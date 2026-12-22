@@ -4,10 +4,10 @@
 
 **Self-hosted candlestick charts, bar replay and paper trading in one local page, with no account, no API key and nothing to install but Node.**
 
-[![version](https://img.shields.io/badge/version-0.2.0-2ea44f)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.3.0-2ea44f)](CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-74%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-128%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
@@ -32,7 +32,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 
 Open <http://localhost:8787>. That is the whole setup: Node 20 or newer, no `npm install` step, no dependencies to download. The server uses only the Node standard library and the front end is plain ES modules.
 
-**No Node?** Download [`dist/opencandle.html`](dist/opencandle.html) (278 KB) and double-click it. That single file is the whole app: it talks to the public exchange APIs directly from the page, with no server, no install and no account.
+**No Node?** Download [`dist/opencandle.html`](dist/opencandle.html) (370 KB) and double-click it. That single file is the whole app: it talks to the public exchange APIs directly from the page, with no server, no install and no account.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -58,15 +58,17 @@ Open <http://localhost:8787>. That is the whole setup: Node 20 or newer, no `npm
 | | Feature | Detail |
 | --- | --- | --- |
 | 📈 | **Eight chart types** | Candlesticks, Heikin Ashi, OHLC bars, Renko, Point & Figure, line, area and baseline, all on the same timeline so drawings, alerts and replay stay put. |
-| 🧮 | **25 indicators** | SMA, EMA, Hull MA, Bollinger, Keltner, Donchian, Ichimoku, Supertrend, Parabolic SAR and VWAP over the price; RSI, MACD, ATR, Stochastic, ADX/DMI, CCI, Williams %R, OBV, MFI, Aroon, TRIX, Ultimate Oscillator, Chaikin Money Flow, ROC and Momentum in their own panes. Each with its own parameters and colour, computed with no look-ahead. |
-| ✏️ | **Eleven drawing tools** | Trendline, ray, horizontal level, vertical line, rectangle zone, Fibonacci retracement, measured move, arrow, ellipse, text note and freehand. Saved per symbol and timeframe in your browser. |
+| 🧮 | **31 indicators and a volume profile** | SMA, EMA, DEMA, TEMA, VWMA, Hull MA, Bollinger, Keltner, Donchian, Ichimoku, Supertrend, Parabolic SAR, VWAP (daily reset), pivot points and ZigZag over the price; RSI, Stochastic RSI, MACD, ATR, Stochastic, ADX/DMI, CCI, Williams %R, OBV, MFI, Aroon, TRIX, Ultimate Oscillator, Chaikin Money Flow, ROC and Momentum in their own panes. A volume-by-price profile of the bars in view, with point of control and 70% value area. Each with its own parameters and colour, computed with no look-ahead. |
+| ✏️ | **Thirteen drawing tools** | Trendline, ray, horizontal level, vertical line, rectangle zone, Fibonacci retracement, measured move, arrow, ellipse, text note, freehand, parallel channel and a long/short position box that shows target, stop, both in percent and the risk:reward ratio, with a draggable stop. Saved per symbol and timeframe in your browser. |
 | ⏯️ | **Bar and tick replay** | Step through history one bar at a time with the future hidden, or replay the actual trades the exchange still serves (8,000 aggregate trades per load) one trade at a time, applied to the forming candle. |
-| 💰 | **Paper trading** | 10,000 USDT per symbol, market orders at the last visible close, 0.1% fee per side, one net position, no leverage, a trade log and a reset that asks twice. There is no code path that could place a real order. |
+| 💰 | **Paper trading** | 10,000 USDT per symbol, market, limit and stop orders, stop loss and take profit on an order or on the open position, all drawn on the chart. Pending orders fill when a later bar touches them (at the open on a gap), live, in bar replay and in tick replay. 0.1% fee per side, one net position, no leverage, a trade log and a reset that asks twice. There is no code path that could place a real order. |
+| 🧪 | **Strategy backtester** | Six built-in strategies (MA cross, RSI mean reversion, MACD cross, Bollinger reversion, Donchian breakout, Supertrend) or your own `signals()` script, with fee, slippage, position size, shorts, stop loss and take profit. A signal on a close fills at the next bar's open. Net profit against buy & hold, max drawdown, win rate, profit factor, Sharpe, exposure, an equity curve, every trade marked on the chart, CSV export, and a grid optimizer over two parameters. |
+| 🔎 | **Screener** | The 30 most traded USDT pairs (stablecoins and leveraged tokens left out) or your watchlist, on any timeframe: price, change, RSI, volume against its average, ATR %, trend, and filters for oversold, overbought, MACD crosses, 20-bar breakouts, golden and death crosses and volume spikes. Click a row to open it. |
 | 🛡️ | **Token security panel** | DexScreener, GoPlus and honeypot.is, asked about the contract behind the ticker, matched to the chart by price rather than by ticker alone. Four possible verdicts, `unknown` never filled in with a guess. |
 | 🖼️ | **Share card** | One click writes a 1200×630 PNG of the chart as it stands, with the verdict printed on it. |
 | 📤 | **Export** | Drawings as JSON, trades as CSV. |
 | 🔔 | **Price alerts** | A level above or below the current price, drawn on the chart, with a toast and a desktop notification when it is crossed, live or during replay. |
-| ⌨️ | **Keyboard-first** | One key per drawing tool (`T`, `R`, `H`, `V`, `B`, `F`, `M`, `A`, `E`, `X`, `P`), `Delete` to remove, `Esc` to cancel, arrows to pan, wheel to zoom. |
+| ⌨️ | **Keyboard-first** | One key per drawing tool (`T`, `R`, `H`, `V`, `B`, `F`, `M`, `A`, `E`, `X`, `P`, `C`, `L`), `Delete` to remove, `Esc` to cancel, arrows to pan, wheel to zoom. |
 | 📡 | **Live updates** | Server-Sent Events: the server holds the exchange socket and relays each closed or forming candle, so the browser never talks to an exchange directly. |
 | 🗂️ | **Watchlist and compare** | The symbols you care about with live price and 24h change, plus a compare overlay that switches the price axis to percent. |
 
@@ -81,7 +83,7 @@ Every number below was measured on the code in this repository, on the machine n
 | Page load to a drawn chart | **776 ms** (median of 5) | headless Chrome, timer from navigation start until the provider label (`Binance · BTCUSDT`) appears in the header, so data has arrived and the chart has drawn |
 | All 25 indicators, 1,000 bars | **3.0 ms** | one pass of `computeIndicator` over every indicator on the same 1,000 bars, median of 20 passes, in Node |
 | Slowest single indicator | **Ichimoku, 0.50 ms** | same run; next are ADX/DMI at 0.46 ms and Keltner at 0.32 ms |
-| Test suite | **74 tests, 428 ms** | `npm test`, the Node test runner's own timing |
+| Test suite | **128 tests, 442 ms** | `npm test`, the Node test runner's own timing |
 | Single-file build | **276,828 bytes** | `stat dist/opencandle.html`, produced by `npm run build` |
 | Code | **6,978 lines of JS**, 531 CSS, 256 HTML, 804 of tests | `wc -l` over `public/`, `lib/`, `server.js` and `build.mjs`; tests counted separately |
 | Runtime dependencies | **0** | `package.json` has no `dependencies` and no `devDependencies`; there is no `npm install` step |
@@ -190,7 +192,7 @@ The suite is the contract:
 npm test
 ```
 
-74 tests, no framework to install, about half a second. If you add an indicator, add its test next to the others and keep the no-look-ahead property. If you touch a provider, a parser or a verdict, there is a test that will tell you what you broke.
+128 tests, no framework to install, about half a second. If you add an indicator, add its test next to the others and keep the no-look-ahead property. If you touch a provider, a parser or a verdict, there is a test that will tell you what you broke.
 
 House rules: zero runtime dependencies (the standard library only), no build step for the server, one feature per pull request, and the README's numbers get re-measured in the same pull request if you change what they measure. See [CONTRIBUTING.md](CONTRIBUTING.md).
 

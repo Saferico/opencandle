@@ -575,6 +575,311 @@ export function hullMA(values, period = 20) {
   return wma(raw.map((v) => (v == null ? NaN : v)), root).map((v) => (Number.isFinite(v) ? v : null));
 }
 
+// --- Stochastic RSI --------------------------------------------------------
+
+/** Stochastic of RSI: where RSI sits inside its own recent range, %K smoothed and %D its average. 0..100. */
+export function stochRsi(closes, rsiPeriod = 14, stochPeriod = 14, k = 3, d = 3) {
+  const r = rsi(closes, rsiPeriod);
+  const raw = new Array(closes.length).fill(null);
+  if (Number.isInteger(stochPeriod) && stochPeriod > 0) {
+    for (let i = 0; i < r.length; i++) {
+      if (i - stochPeriod + 1 < 0 || r[i - stochPeriod + 1] == null) continue;
+      let hi = -Infinity;
+      let lo = Infinity;
+      for (let j = i - stochPeriod + 1; j <= i; j++) {
+        if (r[j] > hi) hi = r[j];
+        if (r[j] < lo) lo = r[j];
+      }
+      raw[i] = hi === lo ? 50 : ((r[i] - lo) / (hi - lo)) * 100;
+    }
+  }
+  // The running sums in sma() can drift a hair past the bounds; keep the 0..100 promise.
+  const clamp = (values) => values.map((v) => (v == null ? null : Math.min(100, Math.max(0, v))));
+  const kLine = clamp(sma(raw, k));
+  return { k: kLine, d: clamp(sma(kLine, d)) };
+}
+
+// --- Floor pivots ----------------------------------------------------------
+
+const DAY_MS = 86400000;
+const WEEK_MS = 7 * DAY_MS;
+const MONDAY_OFFSET = 4 * DAY_MS; // 1970-01-01 was a Thursday
+
+/** Session key and start for a session length in ms, or 'week' (Monday UTC) or 'month' (calendar, UTC). */
+function sessionOf(t, session) {
+  if (session === 'month') {
+    const date = new Date(t);
+    const y = date.getUTCFullYear();
+    const m = date.getUTCMonth();
+    return { key: y * 12 + m, start: Date.UTC(y, m, 1) };
+  }
+  if (session === 'week') {
+    const key = Math.floor((t - MONDAY_OFFSET) / WEEK_MS);
+    return { key, start: key * WEEK_MS + MONDAY_OFFSET };
+  }
+  const key = Math.floor(t / session);
+  return { key, start: key * session };
+}
+
+/**
+ * Classic floor pivots. Each session's levels come from the previous session's
+ * high, low and close and stay flat through the session, so nothing looks ahead.
+ * `session` is a length in ms (default one UTC day) or 'week' / 'month'. The
+ * first session is null; so is the second when the data starts part-way into
+ * the first (its high/low/close would be incomplete).
+ */
+export function pivots(candles, session = DAY_MS) {
+  const n = candles.length;
+  const keys = ['p', 'r1', 'r2', 'r3', 's1', 's2', 's3'];
+  const out = Object.fromEntries(keys.map((key) => [key, new Array(n).fill(null)]));
+  if (session !== 'week' && session !== 'month' && !(session > 0)) return out;
+  let current = null; // { key, h, l, c, complete }
+  let levels = null;
+  for (let i = 0; i < n; i++) {
+    const c = candles[i];
+    if (!Number.isFinite(c.t)) continue;
+    const s = sessionOf(c.t, session);
+    if (!current || s.key !== current.key) {
+      if (current && current.complete) {
+        const { h, l, c: close } = current;
+        const p = (h + l + close) / 3;
+        levels = { p, r1: 2 * p - l, s1: 2 * p - h, r2: p + (h - l), s2: p - (h - l), r3: h + 2 * (p - l), s3: l - 2 * (h - p) };
+      } else {
+        levels = null;
+      }
+      current = { key: s.key, h: c.h, l: c.l, c: c.c, complete: current != null || c.t === s.start };
+    } else {
+      if (c.h > current.h) current.h = c.h;
+      if (c.l < current.l) current.l = c.l;
+      current.c = c.c;
+    }
+    if (levels) for (const key of keys) out[key][i] = levels[key];
+  }
+  return out;
+}
+
+/** Typical spacing of the bars, in ms (the median gap). */
+function barInterval(candles) {
+  const gaps = [];
+  for (let i = 1; i < candles.length && gaps.length < 200; i++) {
+    const g = candles[i].t - candles[i - 1].t;
+    if (g > 0) gaps.push(g);
+  }
+  if (!gaps.length) return 0;
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
+}
+
+/**
+ * The session pivots use when none is set: a day for bars under an hour, a week
+ * for bars under a day, a month otherwise (TradingView's auto rule). When the
+ * loaded history is too short to hold three such sessions, step down to a
+ * shorter one that still spans several bars, so the levels can be drawn.
+ */
+export function autoPivotSession(candles) {
+  const interval = barInterval(candles);
+  if (!interval) return DAY_MS;
+  const ladder = ['month', 'week', DAY_MS, 4 * 3600000, 3600000];
+  let index = interval < 3600000 ? 2 : interval < DAY_MS ? 1 : 0;
+  const count = (session) => {
+    let seen = 0;
+    let last = null;
+    for (const c of candles) {
+      const { key } = sessionOf(c.t, session);
+      if (key !== last) {
+        seen += 1;
+        last = key;
+      }
+    }
+    return seen;
+  };
+  const length = (session) => (session === 'month' ? 30 * DAY_MS : session === 'week' ? WEEK_MS : session);
+  while (index < ladder.length - 1 && count(ladder[index]) < 3 && length(ladder[index + 1]) >= 4 * interval) index += 1;
+  return ladder[index];
+}
+
+// --- ZigZag ----------------------------------------------------------------
+
+/**
+ * Swing pivots that reversed by at least `deviationPct` percent. `values[i]` is
+ * the swing high (bar high) or low (bar low) at a pivot bar, null elsewhere.
+ * Drawing a pivot at its own bar is look-ahead by nature: the pivot is only
+ * known later, at `confirmedAt[i]` (the bar whose range completed the
+ * reversal). A strategy or alert must use confirmedAt, never values alone.
+ * `last` is the current, still unconfirmed extreme ({ index, price, kind }),
+ * which may still move; it is not in `values`.
+ */
+export function zigzag(candles, deviationPct = 5) {
+  const n = candles.length;
+  const values = new Array(n).fill(null);
+  const confirmedAt = new Array(n).fill(null);
+  const pivotKind = new Array(n).fill(null);
+  if (!n || !(deviationPct > 0)) return { values, confirmedAt, kind: pivotKind, last: null };
+  const dev = deviationPct / 100;
+  let dir = 0; // 0 unknown, 1 hunting a high, -1 hunting a low
+  let hi = { index: 0, price: candles[0].h };
+  let lo = { index: 0, price: candles[0].l };
+  let cand = null;
+
+  const confirm = (pivot, kind, at) => {
+    values[pivot.index] = pivot.price;
+    confirmedAt[pivot.index] = at;
+    pivotKind[pivot.index] = kind;
+  };
+  const extremeAfter = (from, to, kind) => {
+    let best = null;
+    for (let j = from; j <= to; j++) {
+      const price = kind === 'high' ? candles[j].h : candles[j].l;
+      if (best == null || (kind === 'high' ? price > best.price : price < best.price)) best = { index: j, price };
+    }
+    return best;
+  };
+
+  for (let i = 1; i < n; i++) {
+    const c = candles[i];
+    if (dir === 0) {
+      const up = c.h >= lo.price * (1 + dev);
+      const down = c.l <= hi.price * (1 - dev);
+      if (up && (!down || lo.index <= hi.index)) {
+        confirm(lo, 'low', i);
+        dir = 1;
+        cand = extremeAfter(lo.index + 1, i, 'high');
+      } else if (down) {
+        confirm(hi, 'high', i);
+        dir = -1;
+        cand = extremeAfter(hi.index + 1, i, 'low');
+      } else {
+        if (c.h > hi.price) hi = { index: i, price: c.h };
+        if (c.l < lo.price) lo = { index: i, price: c.l };
+      }
+    } else if (dir === 1) {
+      if (c.h > cand.price) cand = { index: i, price: c.h };
+      else if (c.l <= cand.price * (1 - dev)) {
+        confirm(cand, 'high', i);
+        dir = -1;
+        cand = extremeAfter(cand.index + 1, i, 'low');
+      }
+    } else if (c.l < cand.price) {
+      cand = { index: i, price: c.l };
+    } else if (c.h >= cand.price * (1 + dev)) {
+      confirm(cand, 'low', i);
+      dir = 1;
+      cand = extremeAfter(cand.index + 1, i, 'high');
+    }
+  }
+  const last = cand ? { ...cand, kind: dir === 1 ? 'high' : 'low' } : null;
+  return { values, confirmedAt, kind: pivotKind, last };
+}
+
+// --- Volume profile --------------------------------------------------------
+
+/**
+ * Volume by price over the candles given (pass the visible range). The price
+ * span is cut into `rows` equal rows; each candle's volume is shared equally
+ * by the rows its high-low range touches, counted as up volume when it closed
+ * at or above its open. poc is the middle of the busiest row; vah/val bound the
+ * value area, grown from the POC towards the busier neighbour until it holds
+ * 70% of the volume.
+ */
+export function volumeProfile(candles, rows = 24) {
+  const empty = { rows: [], poc: null, vah: null, val: null, totalVolume: 0 };
+  const bars = candles.filter((c) => Number.isFinite(c.h) && Number.isFinite(c.l));
+  const count = Number.isInteger(rows) && rows > 0 ? rows : 24;
+  if (!bars.length) return empty;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const c of bars) {
+    if (c.l < lo) lo = c.l;
+    if (c.h > hi) hi = c.h;
+  }
+  const n = hi > lo ? count : 1;
+  const step = hi > lo ? (hi - lo) / n : 0;
+  const out = Array.from({ length: n }, (_, r) => ({
+    low: lo + r * step,
+    high: r === n - 1 ? hi : lo + (r + 1) * step,
+    volume: 0,
+    upVolume: 0,
+    downVolume: 0,
+  }));
+  const rowOf = (price) => (step ? Math.min(n - 1, Math.max(0, Math.floor((price - lo) / step))) : 0);
+  let total = 0;
+  for (const c of bars) {
+    const v = Number.isFinite(c.v) && c.v > 0 ? c.v : 0;
+    if (!v) continue;
+    const from = rowOf(Math.min(c.l, c.h));
+    const to = rowOf(Math.max(c.l, c.h));
+    const share = v / (to - from + 1);
+    const up = !(c.c < c.o);
+    for (let r = from; r <= to; r++) {
+      out[r].volume += share;
+      if (up) out[r].upVolume += share;
+      else out[r].downVolume += share;
+    }
+    total += v;
+  }
+  if (!total) return { ...empty, rows: out };
+  let pocRow = 0;
+  for (let r = 1; r < n; r++) if (out[r].volume > out[pocRow].volume) pocRow = r;
+  let top = pocRow;
+  let bottom = pocRow;
+  let inArea = out[pocRow].volume;
+  while (inArea < total * 0.7 - 1e-9 && (top < n - 1 || bottom > 0)) {
+    const above = top < n - 1 ? out[top + 1].volume : -1;
+    const below = bottom > 0 ? out[bottom - 1].volume : -1;
+    if (above >= below) inArea += out[++top].volume;
+    else inArea += out[--bottom].volume;
+  }
+  return {
+    rows: out,
+    poc: (out[pocRow].low + out[pocRow].high) / 2,
+    vah: out[top].high,
+    val: out[bottom].low,
+    totalVolume: total,
+  };
+}
+
+// --- VWMA, DEMA, TEMA ------------------------------------------------------
+
+/** Volume-weighted moving average. A window with no volume falls back to the plain average. */
+export function vwma(closes, volumes, period = 20) {
+  const out = new Array(closes.length).fill(null);
+  if (!Number.isInteger(period) || period <= 0) return out;
+  for (let i = period - 1; i < closes.length; i++) {
+    let pv = 0;
+    let vol = 0;
+    let sum = 0;
+    let ok = true;
+    for (let j = i - period + 1; j <= i; j++) {
+      const c = closes[j];
+      if (c == null || !Number.isFinite(c)) {
+        ok = false;
+        break;
+      }
+      const v = volumes && Number.isFinite(volumes[j]) && volumes[j] > 0 ? volumes[j] : 0;
+      pv += c * v;
+      vol += v;
+      sum += c;
+    }
+    if (ok) out[i] = vol > 0 ? pv / vol : sum / period;
+  }
+  return out;
+}
+
+/** Double exponential moving average: 2*EMA - EMA(EMA). */
+export function dema(values, period = 20) {
+  const e1 = ema(values, period);
+  const e2 = ema(e1, period);
+  return values.map((_, i) => (e1[i] == null || e2[i] == null ? null : 2 * e1[i] - e2[i]));
+}
+
+/** Triple exponential moving average: 3*EMA - 3*EMA(EMA) + EMA(EMA(EMA)). */
+export function tema(values, period = 20) {
+  const e1 = ema(values, period);
+  const e2 = ema(e1, period);
+  const e3 = ema(e2, period);
+  return values.map((_, i) => (e1[i] == null || e2[i] == null || e3[i] == null ? null : 3 * e1[i] - 3 * e2[i] + e3[i]));
+}
+
 export const INDICATOR_DEFS = {
   sma: { label: 'SMA', kind: 'overlay', color: '#f0b90b', defaults: { period: 50 }, params: [{ key: 'period', label: 'period', min: 1, max: 400 }] },
   ema: { label: 'EMA', kind: 'overlay', color: '#7b61ff', defaults: { period: 21 }, params: [{ key: 'period', label: 'period', min: 1, max: 400 }] },
@@ -585,7 +890,13 @@ export const INDICATOR_DEFS = {
   ichimoku: { label: 'Ichimoku', kind: 'overlay', color: '#38bdf8', defaults: { conversion: 9, base: 26, spanB: 52, displacement: 26 }, params: [{ key: 'conversion', label: 'tenkan', min: 1, max: 400 }, { key: 'base', label: 'kijun', min: 1, max: 400 }, { key: 'spanB', label: 'senkou B', min: 1, max: 400 }] },
   supertrend: { label: 'Supertrend', kind: 'overlay', color: '#34d399', defaults: { period: 10, mult: 3 }, params: [{ key: 'period', label: 'atr period', min: 1, max: 200 }, { key: 'mult', label: 'atr x', min: 0.1, max: 20, step: 0.1 }] },
   psar: { label: 'Parabolic SAR', kind: 'overlay', color: '#facc15', defaults: { step: 0.02, max: 0.2 }, params: [{ key: 'step', label: 'step', min: 0.001, max: 0.2, step: 0.001 }, { key: 'max', label: 'max', min: 0.01, max: 1, step: 0.01 }] },
+  vwma: { label: 'VWMA', kind: 'overlay', color: '#fb923c', defaults: { period: 20 }, params: [{ key: 'period', label: 'period', min: 1, max: 400 }] },
+  dema: { label: 'DEMA', kind: 'overlay', color: '#e879f9', defaults: { period: 20 }, params: [{ key: 'period', label: 'period', min: 1, max: 400 }] },
+  tema: { label: 'TEMA', kind: 'overlay', color: '#2dd4bf', defaults: { period: 20 }, params: [{ key: 'period', label: 'period', min: 1, max: 400 }] },
+  pivots: { label: 'Pivots', kind: 'overlay', color: '#e6e6e6', defaults: { session: 0 }, params: [{ key: 'session', label: 'session hours (0 = auto)', min: 0, max: 8760 }] },
+  zigzag: { label: 'ZigZag', kind: 'overlay', color: '#fde047', defaults: { deviation: 5 }, params: [{ key: 'deviation', label: 'deviation %', min: 0.1, max: 50, step: 0.1 }] },
   vwap: { label: 'VWAP', kind: 'overlay', color: '#e6e6e6', defaults: {}, params: [] },
+  stochrsi: { label: 'Stoch RSI', kind: 'pane', color: '#38bdf8', defaults: { rsi: 14, stoch: 14, k: 3, d: 3 }, params: [{ key: 'rsi', label: 'rsi', min: 2, max: 200 }, { key: 'stoch', label: 'stoch', min: 1, max: 200 }, { key: 'k', label: 'k', min: 1, max: 50 }, { key: 'd', label: 'd', min: 1, max: 50 }] },
   rsi: { label: 'RSI', kind: 'pane', color: '#ff9f43', defaults: { period: 14 }, params: [{ key: 'period', label: 'period', min: 2, max: 400 }] },
   macd: { label: 'MACD', kind: 'pane', color: '#26a69a', defaults: { fast: 12, slow: 26, signal: 9 }, params: [{ key: 'fast', label: 'fast', min: 1, max: 200 }, { key: 'slow', label: 'slow', min: 2, max: 400 }, { key: 'signal', label: 'signal', min: 1, max: 200 }] },
   atr: { label: 'ATR', kind: 'pane', color: '#a78bfa', defaults: { period: 14 }, params: [{ key: 'period', label: 'period', min: 1, max: 400 }] },
@@ -669,6 +980,42 @@ export function computeIndicator(id, closes, params = {}, candles = null) {
     }
     case 'psar':
       return { lines: [line('psar', psar(bars, p.step, p.max), { width: 1, dots: true })] };
+    case 'vwma':
+      return { lines: [line('vwma', vwma(closes, bars.map((c) => c.v), p.period))] };
+    case 'dema':
+      return { lines: [line('dema', dema(closes, p.period))] };
+    case 'tema':
+      return { lines: [line('tema', tema(closes, p.period))] };
+    case 'pivots': {
+      const hours = Number(p.session);
+      const session = hours > 0 ? hours * 3600000 : autoPivotSession(bars);
+      const pv = pivots(bars, session);
+      const level = (key, c, extra = {}) => ({ key, values: pv[key], color: c, width: 1, step: true, ...extra });
+      return {
+        lines: [
+          level('p', color, { dash: [6, 4], width: 1.2 }),
+          level('r1', '#ef4444'),
+          level('r2', '#ef4444', { dash: [2, 3] }),
+          level('r3', '#ef4444', { dash: [1, 4] }),
+          level('s1', '#22c55e'),
+          level('s2', '#22c55e', { dash: [2, 3] }),
+          level('s3', '#22c55e', { dash: [1, 4] }),
+        ],
+      };
+    }
+    case 'zigzag':
+      return { lines: [line('zigzag', zigzag(bars, p.deviation).values, { width: 1.5, connect: true })] };
+    case 'stochrsi': {
+      const sr = stochRsi(closes, p.rsi, p.stoch, p.k, p.d);
+      return {
+        lines: [
+          { key: 'k', values: sr.k, color, width: 1.5 },
+          { key: 'd', values: sr.d, color: '#ff9f43', width: 1.2 },
+        ],
+        range: [0, 100],
+        guides: [20, 80],
+      };
+    }
     case 'vwap':
       return { lines: [line('vwap', vwap(bars))] };
     case 'rsi':

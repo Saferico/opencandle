@@ -34,6 +34,7 @@ const serverBackend = {
   ticks: (params) => getJSON(`/api/ticks?${new URLSearchParams({ symbol: params.symbol, pages: String(params.pages || 8) })}`),
   symbols: (query) => getJSON(`/api/symbols?q=${encodeURIComponent(query || '')}`),
   quotes: (symbols) => getJSON(`/api/quotes?symbols=${encodeURIComponent(symbols.join(','))}`),
+  top: (limit = 30) => getJSON(`/api/top?limit=${encodeURIComponent(String(limit))}`),
   security: (params) =>
     getJSON(
       `/api/security?${new URLSearchParams({
@@ -93,6 +94,10 @@ const directBackend = {
   async quotes(symbols) {
     const p = await providers();
     return p.getQuotes(symbols);
+  },
+  async top(limit = 30) {
+    const p = await providers();
+    return p.topSymbols(limit);
   },
   async security(params) {
     // Same checks as the server route, run in the page. If a source refuses a
