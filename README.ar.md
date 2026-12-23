@@ -29,10 +29,16 @@ OpenCandle هي النسخة التي تحتفظ بها. أمر واحد يشغ�
 ## التثبيت
 
 ```bash
-git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm start
+npx @saferico/opencandle
 ```
 
-افتح <http://localhost:8787>. هذا هو الإعداد كله: Node 20 أو أحدث، بلا خطوة `npm install`، وبلا أي اعتماديات تُنزَّل. السيرفر يستخدم مكتبة Node القياسية فقط، والواجهة وحدات ES عادية.
+افتح <http://localhost:8787>. أمر واحد، وبلا شيء يُثبَّت أولاً: Node 20 أو أحدث، بلا خطوة `npm install`، وبلا أي اعتماديات تُنزَّل. السيرفر يستخدم مكتبة Node القياسية فقط، والواجهة وحدات ES عادية.
+
+أو من نسخة مستنسخة، نفس السيرفر:
+
+```bash
+git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm start
+```
 
 **بلا Node؟** نزّل [`dist/opencandle.html`](dist/opencandle.html) (512 كيلوبايت) وافتحه بالنقر المزدوج. هذا الملف الواحد هو التطبيق كله: يتحدّث إلى واجهات البورصات العامة من الصفحة نفسها، بلا سيرفر وبلا تثبيت وبلا حساب.
 

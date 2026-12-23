@@ -29,10 +29,16 @@ OpenCandle은 손에 남는 버전입니다. 명령 하나로 로컬 서버가 �
 ## 설치
 
 ```bash
-git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm start
+npx @saferico/opencandle
 ```
 
-<http://localhost:8787>을 엽니다. 설정은 이것이 전부입니다: Node 20 이상, `npm install` 단계 없음, 내려받을 의존성 없음. 서버는 Node 표준 라이브러리만 쓰고, 프런트엔드는 순수 ES 모듈입니다.
+<http://localhost:8787>을 엽니다. 명령 하나면 되고 먼저 설치할 것은 없습니다: Node 20 이상, `npm install` 단계 없음, 내려받을 의존성 없음. 서버는 Node 표준 라이브러리만 쓰고, 프런트엔드는 순수 ES 모듈입니다.
+
+클론에서 같은 서버를 실행하려면:
+
+```bash
+git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm start
+```
 
 **Node가 없다면** [`dist/opencandle.html`](dist/opencandle.html)(512 KB)을 내려받아 더블클릭하세요. 그 한 파일이 앱 전체입니다: 공개 거래소 API와 직접 통신하며 서버도 설치도 계정도 필요 없습니다.
 

@@ -40,8 +40,10 @@
 <p>TradingView is excellent and most people start there. But the parts a trader actually uses every day sit behind an account, a plan, and someone else's server. And the thing you need before buying a small token, the contract behind the ticker, is in a different tab, behind a different product.</p>
 <p>OpenCandle is the version you keep. One command starts a local server, your browser draws the chart from public exchange candles, and the token's contract checks sit in the same window as the chart you are about to trade off. Nothing leaves your machine except the candle requests themselves.</p>
 <h2 id="install">Install<a class="anchor" href="#install" aria-label="Link to this section">#</a></h2>
+<pre class="code"><code class="language-bash">npx @saferico/opencandle</code></pre>
+<p>Open <a href="http://localhost:8787" rel="noopener">http://localhost:8787</a>. One command, nothing to install first: Node 20 or newer, no <code>npm install</code> step, no dependencies to download. The server uses only the Node standard library and the front end is plain ES modules.</p>
+<p>From a clone, the same server:</p>
 <pre class="code"><code class="language-bash">git clone https://github.com/Saferico/opencandle.git &amp;&amp; cd opencandle &amp;&amp; npm start</code></pre>
-<p>Open <a href="http://localhost:8787" rel="noopener">http://localhost:8787</a>. That is the whole setup: Node 20 or newer, no <code>npm install</code> step, no dependencies to download. The server uses only the Node standard library and the front end is plain ES modules.</p>
 <p><strong>No Node?</strong> Open <a href="https://saferico.github.io/opencandle/opencandle.html" rel="noopener">https://saferico.github.io/opencandle/opencandle.html</a>, or download <a href="opencandle.html"><code>dist/opencandle.html</code></a> (512 KB) and double-click it. That single file is the whole app: it talks to the public exchange APIs directly from the page, with no server, no install and no account.</p>
 <div class="table-wrap"><table><thead><tr><th>Variable</th><th>Default</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>PORT</code></td><td><code>8787</code></td><td>Port the server listens on</td></tr>

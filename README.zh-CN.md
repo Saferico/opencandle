@@ -29,10 +29,16 @@ OpenCandle 是那个留在你自己机器上的版本。一条命令启动本地
 ## 安装
 
 ```bash
-git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm start
+npx @saferico/opencandle
 ```
 
-打开 <http://localhost:8787>。安装就这些：Node 20 或更新，没有 `npm install` 这一步，没有任何依赖要下载。服务端只用 Node 标准库，前端是原生 ES 模块。
+打开 <http://localhost:8787>。一条命令，无需先装什么：Node 20 或更新，没有 `npm install` 这一步，没有任何依赖要下载。服务端只用 Node 标准库，前端是原生 ES 模块。
+
+或者从克隆的仓库运行同一个服务端：
+
+```bash
+git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm start
+```
 
 **没有 Node？** 下载 [`dist/opencandle.html`](dist/opencandle.html)（403 KB）双击打开。这一个文件就是整个应用：它从页面直接访问公开交易所接口，没有服务器、不用安装、不用账号。
 

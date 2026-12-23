@@ -29,10 +29,16 @@ OpenCandle は手元に残る版です。コマンド 1 つでローカルサー
 ## インストール
 
 ```bash
-git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm start
+npx @saferico/opencandle
 ```
 
-<http://localhost:8787> を開きます。設定はこれだけです：Node 20 以上、`npm install` の手順なし、ダウンロードする依存なし。サーバーは Node の標準ライブラリだけを使い、フロントエンドは素の ES モジュールです。
+<http://localhost:8787> を開きます。コマンド 1 つで、先に何かを入れる必要はありません：Node 20 以上、`npm install` の手順なし、ダウンロードする依存なし。サーバーは Node の標準ライブラリだけを使い、フロントエンドは素の ES モジュールです。
+
+クローンから同じサーバーを動かす場合：
+
+```bash
+git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm start
+```
 
 **Node がない場合** [`dist/opencandle.html`](dist/opencandle.html)（403 KB）をダウンロードしてダブルクリックしてください。その 1 ファイルがアプリの全部です：公開取引所の API と直接話し、サーバーもインストールもアカウントも要りません。
 

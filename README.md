@@ -31,10 +31,16 @@ OpenCandle is the version you keep. One command starts a local server, your brow
 ## Install
 
 ```bash
-git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm start
+npx @saferico/opencandle
 ```
 
-Open <http://localhost:8787>. That is the whole setup: Node 20 or newer, no `npm install` step, no dependencies to download. The server uses only the Node standard library and the front end is plain ES modules.
+Open <http://localhost:8787>. One command, nothing to install first: Node 20 or newer, no `npm install` step, no dependencies to download. The server uses only the Node standard library and the front end is plain ES modules.
+
+From a clone, the same server:
+
+```bash
+git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm start
+```
 
 **No Node?** Open <https://saferico.github.io/opencandle/opencandle.html>, or download [`dist/opencandle.html`](dist/opencandle.html) (512 KB) and double-click it. That single file is the whole app: it talks to the public exchange APIs directly from the page, with no server, no install and no account.
 

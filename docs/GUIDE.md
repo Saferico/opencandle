@@ -10,10 +10,10 @@ Quickstart, a worked example on a live chart, the questions that come up, and wh
 ## Quickstart
 
 ```bash
-git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm start
+npx @saferico/opencandle
 ```
 
-Open <http://localhost:8787>. Node 20 or newer, no `npm install` step, no dependencies. Without Node, open `dist/opencandle.html` directly: it is the whole app in one file and talks to the public exchange APIs from the page.
+Open <http://localhost:8787>. Node 20 or newer, no `npm install` step, no dependencies. From a clone, the same server: `git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm start`. Without Node, open `dist/opencandle.html` directly: it is the whole app in one file and talks to the public exchange APIs from the page.
 
 First two minutes:
 
