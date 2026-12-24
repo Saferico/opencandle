@@ -72,6 +72,7 @@ export function positionLevels(d) {
 export function drawingLevelsAt(d, t) {
   if (!d) return [];
   if (d.type === 'hlevel') return Number.isFinite(d.price) ? [d.price] : [];
+  if (d.type === 'pitchfork') return pitchforkLevelsAt(d, t);
   if (!d.p1 || !d.p2) return [];
   if (d.type === 'rect') return [Math.max(d.p1.price, d.p2.price), Math.min(d.p1.price, d.p2.price)];
   if (d.type !== 'trend' && d.type !== 'ray' && d.type !== 'channel') return [];
@@ -87,6 +88,69 @@ export function channelOffset(d) {
   if (Number.isFinite(d.offset)) return d.offset;
   const span = Math.abs((d.p2 || d.p1).price - d.p1.price);
   return span ? span * 0.5 : Math.abs(d.p1.price) * 0.02 || 1;
+}
+
+/**
+ * Andrews' pitchfork at time `t`: the median line runs from the pivot p1
+ * through the midpoint of p2 and p3, and the two tines run parallel to it
+ * through p2 and p3. Returns [upper tine, median, lower tine] prices, or []
+ * before the pivot or while the third point is missing.
+ */
+export function pitchforkLevelsAt(d, t) {
+  if (!d || !d.p1 || !d.p2 || !d.p3) return [];
+  const midT = (d.p2.t + d.p3.t) / 2;
+  const midP = (d.p2.price + d.p3.price) / 2;
+  const dt = midT - d.p1.t;
+  if (!dt || t < d.p1.t) return [];
+  const slope = (midP - d.p1.price) / dt;
+  const median = d.p1.price + slope * (t - d.p1.t);
+  const a = d.p2.price + slope * (t - d.p2.t);
+  const b = d.p3.price + slope * (t - d.p3.t);
+  return [Math.max(a, b), median, Math.min(a, b)];
+}
+
+/** Ratios of a trend-based Fibonacci extension, measured from the third point. */
+export const FIB_EXTENSION_RATIOS = [0, 0.618, 1, 1.272, 1.618, 2, 2.618];
+
+/**
+ * Trend-based Fibonacci extension: the move p1 to p2, projected from the
+ * retracement point p3. Returns [{ ratio, price }] from the 0 level out.
+ */
+export function fibExtensionLevels(d) {
+  if (!d || !d.p1 || !d.p2) return [];
+  const base = (d.p3 || d.p2).price;
+  const move = d.p2.price - d.p1.price;
+  return FIB_EXTENSION_RATIOS.map((ratio) => ({ ratio, price: base + move * ratio }));
+}
+
+/**
+ * The view (`offset` bars from the right edge, `count` bars wide) that shows
+ * the bars between times `from` and `to`, so panes on different symbols or
+ * timeframes can follow each other. Null when the window misses the data.
+ */
+export function windowForTimes(candles, from, to, minBars = 25) {
+  const n = Array.isArray(candles) ? candles.length : 0;
+  if (!n || !Number.isFinite(from) || !Number.isFinite(to) || to < from) return null;
+  if (to < candles[0].t || from > candles[n - 1].t) return null;
+  let lo = 0;
+  let hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (candles[mid].t <= to) lo = mid;
+    else hi = mid - 1;
+  }
+  const endIdx = lo;
+  lo = 0;
+  hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (candles[mid].t >= from) hi = mid;
+    else lo = mid + 1;
+  }
+  const startIdx = Math.min(lo, endIdx);
+  const count = Math.max(Math.min(minBars, n), endIdx - startIdx + 1);
+  const offset = Math.max(0, Math.min(n - (endIdx + 1), Math.max(0, n - minBars)));
+  return { offset, count };
 }
 
 const AXIS_RIGHT = 68;
@@ -120,7 +184,25 @@ export class Chart {
     this.timeZone = null;
     this.symbolLabel = '';
     this.intervalLabel = '';
+    this.linkedTime = null;
     this.resize();
+  }
+
+  /** First and last visible bar times, for linking panes. */
+  timeWindow() {
+    const { start, end } = this.visible();
+    if (end <= start || !this.candles[start]) return null;
+    return { from: this.candles[start].t, to: this.candles[end - 1].t };
+  }
+
+  /** Show the bars between two times. False when that window has no bars here. */
+  applyTimeWindow(from, to) {
+    if (this.replayIndex != null) return false;
+    const view = windowForTimes(this.candles, from, to);
+    if (!view) return false;
+    this.offset = view.offset;
+    this.count = view.count;
+    return true;
   }
 
   resize() {
@@ -474,6 +556,24 @@ export class Chart {
         const top = Math.min(yS, yT, p1.y);
         const bottom = Math.max(yS, yT, p1.y);
         if (x >= left - near && x <= left + w + near && y >= top - near && y <= bottom + near) return { drawing: d, handle: null };
+        continue;
+      }
+      if (d.type === 'pitchfork' || d.type === 'fibext') {
+        const p3 = d.p3 ? pt(d.p3) : null;
+        if (p3 && Math.hypot(p3.x - x, p3.y - y) <= near) return { drawing: d, handle: 2 };
+        if (Math.hypot(p1.x - x, p1.y - y) <= near) return { drawing: d, handle: 0 };
+        if (Math.hypot(p2.x - x, p2.y - y) <= near) return { drawing: d, handle: 1 };
+        if (distanceToSegment(x, y, p1, p2) <= near || (p3 && distanceToSegment(x, y, p2, p3) <= near)) return { drawing: d, handle: null };
+        if (p3 && d.type === 'pitchfork') {
+          const mid = { x: (p2.x + p3.x) / 2, y: (p2.y + p3.y) / 2 };
+          if (distanceToSegment(x, y, p1, mid) <= near) return { drawing: d, handle: null };
+        }
+        if (p3 && d.type === 'fibext') {
+          for (const lv of fibExtensionLevels(d)) {
+            const ly = this.yForPrice(lv.price, L, range);
+            if (Math.abs(ly - y) <= near / 2 && x >= Math.min(p2.x, p3.x)) return { drawing: d, handle: null };
+          }
+        }
         continue;
       }
       if (d.type === 'channel') {
@@ -1275,6 +1375,72 @@ export class Chart {
       const p1 = point(d.p1);
       const p2 = point(d.p2 || d.p1);
 
+      if (d.type === 'pitchfork' || d.type === 'fibext') {
+        const p3 = d.p3 ? point(d.p3) : null;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        if (p3) ctx.lineTo(p3.x, p3.y);
+        ctx.stroke();
+        if (d.type === 'pitchfork' && p3) {
+          const m = { x: (p2.x + p3.x) / 2, y: (p2.y + p3.y) / 2 };
+          const dx = m.x - p1.x;
+          const dy = m.y - p1.y;
+          if (Math.abs(dx) > 0.5) {
+            const k = (L.plotX1 - p1.x) / dx;
+            const end = (from) => ({ x: L.plotX1, y: from.y + dy * ((L.plotX1 - from.x) / dx) });
+            ctx.fillStyle = 'rgba(201,212,227,0.06)';
+            const e2 = end(p2);
+            const e3 = end(p3);
+            ctx.beginPath();
+            ctx.moveTo(p2.x, p2.y);
+            ctx.lineTo(e2.x, e2.y);
+            ctx.lineTo(e3.x, e3.y);
+            ctx.lineTo(p3.x, p3.y);
+            ctx.closePath();
+            if (k > 0) ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            const em = { x: p1.x + dx * Math.max(k, 1), y: p1.y + dy * Math.max(k, 1) };
+            ctx.lineTo(em.x, em.y);
+            ctx.moveTo(p2.x, p2.y);
+            ctx.lineTo(e2.x, e2.y);
+            ctx.moveTo(p3.x, p3.y);
+            ctx.lineTo(e3.x, e3.y);
+            ctx.stroke();
+          }
+        }
+        if (d.type === 'fibext' && p3) {
+          const x0 = Math.min(p2.x, p3.x);
+          const x1 = Math.max(L.plotX1 - 4, x0 + 40);
+          for (const lv of fibExtensionLevels(d)) {
+            const y = this.yForPrice(lv.price, L, range);
+            ctx.strokeStyle = lv.ratio === 1 || lv.ratio === 1.618 ? color : 'rgba(201,212,227,0.5)';
+            ctx.beginPath();
+            ctx.moveTo(x0, y);
+            ctx.lineTo(x1, y);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(139,151,168,0.9)';
+            ctx.fillText(`${(lv.ratio * 100).toFixed(1)}% ${formatPrice(lv.price)}`, x0 + 4, y - 3);
+          }
+          ctx.strokeStyle = color;
+        }
+        if (selected || isPending) {
+          for (const q of [p1, p2, p3].filter(Boolean)) {
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.arc(q.x, q.y, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#0b0e11';
+            ctx.fill();
+            ctx.strokeStyle = THEME.selected;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+        }
+        ctx.fillStyle = color;
+        continue;
+      }
+
       if (d.type === 'position') {
         const lv = positionLevels(d);
         const left = Math.min(p1.x, p2.x);
@@ -1661,7 +1827,10 @@ export class Chart {
 
   drawCrosshair(L, range) {
     const ch = this.crosshair;
-    if (!ch) return;
+    if (!ch) {
+      this.drawLinkedTime(L);
+      return;
+    }
     const ctx = this.ctx;
     const { x, y } = ch;
     if (x < L.plotX0 || x > L.plotX1 || y < L.plotY0 || y > L.panes[L.panes.length - 1].bottom) return;
@@ -1779,6 +1948,25 @@ export class Chart {
         cx += ctx.measureText(seg.text).width + seg.gap;
       }
     });
+  }
+
+  // Another pane's crosshair, echoed here as a vertical line at the same time.
+  drawLinkedTime(L) {
+    const t = this.linkedTime;
+    if (t == null || !this.candles.length) return;
+    const first = this.candles[L.start];
+    const last = this.candles[L.end - 1];
+    if (!first || !last || t < first.t || t > last.t) return;
+    const x = Math.round(this.xForIndex(this.indexOfTime(t), L)) + 0.5;
+    const ctx = this.ctx;
+    ctx.strokeStyle = THEME.crosshair;
+    ctx.setLineDash([2, 4]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, L.plotY0);
+    ctx.lineTo(x, L.panes[L.panes.length - 1].bottom);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   crosshairBar() {

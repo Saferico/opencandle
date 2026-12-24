@@ -6,10 +6,10 @@ _This translation may lag the English [README](README.md): the measurements, the
 
 **Gráficos de velas, repetición barra a barra y trading en papel alojados por ti, en una sola página local: sin cuenta, sin clave de API y sin nada que instalar salvo Node.**
 
-[![version](https://img.shields.io/badge/version-0.5.0-2ea44f)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.6.0-2ea44f)](CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-223%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-242%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
@@ -78,6 +78,13 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 📡 | **Actualizaciones en vivo** | Con Server-Sent Events: el servidor mantiene la conexión con el exchange y retransmite cada vela cerrada o en formación, así el navegador nunca habla con un exchange directamente. |
 | 🗂️ | **Lista de seguimiento y comparación** | Los símbolos que te importan con precio en vivo y cambio en 24 h, más una capa de comparación que cambia el eje de precio a porcentaje. |
 
+### Novedades en 0.6.0
+
+- **Paneles enlazados:** hasta cuatro paneles con símbolos o temporalidades distintas comparten la hora del cursor y el zoom; mueve uno y los demás lo siguen.
+- **Horquilla de Andrews y extensión de Fibonacci:** dos herramientas de tres puntos, y la horquilla puede llevar una alerta.
+- **Diseño para móvil:** la barra de herramientas pasa debajo del gráfico, los paneles se apilan y los menús ocupan todo el ancho.
+- **Acceso en la red local con token:** con `HOST=0.0.0.0` el servidor pide un token antes de servir nada.
+
 ### Novedades en 0.5.0
 
 - **Alertas con la pestaña cerrada:** el servidor revisa las alertas cada minuto y las envía a Telegram, Discord, Slack o cualquier webhook HTTPS, gratis y sin cuenta.
@@ -112,7 +119,7 @@ Cada cifra de abajo se midió sobre el código de este repositorio, en la máqui
 | De cargar la página a gráfico dibujado | **776 ms** (mediana de 5) | Chrome sin interfaz, cronómetro desde el inicio de la navegación hasta que aparece el nombre del proveedor (`Binance · BTCUSDT`) en la cabecera, es decir, datos recibidos y gráfico dibujado |
 | Los 31 indicadores sobre 1.000 velas | **3,0 ms** | una pasada de `computeIndicator` por cada indicador sobre las mismas 1.000 velas, mediana de 20 pasadas, en Node |
 | Indicador más lento | **Ichimoku, 0,50 ms** | misma ejecución; después ADX/DMI con 0,46 ms y Keltner con 0,32 ms |
-| Suite de pruebas | **223 pruebas, 3097 ms** | `npm test`, con el tiempo del propio ejecutor de pruebas de Node |
+| Suite de pruebas | **242 pruebas, 2983 ms** | `npm test`, con el tiempo del propio ejecutor de pruebas de Node |
 | Build de un solo archivo | **276.828 bytes** | `stat dist/opencandle.html` tras `npm run build` |
 | Código | **6.978 líneas de JS**, 531 de CSS, 256 de HTML, 804 de pruebas | `wc -l` sobre `public/`, `lib/`, `server.js` y `build.mjs` |
 | Dependencias en ejecución | **0** | `package.json` no tiene `dependencies` ni `devDependencies`; no hay paso de `npm install` |
@@ -232,7 +239,7 @@ La suite es el contrato:
 npm test
 ```
 
-223 pruebas, sin framework que instalar, alrededor de tres segundos. Si añades un indicador, añade su prueba junto a las demás y mantén la propiedad de no mirar al futuro. Si tocas un proveedor, un parser o un veredicto, hay una prueba que te dirá qué rompiste.
+242 pruebas, sin framework que instalar, alrededor de tres segundos. Si añades un indicador, añade su prueba junto a las demás y mantén la propiedad de no mirar al futuro. Si tocas un proveedor, un parser o un veredicto, hay una prueba que te dirá qué rompiste.
 
 Reglas de la casa: cero dependencias en ejecución (solo la biblioteca estándar), sin paso de compilación para el servidor, una función por pull request, y los números de este README se vuelven a medir en el mismo pull request si cambias lo que miden. Ver [CONTRIBUTING.md](CONTRIBUTING.md).
 

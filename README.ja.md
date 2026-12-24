@@ -6,10 +6,10 @@ _This translation may lag the English [README](README.md): the measurements, the
 
 **セルフホストのローソク足チャート、バーリプレイ、ペーパートレードを 1 つのローカルページに。アカウントなし、API キーなし、Node 以外にインストールするものはありません。**
 
-[![version](https://img.shields.io/badge/version-0.5.0-2ea44f)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.6.0-2ea44f)](CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-223%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-242%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
@@ -78,6 +78,13 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 📡 | **ライブ更新** | Server-Sent Events：サーバーが取引所のソケットを保持し、確定した足と形成中の足を中継するので、ブラウザが取引所と直接話すことはありません。 |
 | 🗂️ | **ウォッチリストと比較** | 気になる銘柄の現在値と 24 時間変化、さらに価格軸をパーセントに切り替える比較オーバーレイ。 |
 
+### 0.6.0 の新機能
+
+- **パネル連動:** 銘柄や時間足が違う最大 4 つのパネルで、クロスヘアの時刻とズームを共有。1 つ動かせば他も同じ期間に追従。
+- **アンドリューズ・ピッチフォークとフィボナッチ・エクステンション:** 3 点で引く描画ツールを 2 つ追加。ピッチフォークにはアラートも設定可能。
+- **スマホ向けレイアウト:** ツールバーはチャートの下に、パネルは縦に並び、サイドパネルは全幅表示。
+- **トークン付きの LAN 公開:** `HOST=0.0.0.0` で起動すると、何かを返す前にトークンを要求。
+
 ### 0.5.0 の新機能
 
 - **タブを閉じても届くアラート:** サーバーが毎分チェックし、Telegram、Discord、Slack、任意の HTTPS Webhook に送信。無料、アカウント不要。
@@ -112,7 +119,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | ページ読み込みからチャート描画まで | **776 ms**（5 回の中央値） | ヘッドレス Chrome、ナビゲーション開始からヘッダーに提供元ラベル（`Binance · BTCUSDT`）が出るまでを計測。データが届いてチャートが描かれた状態です |
 | 31 のインジケーターすべて、1,000 本 | **3.0 ms** | 同じ 1,000 本に対して全インジケーターの `computeIndicator` を 1 回、20 回の中央値、Node 上 |
 | 最も遅い単一インジケーター | **一目均衡表、0.50 ms** | 同じ実行。次が ADX/DMI の 0.46 ms、ケルトナーの 0.32 ms |
-| テストスイート | **223 テスト、3097 ms** | `npm test`、Node テストランナー自身の計測 |
+| テストスイート | **242 テスト、2983 ms** | `npm test`、Node テストランナー自身の計測 |
 | 単一ファイルのビルド | **276,828 バイト** | `npm run build` が生成した `dist/opencandle.html` を `stat` |
 | コード | **JS 6,978 行**、CSS 531 行、HTML 256 行、テスト 804 行 | `public/`、`lib/`、`server.js`、`build.mjs` に `wc -l`。テストは別に数えた |
 | 実行時依存 | **0** | `package.json` に `dependencies` も `devDependencies` もありません。`npm install` の手順はありません |
@@ -232,7 +239,7 @@ test/                  インジケーター、台帳、提供元、安全性、
 npm test
 ```
 
-223 テスト、導入するフレームワークなし、およそ 3 秒。インジケーターを足すなら他のテストの隣にテストを置き、先読みしない性質を保ってください。提供元、パーサー、判定に触れたら、何を壊したかを教えるテストがあります。
+242 テスト、導入するフレームワークなし、およそ 3 秒。インジケーターを足すなら他のテストの隣にテストを置き、先読みしない性質を保ってください。提供元、パーサー、判定に触れたら、何を壊したかを教えるテストがあります。
 
 ハウスルール：実行時依存ゼロ（標準ライブラリのみ）、サーバーにビルド手順なし、1 機能 1 pull request、そしてこの README の数値は、その数値が測っているものを変えた同じ pull request で測り直すこと。[CONTRIBUTING.md](CONTRIBUTING.md) も参照。
 

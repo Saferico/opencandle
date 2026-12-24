@@ -127,7 +127,7 @@ test('the server refuses foreign Host headers and sends security headers', async
   const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
   const port = 20000 + Math.floor(Math.random() * 20000);
   const child = spawn(process.execPath, [path.join(root, 'server.js')], {
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1' },
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', OPENCANDLE_TOKEN: '' },
     stdio: 'ignore',
   });
   try {

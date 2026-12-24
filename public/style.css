@@ -569,3 +569,44 @@ main {
 .corr-table th, .corr-table td { padding: 3px 4px; text-align: center; white-space: nowrap; }
 .corr-table th { color: var(--muted); font-weight: 500; }
 #sc-corr-out { overflow: auto; max-height: 420px; }
+
+/* --- phone layout (0.6.0) -------------------------------------------------
+   Below 640px the tool rail becomes a scrolling strip under the chart, panes
+   stack one under another and scroll, the bottom bar scrolls sideways on one
+   line, and the panels slide over the whole width. */
+@supports (height: 100dvh) {
+  body { height: 100dvh; }
+}
+@media (max-width: 640px) {
+  main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+  .rail {
+    grid-row: 2;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 6px;
+    border-right: 0;
+    border-top: 1px solid var(--line);
+    scrollbar-width: none;
+  }
+  .rail::-webkit-scrollbar { display: none; }
+  .rail .spacer { display: none; }
+  .rail button { min-width: 38px; min-height: 36px; padding: 6px 8px; flex: 0 0 auto; }
+  .chart-wrap { grid-row: 1; overflow-y: auto; }
+  .chart-wrap.grid-2, .chart-wrap.grid-3, .chart-wrap.grid-4 {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-rows: minmax(280px, 62vh);
+  }
+  .sidebar { width: 100%; max-width: 100vw; top: 0; bottom: 0; position: fixed; }
+  footer, .replay-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .replay-bar > * { flex: 0 0 auto; }
+  .replay-bar::-webkit-scrollbar { display: none; }
+  .order button, .order input, .order select { min-height: 36px; }
+  .pane-bar { font-size: 11px; }
+  .pane-close { min-width: 32px; min-height: 28px; }
+}
+.sidebar-close { display: none; }
+@media (max-width: 900px) {
+  .sidebar-close { display: block; margin: 6px 8px 0 auto; padding: 4px 12px; font-size: 18px; line-height: 1; }
+}

@@ -31,7 +31,7 @@
 <h1 id="opencandle">OpenCandle<a class="anchor" href="#opencandle" aria-label="Link to this section">#</a></h1>
 <p><strong>English</strong> · <a href="https://github.com/Saferico/opencandle/blob/main/README.ar.md" rel="noopener">العربية</a> · <a href="https://github.com/Saferico/opencandle/blob/main/README.zh-CN.md" rel="noopener">中文</a> · <a href="https://github.com/Saferico/opencandle/blob/main/README.es.md" rel="noopener">Español</a> · <a href="https://github.com/Saferico/opencandle/blob/main/README.ja.md" rel="noopener">日本語</a> · <a href="https://github.com/Saferico/opencandle/blob/main/README.ko.md" rel="noopener">한국어</a> · <a href="https://github.com/Saferico/opencandle/blob/main/README.pt-BR.md" rel="noopener">Português (BR)</a></p>
 <p><strong>Self-hosted candlestick charts, bar replay and paper trading in one local page, with no account, no API key and nothing to install but Node.</strong></p>
-<p><a href="changelog.html"><img src="https://img.shields.io/badge/version-0.5.0-2ea44f" alt="version" loading="lazy"></a> <a href="https://saferico.github.io/opencandle/" rel="noopener"><img src="https://img.shields.io/badge/docs-saferico.github.io%2Fopencandle-1f6feb" alt="docs" loading="lazy"></a> <a href="https://github.com/Saferico/opencandle/actions/workflows/ci.yml" rel="noopener"><img src="https://github.com/Saferico/opencandle/actions/workflows/ci.yml/badge.svg" alt="CI" loading="lazy"></a> <img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="license" loading="lazy"> <img src="https://img.shields.io/badge/node-%E2%89%A520-339933" alt="node" loading="lazy"> <img src="https://img.shields.io/badge/tests-223%20passing-2ea44f" alt="tests" loading="lazy"> <img src="https://img.shields.io/badge/dependencies-0-2ea44f" alt="dependencies" loading="lazy"> <img src="https://img.shields.io/badge/PRs-welcome-2ea44f" alt="PRs" loading="lazy"></p>
+<p><a href="changelog.html"><img src="https://img.shields.io/badge/version-0.6.0-2ea44f" alt="version" loading="lazy"></a> <a href="https://saferico.github.io/opencandle/" rel="noopener"><img src="https://img.shields.io/badge/docs-saferico.github.io%2Fopencandle-1f6feb" alt="docs" loading="lazy"></a> <a href="https://github.com/Saferico/opencandle/actions/workflows/ci.yml" rel="noopener"><img src="https://github.com/Saferico/opencandle/actions/workflows/ci.yml/badge.svg" alt="CI" loading="lazy"></a> <img src="https://img.shields.io/badge/license-MIT-2ea44f" alt="license" loading="lazy"> <img src="https://img.shields.io/badge/node-%E2%89%A520-339933" alt="node" loading="lazy"> <img src="https://img.shields.io/badge/tests-242%20passing-2ea44f" alt="tests" loading="lazy"> <img src="https://img.shields.io/badge/dependencies-0-2ea44f" alt="dependencies" loading="lazy"> <img src="https://img.shields.io/badge/PRs-welcome-2ea44f" alt="PRs" loading="lazy"></p>
 <blockquote><p>CI runs Linux and Windows on every push, and macOS on a nightly schedule. Hosted macOS runners are often unavailable, and a job that never started should not paint the branch red.</p></blockquote>
 <p><img src="assets/hero.gif" alt="OpenCandle running: a BTCUSDT 1h chart with Bollinger Bands, VWAP, RSI and MACD, a trendline and a zone drawn on it, then bar replay started and a paper buy filled at the revealed bar while the paper account panel updates" loading="lazy"></p>
 <p><a href="assets/demo.mp4">▶ demo.mp4</a> · 24.2 s · 1280x800 · H.264 · no audio <a href="https://saferico.github.io/opencandle/" rel="noopener">📖 Documentation</a> · <a href="comparison.html">⚖ Comparison with the alternatives</a> · <a href="https://github.com/Saferico/opencandle/releases" rel="noopener">📦 Releases</a></p>
@@ -65,7 +65,7 @@
 <div class="table-wrap"><table><thead><tr><th></th><th>Feature</th><th>Detail</th></tr></thead><tbody>
 <tr><td>📈</td><td><strong>Eight chart types</strong></td><td>Candlesticks, Heikin Ashi, OHLC bars, Renko, Point &amp; Figure, line, area and baseline, all on the same timeline so drawings, alerts and replay stay put.</td></tr>
 <tr><td>🧮</td><td><strong>31 indicators and a volume profile</strong></td><td>SMA, EMA, DEMA, TEMA, VWMA, Hull MA, Bollinger, Keltner, Donchian, Ichimoku, Supertrend, Parabolic SAR, VWAP (daily reset), pivot points and ZigZag over the price; RSI, Stochastic RSI, MACD, ATR, Stochastic, ADX/DMI, CCI, Williams %R, OBV, MFI, Aroon, TRIX, Ultimate Oscillator, Chaikin Money Flow, ROC and Momentum in their own panes. A volume-by-price profile of the bars in view, with point of control and 70% value area. Each with its own parameters and colour, computed with no look-ahead.</td></tr>
-<tr><td>✏️</td><td><strong>Thirteen drawing tools</strong></td><td>Trendline, ray, horizontal level, vertical line, rectangle zone, Fibonacci retracement, measured move, arrow, ellipse, text note, freehand, parallel channel and a long/short position box that shows target, stop, both in percent and the risk:reward ratio, with a draggable stop. Saved per symbol and timeframe in your browser.</td></tr>
+<tr><td>✏️</td><td><strong>Fifteen drawing tools</strong></td><td>Trendline, ray, horizontal level, vertical line, rectangle zone, Fibonacci retracement and trend-based Fibonacci extension, Andrews' pitchfork, measured move, arrow, ellipse, text note, freehand, parallel channel and a long/short position box that shows target, stop, both in percent and the risk:reward ratio, with a draggable stop. Saved per symbol and timeframe in your browser.</td></tr>
 <tr><td>⏯️</td><td><strong>Bar and tick replay</strong></td><td>Step through history one bar at a time with the future hidden, or replay the actual trades the exchange still serves (8,000 aggregate trades per load) one trade at a time, applied to the forming candle.</td></tr>
 <tr><td>💰</td><td><strong>Paper trading</strong></td><td>10,000 USDT per symbol, market, limit and stop orders, stop loss and take profit on an order or on the open position, all drawn on the chart. Pending orders fill when a later bar touches them (at the open on a gap), live, in bar replay and in tick replay. 0.1% fee per side, one net position, no leverage, a trade log and a reset that asks twice. An "All paper accounts" view values every account at the latest price. There is no code path that could place a real order.</td></tr>
 <tr><td>🧪</td><td><strong>Strategy backtester</strong></td><td>Six built-in strategies (MA cross, RSI mean reversion, MACD cross, Bollinger reversion, Donchian breakout, Supertrend) or your own <code>signals()</code> script, with fee, slippage, position size, shorts, stop loss and take profit. A signal on a close fills at the next bar's open. Net profit against buy &amp; hold, max drawdown, win rate, profit factor, Sharpe, exposure, an equity curve, every trade marked on the chart, CSV export, and a grid optimizer over two parameters.</td></tr>
@@ -78,9 +78,11 @@
 <tr><td>🖼️</td><td><strong>Share card</strong></td><td>One click writes a 1200×630 PNG of the chart as it stands, with the verdict printed on it.</td></tr>
 <tr><td>📤</td><td><strong>Export and workspaces</strong></td><td>Drawings as JSON, trades and backtests as CSV, and the whole workspace (settings, drawings, alerts, watchlist, scripts, paper accounts) in one file you can import in another browser. Imported scripts arrive switched off until you read them.</td></tr>
 <tr><td>📐</td><td><strong>Log scale and app install</strong></td><td>A logarithmic price axis for long histories, and an installable app (PWA) whose window opens without a network.</td></tr>
-<tr><td>🔔</td><td><strong>Alerts</strong></td><td>A price level, an indicator level, or the price crossing a drawing (horizontal level, trendline, ray, channel or zone, from the bell in the Objects tab), with a toast and a desktop notification, live or during replay.</td></tr>
-<tr><td>⌨️</td><td><strong>Keyboard-first</strong></td><td>One key per drawing tool (<code>T</code>, <code>R</code>, <code>H</code>, <code>V</code>, <code>B</code>, <code>F</code>, <code>M</code>, <code>A</code>, <code>E</code>, <code>X</code>, <code>P</code>, <code>C</code>, <code>L</code>), <code>Delete</code> to remove, <code>Ctrl+Z</code> / <code>Ctrl+Shift+Z</code> to undo and redo drawings, <code>Esc</code> to cancel, arrows to pan, wheel to zoom.</td></tr>
+<tr><td>🔔</td><td><strong>Alerts</strong></td><td>A price level, an indicator level, or the price crossing a drawing (horizontal level, trendline, ray, channel zone or pitchfork, from the bell in the Objects tab), with a toast and a desktop notification, live or during replay.</td></tr>
+<tr><td>⌨️</td><td><strong>Keyboard-first</strong></td><td>One key per drawing tool (<code>T</code>, <code>R</code>, <code>H</code>, <code>V</code>, <code>B</code>, <code>F</code>, <code>G</code>, <code>K</code>, <code>M</code>, <code>A</code>, <code>E</code>, <code>X</code>, <code>P</code>, <code>C</code>, <code>L</code>), <code>Delete</code> to remove, <code>Ctrl+Z</code> / <code>Ctrl+Shift+Z</code> to undo and redo drawings, <code>Esc</code> to cancel, arrows to pan, wheel to zoom.</td></tr>
 <tr><td>📡</td><td><strong>Live updates</strong></td><td>Server-Sent Events: the server holds the exchange socket and relays each closed or forming candle, so the browser never talks to an exchange directly.</td></tr>
+<tr><td>🔗</td><td><strong>Linked panes</strong></td><td>Up to four panes on different symbols or timeframes share one crosshair time and one zoom: scroll or zoom one and the others follow to the same stretch of time. One button turns it off.</td></tr>
+<tr><td>📱</td><td><strong>Phone layout and LAN access</strong></td><td>On a phone the tool rail becomes a strip under the chart, panes stack and scroll, and the panels slide over the full width. Bind the server to your LAN with <code>HOST=0.0.0.0</code> and it asks for a token before it serves anything (<a href="quickstart.html#running-on-your-lan">guide</a>).</td></tr>
 <tr><td>🗂️</td><td><strong>Watchlist and compare</strong></td><td>The symbols you care about with live price and 24h change, plus a compare overlay that switches the price axis to percent.</td></tr>
 </tbody></table></div>
 <h2 id="measured-numbers">Measured numbers<a class="anchor" href="#measured-numbers" aria-label="Link to this section">#</a></h2>
@@ -91,42 +93,43 @@
 <tr><td>Page load to a drawn chart</td><td><strong>274 ms</strong> (median of 5)</td><td>headless Chrome, timer from navigation start until the provider label (<code>Binance · BTCUSDT</code>) appears in the header, so data has arrived and the chart has drawn</td></tr>
 <tr><td>All 31 indicators, 1,000 bars</td><td><strong>2.17 ms</strong></td><td>one pass of <code>computeIndicator</code> over every indicator on the same 1,000 bars, median of 20 passes, in Node</td></tr>
 <tr><td>Slowest single indicator</td><td><strong>Stochastic RSI, 0.76 ms</strong></td><td>same run; next are pivot points at 0.68 ms and Ichimoku at 0.34 ms</td></tr>
-<tr><td>Test suite</td><td><strong>223 tests, 3,097 ms</strong></td><td><code>npm test</code>, the Node test runner's own timing</td></tr>
-<tr><td>Single-file build</td><td><strong>523,879 bytes</strong></td><td><code>stat dist/opencandle.html</code>, produced by <code>npm run build</code></td></tr>
-<tr><td>Code</td><td><strong>11,592 lines of JS</strong>, 571 CSS, 384 HTML, 3,349 of tests</td><td><code>wc -l</code> over <code>public/</code>, <code>lib/</code>, <code>server.js</code> and <code>build.mjs</code>; tests counted separately</td></tr>
+<tr><td>Test suite</td><td><strong>242 tests, 2,983 ms</strong></td><td><code>npm test</code>, the Node test runner's own timing</td></tr>
+<tr><td>Single-file build</td><td><strong>535,887 bytes</strong></td><td><code>stat dist/opencandle.html</code>, produced by <code>npm run build</code></td></tr>
+<tr><td>Code</td><td><strong>12,095 lines of JS</strong>, 612 CSS, 386 HTML, 3,627 of tests</td><td><code>wc -l</code> over <code>public/</code>, <code>lib/</code>, <code>server.js</code> and <code>build.mjs</code>; tests counted separately</td></tr>
 <tr><td>Runtime dependencies</td><td><strong>0</strong></td><td><code>package.json</code> has no <code>dependencies</code> and no <code>devDependencies</code>; there is no <code>npm install</code> step</td></tr>
 </tbody></table></div>
 <p>Machine: one vCPU on an Intel Xeon 6975P-C, 2 GB RAM, Linux, Node 22.24.0. The two network numbers depend on the exchange answering, not on the app: from a different network they will be different, and from this network Binance answers <code>451</code>, so the request was served by the next provider in the chain.</p>
 <p>Every row above is reproduced by <code>node scripts/measure.mjs</code>, which prints this table; the page-load row needs a Chrome or Chromium binary, and the others need nothing but Node.</p>
 <h2 id="how-it-works">How it works<a class="anchor" href="#how-it-works" aria-label="Link to this section">#</a></h2>
 <p>The diagram below is generated from the module tree by <code>docs/gen-architecture.mjs</code>: the nodes are the files in this repository and the arrows are the imports that actually exist between them. The same graph, with a line count per module, is in <a href="architecture.html">docs/ARCHITECTURE.md</a>.</p>
-<svg class="graph" viewBox="0 0 878 436" role="img" aria-labelledby="graph-title" xmlns="http://www.w3.org/2000/svg">
+<svg class="graph" viewBox="0 0 878 482" role="img" aria-labelledby="graph-title" xmlns="http://www.w3.org/2000/svg">
 <title id="graph-title">Module map: files in this repository and the imports between them, generated from the source</title>
-<path class="edge" d="M636 126 C663 126 663 126 690 126" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M188 218 C327 218 327 172 466 172" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M188 218 C439 218 439 264 690 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M188 218 C439 218 439 310 690 310" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M188 218 C327 218 327 310 466 310" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M188 218 C215 218 215 218 242 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M188 218 C215 218 215 172 242 172" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M188 218 C215 218 215 310 242 310" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M188 218 C327 218 327 264 466 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M188 218 C439 218 439 402 690 402" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M188 218 C327 218 327 218 466 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M188 218 C439 218 439 218 690 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M412 310 C551 310 551 264 690 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M412 310 C439 310 439 310 466 310" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M636 172 C663 172 663 264 690 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M412 172 C551 172 551 172 690 172" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M412 172 C439 172 439 126 466 126" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M636 218 C663 218 663 264 690 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M412 218 C439 218 439 310 466 310" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M636 264 C663 264 663 264 690 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M412 264 C439 264 439 310 466 310" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M636 310 C663 310 663 264 690 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M412 126 C439 126 439 126 466 126" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M412 126 C551 126 551 80 690 80" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
-<path class="edge" d="M412 126 C551 126 551 172 690 172" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M636 149 C663 149 663 126 690 126" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 241 C327 241 327 195 466 195" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 241 C439 241 439 310 690 310" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 241 C439 241 439 356 690 356" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 241 C327 241 327 333 466 333" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 241 C215 241 215 241 242 241" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 241 C215 241 215 149 242 149" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 241 C215 241 215 333 242 333" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 241 C327 241 327 287 466 287" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 241 C439 241 439 448 690 448" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 241 C327 241 327 241 466 241" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M188 241 C439 241 439 264 690 264" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 333 C551 333 551 310 690 310" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 333 C439 333 439 333 466 333" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M636 195 C663 195 663 310 690 310" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 149 C551 149 551 218 690 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 149 C439 149 439 149 466 149" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M636 241 C663 241 663 310 690 310" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 241 C439 241 439 333 466 333" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M636 287 C663 287 663 310 690 310" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 287 C439 287 439 333 466 333" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M636 333 C663 333 663 310 690 310" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 195 C439 195 439 149 466 149" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 195 C551 195 551 80 690 80" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 195 C551 195 551 172 690 172" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
+<path class="edge" d="M412 195 C551 195 551 218 690 218" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.35"/>
 <g><rect x="690" y="18" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#475569" stroke-width="1.3"/>
 <text x="775" y="38" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">build.mjs</text></g>
 <g><rect x="690" y="64" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#059669" stroke-width="1.3"/>
@@ -134,39 +137,41 @@
 <g><rect x="690" y="110" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#059669" stroke-width="1.3"/>
 <text x="775" y="130" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">audit-mcp.js</text></g>
 <g><rect x="690" y="156" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#059669" stroke-width="1.3"/>
-<text x="775" y="176" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">providers.js</text></g>
-<g><rect x="466" y="110" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#059669" stroke-width="1.3"/>
-<text x="551" y="130" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">security.js</text></g>
-<g><rect x="18" y="202" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="103" y="222" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">app.js</text></g>
-<g><rect x="242" y="294" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="327" y="314" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">backtest.js</text></g>
-<g><rect x="466" y="156" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="551" y="176" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">chart.js</text></g>
-<g><rect x="242" y="156" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="327" y="176" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">data.js</text></g>
-<g><rect x="690" y="202" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="775" y="222" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">i18n.js</text></g>
+<text x="775" y="176" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">auth.js</text></g>
+<g><rect x="690" y="202" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#059669" stroke-width="1.3"/>
+<text x="775" y="222" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">providers.js</text></g>
+<g><rect x="466" y="133" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#059669" stroke-width="1.3"/>
+<text x="551" y="153" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">security.js</text></g>
+<g><rect x="18" y="225" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
+<text x="103" y="245" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">app.js</text></g>
+<g><rect x="242" y="317" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
+<text x="327" y="337" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">backtest.js</text></g>
+<g><rect x="466" y="179" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
+<text x="551" y="199" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">chart.js</text></g>
+<g><rect x="242" y="133" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
+<text x="327" y="153" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">data.js</text></g>
 <g><rect x="690" y="248" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="775" y="268" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">indicators.js</text></g>
+<text x="775" y="268" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">i18n.js</text></g>
 <g><rect x="690" y="294" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="775" y="314" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">paper.js</text></g>
-<g><rect x="466" y="202" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="551" y="222" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">patterns.js</text></g>
-<g><rect x="242" y="202" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="327" y="222" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">sandbox.js</text></g>
-<g><rect x="466" y="248" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="551" y="268" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">screener.js</text></g>
-<g><rect x="242" y="248" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="327" y="268" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">script-worker.js</text></g>
-<g><rect x="466" y="294" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="551" y="314" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">scripts.js</text></g>
+<text x="775" y="314" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">indicators.js</text></g>
 <g><rect x="690" y="340" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="775" y="360" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">sw.js</text></g>
+<text x="775" y="360" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">paper.js</text></g>
+<g><rect x="466" y="225" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
+<text x="551" y="245" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">patterns.js</text></g>
+<g><rect x="242" y="225" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
+<text x="327" y="245" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">sandbox.js</text></g>
+<g><rect x="466" y="271" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
+<text x="551" y="291" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">screener.js</text></g>
+<g><rect x="242" y="271" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
+<text x="327" y="291" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">script-worker.js</text></g>
+<g><rect x="466" y="317" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
+<text x="551" y="337" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">scripts.js</text></g>
 <g><rect x="690" y="386" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
-<text x="775" y="406" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">workspace.js</text></g>
-<g><rect x="242" y="110" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#475569" stroke-width="1.3"/>
-<text x="327" y="130" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">server.js</text></g>
+<text x="775" y="406" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">sw.js</text></g>
+<g><rect x="690" y="432" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#2563eb" stroke-width="1.3"/>
+<text x="775" y="452" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">workspace.js</text></g>
+<g><rect x="242" y="179" width="170" height="32" rx="6" fill="var(--bg-soft)" stroke="#475569" stroke-width="1.3"/>
+<text x="327" y="199" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="currentColor">server.js</text></g>
 </svg>
 <h2 id="architecture">Architecture<a class="anchor" href="#architecture" aria-label="Link to this section">#</a></h2>
 <p>One process, no dependencies, no build step for the server. The browser owns the pixels; the server owns the network.</p>
@@ -232,7 +237,7 @@ test/                  node --test suites over indicators, ledger, providers, se
 <h2 id="contributing">Contributing<a class="anchor" href="#contributing" aria-label="Link to this section">#</a></h2>
 <p>The suite is the contract:</p>
 <pre class="code"><code class="language-bash">npm test</code></pre>
-<p>223 tests, no framework to install, about three seconds (two tests start a real server, one a real worker thread). If you add an indicator, add its test next to the others and keep the no-look-ahead property. If you touch a provider, a parser or a verdict, there is a test that will tell you what you broke.</p>
+<p>242 tests, no framework to install, about three seconds (three tests start a real server, one a real worker thread). If you add an indicator, add its test next to the others and keep the no-look-ahead property. If you touch a provider, a parser or a verdict, there is a test that will tell you what you broke.</p>
 <p>House rules: zero runtime dependencies (the standard library only), no build step for the server, one feature per pull request, and the README's numbers get re-measured in the same pull request if you change what they measure. See <a href="contributing.html">CONTRIBUTING.md</a>.</p>
 <p>The documentation site in <code>site/</code> is generated: edit the markdown, run <code>npm run site</code>, and commit the output with the change. <code>node scripts/measure.mjs</code> re-measures the table above.</p>
 <h2 id="community">Community<a class="anchor" href="#community" aria-label="Link to this section">#</a></h2>

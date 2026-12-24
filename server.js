@@ -5,11 +5,13 @@
 // the next public source.
 
 import http from 'node:http';
+import os from 'node:os';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getSecurity } from './lib/security.js';
 import { createAlertEngine } from './lib/alert-engine.js';
+import { resolveToken, isAuthorized, handleLogin, rejectUnauthorized } from './lib/auth.js';
 import {
   INTERVALS,
   PROVIDERS,
@@ -30,6 +32,19 @@ const PUBLIC_DIR = path.join(ROOT, 'public');
 const VERSION = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8')).version;
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
+
+// Off on loopback unless OPENCANDLE_TOKEN is set; on (with a token made for
+// this run when none is given) as soon as the server binds to another address.
+let AUTH;
+try {
+  AUTH = resolveToken({ host: HOST, envToken: process.env.OPENCANDLE_TOKEN });
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
+const TOKEN = AUTH.token;
+// Reachable without the token: the login page and what the browser fetches to draw it.
+const PUBLIC_PATHS = new Set(['/auth', '/favicon.svg', '/manifest.webmanifest']);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -322,6 +337,8 @@ const server = http.createServer(async (req, res) => {
   }
   const url = new URL(req.url, 'http://localhost');
   try {
+    if (url.pathname === '/auth') return handleLogin(req, res, TOKEN, url);
+    if (!PUBLIC_PATHS.has(url.pathname) && !isAuthorized(req, TOKEN)) return rejectUnauthorized(req, res, url);
     if (url.pathname === '/api/server-alerts' || url.pathname.startsWith('/api/notify/')) return await handleServerAlerts(req, res, url);
     if (url.pathname === '/api/candles') return await handleCandles(url, res);
     if (url.pathname === '/api/stream') return await handleStream(req, res, url);
@@ -396,8 +413,29 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// Addresses to print in the login link: the bind address itself, or for a
+// wildcard bind this machine's LAN addresses.
+function loginHosts() {
+  if (HOST !== '0.0.0.0' && HOST !== '::') return [HOST.includes(':') ? `[${HOST}]` : HOST];
+  const found = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const addr of list || []) {
+      if (addr.internal) continue;
+      if (addr.family === 'IPv4' || addr.family === 4) found.push(addr.address);
+    }
+  }
+  return found.length ? found : ['localhost'];
+}
+
 server.listen(PORT, HOST, () => {
   const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;
   console.log(`OpenCandle running at http://${shown}:${PORT}`);
+  if (TOKEN && AUTH.generated) {
+    console.log('Access token required. Open this link once on each device to sign in:');
+    for (const where of loginHosts()) console.log(`  http://${where}:${PORT}/auth?token=${TOKEN}`);
+    console.log('This token changes on every start. Set OPENCANDLE_TOKEN (16+ characters) to keep it stable.');
+  } else if (TOKEN) {
+    console.log(`Access token required (OPENCANDLE_TOKEN). Sign in at http://${shown}:${PORT}/auth`);
+  }
   console.log('Paper trading only. No exchange keys, no real orders, ever.');
 });

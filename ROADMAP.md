@@ -8,15 +8,13 @@ The list is short on purpose. OpenCandle is a self-hosted charting page, not a p
 
 The next release is about the rough edges a new user hits in the first ten minutes.
 
-- [ ] A mobile layout: the sidebar collapses today, but the chart, the tool rail and the order buttons do not reflow for a phone
-- [ ] Linked crosshair and synchronised zoom across the four panes
+- [ ] A layout check on real phones, not only a narrow desktop window
 - [ ] A second pass on the token security panel's chain coverage, and a clear "not checkable" state for tokens with no pair
 
 ## Next
 
-- [ ] Pitchforks in the drawing rail
 - [ ] More aggregate-trade history for tick replay, from a provider that actually serves it
-- [ ] Optional authentication for people who want to bind the server to a LAN address instead of loopback
+- [ ] Schiff and modified Schiff variants of the pitchfork
 - [ ] A published package, so install is one command instead of a clone
 
 ## Later, if it earns its place

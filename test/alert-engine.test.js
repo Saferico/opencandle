@@ -132,7 +132,7 @@ test('the server takes alert writes only from its own page', async () => {
   const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
   const dir = await mkdtemp(path.join(os.tmpdir(), 'oc-srv-'));
   const port = 20000 + Math.floor(Math.random() * 20000);
-  const child = spawn(process.execPath, [path.join(root, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', OPENCANDLE_DATA: dir }, stdio: 'ignore' });
+  const child = spawn(process.execPath, [path.join(root, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', OPENCANDLE_DATA: dir, OPENCANDLE_TOKEN: '' }, stdio: 'ignore' });
   const request = (method, p, { headers = {}, body } = {}) =>
     new Promise((resolve, reject) => {
       const req = http.request({ host: '127.0.0.1', port, path: p, method, headers: { host: `127.0.0.1:${port}`, ...headers } }, (res) => {

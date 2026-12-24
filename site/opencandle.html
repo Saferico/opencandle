@@ -580,6 +580,47 @@ main {
 .corr-table th { color: var(--muted); font-weight: 500; }
 #sc-corr-out { overflow: auto; max-height: 420px; }
 
+/* --- phone layout (0.6.0) -------------------------------------------------
+   Below 640px the tool rail becomes a scrolling strip under the chart, panes
+   stack one under another and scroll, the bottom bar scrolls sideways on one
+   line, and the panels slide over the whole width. */
+@supports (height: 100dvh) {
+  body { height: 100dvh; }
+}
+@media (max-width: 640px) {
+  main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+  .rail {
+    grid-row: 2;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 6px;
+    border-right: 0;
+    border-top: 1px solid var(--line);
+    scrollbar-width: none;
+  }
+  .rail::-webkit-scrollbar { display: none; }
+  .rail .spacer { display: none; }
+  .rail button { min-width: 38px; min-height: 36px; padding: 6px 8px; flex: 0 0 auto; }
+  .chart-wrap { grid-row: 1; overflow-y: auto; }
+  .chart-wrap.grid-2, .chart-wrap.grid-3, .chart-wrap.grid-4 {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-rows: minmax(280px, 62vh);
+  }
+  .sidebar { width: 100%; max-width: 100vw; top: 0; bottom: 0; position: fixed; }
+  footer, .replay-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .replay-bar > * { flex: 0 0 auto; }
+  .replay-bar::-webkit-scrollbar { display: none; }
+  .order button, .order input, .order select { min-height: 36px; }
+  .pane-bar { font-size: 11px; }
+  .pane-close { min-width: 32px; min-height: 28px; }
+}
+.sidebar-close { display: none; }
+@media (max-width: 900px) {
+  .sidebar-close { display: block; margin: 6px 8px 0 auto; padding: 4px 12px; font-size: 18px; line-height: 1; }
+}
+
 </style>
   </head>
   <body>
@@ -622,6 +663,7 @@ main {
       <section class="chart-wrap grid-1" id="chart-wrap"></section>
 
       <aside class="sidebar" id="sidebar">
+        <button class="sidebar-close" id="sidebar-close" title="Close the panels" aria-label="Close the panels">&times;</button>
         <div class="tabs" id="tabs">
           <button data-panel="indicators" class="active" data-i18n="tab_indicators">Indicators</button>
           <button data-panel="paper" data-i18n="tab_paper">Paper</button>
@@ -892,6 +934,7 @@ main {
 
     <footer class="replay-bar" id="replay-bar">
       <button id="sessions-toggle" title="Shade the Asia, London and New York sessions">Sessions</button>
+      <button id="link-toggle" title="Link the panes: one crosshair time and one zoom across every pane">Link</button>
       <button id="log-toggle" title="Logarithmic price scale: equal distances are equal percent moves">Log</button>
       <button id="patterns-toggle" title="Mark candlestick patterns (engulfing, hammer, stars, soldiers...) on the bars they formed">Patterns</button>
       <button id="levels-toggle" title="Draw support and resistance levels found from swing highs and lows">S/R</button>
@@ -5471,6 +5514,7 @@ function positionLevels(d) {
 function drawingLevelsAt(d, t) {
   if (!d) return [];
   if (d.type === 'hlevel') return Number.isFinite(d.price) ? [d.price] : [];
+  if (d.type === 'pitchfork') return pitchforkLevelsAt(d, t);
   if (!d.p1 || !d.p2) return [];
   if (d.type === 'rect') return [Math.max(d.p1.price, d.p2.price), Math.min(d.p1.price, d.p2.price)];
   if (d.type !== 'trend' && d.type !== 'ray' && d.type !== 'channel') return [];
@@ -5486,6 +5530,69 @@ function channelOffset(d) {
   if (Number.isFinite(d.offset)) return d.offset;
   const span = Math.abs((d.p2 || d.p1).price - d.p1.price);
   return span ? span * 0.5 : Math.abs(d.p1.price) * 0.02 || 1;
+}
+
+/**
+ * Andrews' pitchfork at time `t`: the median line runs from the pivot p1
+ * through the midpoint of p2 and p3, and the two tines run parallel to it
+ * through p2 and p3. Returns [upper tine, median, lower tine] prices, or []
+ * before the pivot or while the third point is missing.
+ */
+function pitchforkLevelsAt(d, t) {
+  if (!d || !d.p1 || !d.p2 || !d.p3) return [];
+  const midT = (d.p2.t + d.p3.t) / 2;
+  const midP = (d.p2.price + d.p3.price) / 2;
+  const dt = midT - d.p1.t;
+  if (!dt || t < d.p1.t) return [];
+  const slope = (midP - d.p1.price) / dt;
+  const median = d.p1.price + slope * (t - d.p1.t);
+  const a = d.p2.price + slope * (t - d.p2.t);
+  const b = d.p3.price + slope * (t - d.p3.t);
+  return [Math.max(a, b), median, Math.min(a, b)];
+}
+
+/** Ratios of a trend-based Fibonacci extension, measured from the third point. */
+const FIB_EXTENSION_RATIOS = [0, 0.618, 1, 1.272, 1.618, 2, 2.618];
+
+/**
+ * Trend-based Fibonacci extension: the move p1 to p2, projected from the
+ * retracement point p3. Returns [{ ratio, price }] from the 0 level out.
+ */
+function fibExtensionLevels(d) {
+  if (!d || !d.p1 || !d.p2) return [];
+  const base = (d.p3 || d.p2).price;
+  const move = d.p2.price - d.p1.price;
+  return FIB_EXTENSION_RATIOS.map((ratio) => ({ ratio, price: base + move * ratio }));
+}
+
+/**
+ * The view (`offset` bars from the right edge, `count` bars wide) that shows
+ * the bars between times `from` and `to`, so panes on different symbols or
+ * timeframes can follow each other. Null when the window misses the data.
+ */
+function windowForTimes(candles, from, to, minBars = 25) {
+  const n = Array.isArray(candles) ? candles.length : 0;
+  if (!n || !Number.isFinite(from) || !Number.isFinite(to) || to < from) return null;
+  if (to < candles[0].t || from > candles[n - 1].t) return null;
+  let lo = 0;
+  let hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (candles[mid].t <= to) lo = mid;
+    else hi = mid - 1;
+  }
+  const endIdx = lo;
+  lo = 0;
+  hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (candles[mid].t >= from) hi = mid;
+    else lo = mid + 1;
+  }
+  const startIdx = Math.min(lo, endIdx);
+  const count = Math.max(Math.min(minBars, n), endIdx - startIdx + 1);
+  const offset = Math.max(0, Math.min(n - (endIdx + 1), Math.max(0, n - minBars)));
+  return { offset, count };
 }
 
 const AXIS_RIGHT = 68;
@@ -5519,7 +5626,25 @@ class Chart {
     this.timeZone = null;
     this.symbolLabel = '';
     this.intervalLabel = '';
+    this.linkedTime = null;
     this.resize();
+  }
+
+  /** First and last visible bar times, for linking panes. */
+  timeWindow() {
+    const { start, end } = this.visible();
+    if (end <= start || !this.candles[start]) return null;
+    return { from: this.candles[start].t, to: this.candles[end - 1].t };
+  }
+
+  /** Show the bars between two times. False when that window has no bars here. */
+  applyTimeWindow(from, to) {
+    if (this.replayIndex != null) return false;
+    const view = windowForTimes(this.candles, from, to);
+    if (!view) return false;
+    this.offset = view.offset;
+    this.count = view.count;
+    return true;
   }
 
   resize() {
@@ -5873,6 +5998,24 @@ class Chart {
         const top = Math.min(yS, yT, p1.y);
         const bottom = Math.max(yS, yT, p1.y);
         if (x >= left - near && x <= left + w + near && y >= top - near && y <= bottom + near) return { drawing: d, handle: null };
+        continue;
+      }
+      if (d.type === 'pitchfork' || d.type === 'fibext') {
+        const p3 = d.p3 ? pt(d.p3) : null;
+        if (p3 && Math.hypot(p3.x - x, p3.y - y) <= near) return { drawing: d, handle: 2 };
+        if (Math.hypot(p1.x - x, p1.y - y) <= near) return { drawing: d, handle: 0 };
+        if (Math.hypot(p2.x - x, p2.y - y) <= near) return { drawing: d, handle: 1 };
+        if (distanceToSegment(x, y, p1, p2) <= near || (p3 && distanceToSegment(x, y, p2, p3) <= near)) return { drawing: d, handle: null };
+        if (p3 && d.type === 'pitchfork') {
+          const mid = { x: (p2.x + p3.x) / 2, y: (p2.y + p3.y) / 2 };
+          if (distanceToSegment(x, y, p1, mid) <= near) return { drawing: d, handle: null };
+        }
+        if (p3 && d.type === 'fibext') {
+          for (const lv of fibExtensionLevels(d)) {
+            const ly = this.yForPrice(lv.price, L, range);
+            if (Math.abs(ly - y) <= near / 2 && x >= Math.min(p2.x, p3.x)) return { drawing: d, handle: null };
+          }
+        }
         continue;
       }
       if (d.type === 'channel') {
@@ -6674,6 +6817,72 @@ class Chart {
       const p1 = point(d.p1);
       const p2 = point(d.p2 || d.p1);
 
+      if (d.type === 'pitchfork' || d.type === 'fibext') {
+        const p3 = d.p3 ? point(d.p3) : null;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        if (p3) ctx.lineTo(p3.x, p3.y);
+        ctx.stroke();
+        if (d.type === 'pitchfork' && p3) {
+          const m = { x: (p2.x + p3.x) / 2, y: (p2.y + p3.y) / 2 };
+          const dx = m.x - p1.x;
+          const dy = m.y - p1.y;
+          if (Math.abs(dx) > 0.5) {
+            const k = (L.plotX1 - p1.x) / dx;
+            const end = (from) => ({ x: L.plotX1, y: from.y + dy * ((L.plotX1 - from.x) / dx) });
+            ctx.fillStyle = 'rgba(201,212,227,0.06)';
+            const e2 = end(p2);
+            const e3 = end(p3);
+            ctx.beginPath();
+            ctx.moveTo(p2.x, p2.y);
+            ctx.lineTo(e2.x, e2.y);
+            ctx.lineTo(e3.x, e3.y);
+            ctx.lineTo(p3.x, p3.y);
+            ctx.closePath();
+            if (k > 0) ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            const em = { x: p1.x + dx * Math.max(k, 1), y: p1.y + dy * Math.max(k, 1) };
+            ctx.lineTo(em.x, em.y);
+            ctx.moveTo(p2.x, p2.y);
+            ctx.lineTo(e2.x, e2.y);
+            ctx.moveTo(p3.x, p3.y);
+            ctx.lineTo(e3.x, e3.y);
+            ctx.stroke();
+          }
+        }
+        if (d.type === 'fibext' && p3) {
+          const x0 = Math.min(p2.x, p3.x);
+          const x1 = Math.max(L.plotX1 - 4, x0 + 40);
+          for (const lv of fibExtensionLevels(d)) {
+            const y = this.yForPrice(lv.price, L, range);
+            ctx.strokeStyle = lv.ratio === 1 || lv.ratio === 1.618 ? color : 'rgba(201,212,227,0.5)';
+            ctx.beginPath();
+            ctx.moveTo(x0, y);
+            ctx.lineTo(x1, y);
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(139,151,168,0.9)';
+            ctx.fillText(`${(lv.ratio * 100).toFixed(1)}% ${formatPrice(lv.price)}`, x0 + 4, y - 3);
+          }
+          ctx.strokeStyle = color;
+        }
+        if (selected || isPending) {
+          for (const q of [p1, p2, p3].filter(Boolean)) {
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.arc(q.x, q.y, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#0b0e11';
+            ctx.fill();
+            ctx.strokeStyle = THEME.selected;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+        }
+        ctx.fillStyle = color;
+        continue;
+      }
+
       if (d.type === 'position') {
         const lv = positionLevels(d);
         const left = Math.min(p1.x, p2.x);
@@ -7060,7 +7269,10 @@ class Chart {
 
   drawCrosshair(L, range) {
     const ch = this.crosshair;
-    if (!ch) return;
+    if (!ch) {
+      this.drawLinkedTime(L);
+      return;
+    }
     const ctx = this.ctx;
     const { x, y } = ch;
     if (x < L.plotX0 || x > L.plotX1 || y < L.plotY0 || y > L.panes[L.panes.length - 1].bottom) return;
@@ -7178,6 +7390,25 @@ class Chart {
         cx += ctx.measureText(seg.text).width + seg.gap;
       }
     });
+  }
+
+  // Another pane's crosshair, echoed here as a vertical line at the same time.
+  drawLinkedTime(L) {
+    const t = this.linkedTime;
+    if (t == null || !this.candles.length) return;
+    const first = this.candles[L.start];
+    const last = this.candles[L.end - 1];
+    if (!first || !last || t < first.t || t > last.t) return;
+    const x = Math.round(this.xForIndex(this.indexOfTime(t), L)) + 0.5;
+    const ctx = this.ctx;
+    ctx.strokeStyle = THEME.crosshair;
+    ctx.setLineDash([2, 4]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, L.plotY0);
+    ctx.lineTo(x, L.panes[L.panes.length - 1].bottom);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   crosshairBar() {
@@ -7344,7 +7575,7 @@ function formatTime(t, interval, withDate = false, timeZone = null) {
   return withDate ? `${date} ${time}` : time;
 }
 
-return { setChartTheme, positionLevels, drawingLevelsAt, channelOffset, buildSeries, drawingPoints, logTicks, niceTicks, formatPrice, setChartLocale, formatTime, Chart };
+return { setChartTheme, positionLevels, drawingLevelsAt, channelOffset, pitchforkLevelsAt, fibExtensionLevels, windowForTimes, buildSeries, drawingPoints, logTicks, niceTicks, formatPrice, setChartLocale, formatTime, FIB_EXTENSION_RATIOS, Chart };
 })();
 
 __m['public/i18n.js'] = (function () {
@@ -7750,6 +7981,8 @@ const TOOLS = [
   { id: 'text', icon: 'T', label: 'Text note', key: 'X', points: 1 },
   { id: 'position', icon: '\u21c5', label: 'Long / short position (risk:reward)', key: 'L', points: 2 },
   { id: 'channel', icon: '\u2225', label: 'Parallel channel', key: 'C', points: 2 },
+  { id: 'pitchfork', icon: '\u03a8', label: "Andrews' pitchfork (pivot, then two swings)", key: 'K', points: 3 },
+  { id: 'fibext', icon: '\u2263', label: 'Fibonacci extension (move, then pullback)', key: 'G', points: 3 },
   { id: 'brush', icon: '\u270e', label: 'Freehand', key: 'P', points: 'free' },
 ];
 
@@ -7757,6 +7990,7 @@ const state = {
   panes: [],
   active: 0,
   layout: 1,
+  linkPanes: true,
   indicatorConfig: {},
   chartType: 'candles',
   tool: 'cursor',
@@ -7814,11 +8048,29 @@ function scheduleDraw() {
   drawQueued = true;
   requestAnimationFrame(() => {
     drawQueued = false;
+    syncLinkedPanes();
     for (const pane of state.panes) {
       anchorVwap(pane);
       pane.chart.render();
     }
   });
+}
+
+// With panes linked, whatever the active pane shows (scrolled, zoomed, or a
+// fresh load), the others follow to the same stretch of time.
+let linkKey = '';
+function syncLinkedPanes() {
+  if (!state.linkPanes || state.panes.length < 2 || state.replay.active) return;
+  const source = activePane();
+  if (!source) return;
+  const win = source.chart.timeWindow();
+  if (!win) return;
+  const key = `${state.active}|${win.from}|${win.to}|${state.panes.map((p) => p.chart.candles.length).join(',')}`;
+  if (key === linkKey) return;
+  linkKey = key;
+  for (const pane of state.panes) {
+    if (pane !== source) pane.chart.applyTimeWindow(win.from, win.to);
+  }
 }
 
 function setStatus(text, kind = '') {
@@ -7980,6 +8232,7 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
 
   canvas.addEventListener('pointerleave', () => {
     pane.chart.crosshair = null;
+    for (const other of state.panes) other.chart.linkedTime = null;
     scheduleDraw();
   });
   canvas.addEventListener(
@@ -8401,6 +8654,7 @@ function persistSettings() {
     sessions: state.sessions,
     volumeProfile: Boolean(state.volumeProfile),
     logScale: Boolean(state.logScale),
+    linkPanes: Boolean(state.linkPanes),
     showPatterns: Boolean(state.showPatterns),
     showLevels: Boolean(state.showLevels),
     timeZone: state.timeZone,
@@ -8421,6 +8675,7 @@ function loadSettings() {
   if (typeof saved.sessions === 'boolean') state.sessions = saved.sessions;
   if (typeof saved.volumeProfile === 'boolean') state.volumeProfile = saved.volumeProfile;
   if (typeof saved.logScale === 'boolean') state.logScale = saved.logScale;
+  if (typeof saved.linkPanes === 'boolean') state.linkPanes = saved.linkPanes;
   if (typeof saved.showPatterns === 'boolean') state.showPatterns = saved.showPatterns;
   if (typeof saved.showLevels === 'boolean') state.showLevels = saved.showLevels;
   if (saved.timeZone) state.timeZone = saved.timeZone;
@@ -8745,6 +9000,8 @@ const DRAWING_LABELS = {
   brush: 'Freehand',
   position: 'Position',
   channel: 'Channel',
+  pitchfork: 'Pitchfork',
+  fibext: 'Fib extension',
 };
 
 function renderObjectList(pane = activePane()) {
@@ -8759,7 +9016,7 @@ function renderObjectList(pane = activePane()) {
       (d) => `<div class="object-row ${d.id === pane.chart.selectedId ? 'selected' : ''}" data-object="${esc(d.id)}">
         <span class="swatch" style="background:${esc(d.color || '#c9d4e3')}"></span>
         <span class="object-name">${esc(DRAWING_LABELS[d.type] || d.type)}${d.text ? `: ${esc(d.text)}` : ''}</span>
-        ${['hlevel', 'trend', 'ray', 'channel', 'rect'].includes(d.type) ? `<button class="watch-remove" data-alert-object="${esc(d.id)}" title="Alert when the price crosses this drawing">\u{1F514}</button>` : ''}
+        ${['hlevel', 'trend', 'ray', 'channel', 'rect', 'pitchfork'].includes(d.type) ? `<button class="watch-remove" data-alert-object="${esc(d.id)}" title="Alert when the price crosses this drawing">\u{1F514}</button>` : ''}
         <button class="watch-remove" data-delete-object="${esc(d.id)}" title="Delete">x</button>
       </div>`,
     )
@@ -8906,7 +9163,14 @@ function onPointerDown(pane, event) {
       scheduleDraw();
       return;
     }
-    pane.chart.pending.p2 = { t: time, price: p.price };
+    pane.chart.pending.p2 = pane.chart.pending.p3 ? pane.chart.pending.p2 : { t: time, price: p.price };
+    if (tool.points === 3 && !pane.chart.pending.p3) {
+      // A three-point shape: the second click fixes p2, the third places p3.
+      pane.chart.pending.p3 = { t: time, price: p.price };
+      scheduleDraw();
+      return;
+    }
+    if (pane.chart.pending.p3) pane.chart.pending.p3 = { t: time, price: p.price };
     addDrawing(pane, pane.chart.pending);
     pane.chart.pending = null;
     setTool('cursor');
@@ -8936,11 +9200,15 @@ function onPointerMove(pane, event) {
   const p = pointerPoint(pane, event);
   pane.chart.crosshair = { x: p.x, y: p.y };
   const time = candleTimeAt(pane, p.index);
+  for (const other of state.panes) {
+    if (other !== pane) other.chart.linkedTime = state.linkPanes ? time ?? null : null;
+  }
 
   if (pane.chart.pending && pane.chart.pending.type === 'brush' && time) {
     pane.chart.pending.points.push({ t: time, price: p.price });
   } else if (pane.chart.pending && time) {
-    pane.chart.pending.p2 = { t: time, price: p.price };
+    if (pane.chart.pending.p3) pane.chart.pending.p3 = { t: time, price: p.price };
+    else pane.chart.pending.p2 = { t: time, price: p.price };
   } else if (drag && drag.kind === 'brush' && drag.pane === pane && pane.chart.pending) {
     pane.chart.pending.points.push({ t: time, price: p.price });
   } else if (drag && drag.kind === 'draw' && drag.pane === pane) {
@@ -8954,11 +9222,13 @@ function onPointerMove(pane, event) {
       d.points = drag.start.points.map((pt) => ({ t: pt.t + dt, price: pt.price + deltaPrice }));
     } else if (drag.handle === 2 && d.type === 'position') d.stop = p.price;
     else if (drag.handle === 2 && d.type === 'channel') d.offset = p.price - (d.p1.price + d.p2.price) / 2;
+    else if (drag.handle === 2 && (d.type === 'pitchfork' || d.type === 'fibext')) d.p3 = { t: time, price: p.price };
     else if (drag.handle === 0) d.p1 = { t: time, price: p.price };
     else if (drag.handle === 1) d.p2 = { t: time, price: p.price };
     else {
       d.p1 = { t: drag.start.p1.t, price: drag.start.p1.price + deltaPrice };
       d.p2 = { t: drag.start.p2.t, price: drag.start.p2.price + deltaPrice };
+      if (drag.start.p3) d.p3 = { t: drag.start.p3.t, price: drag.start.p3.price + deltaPrice };
       // A position's stop is an absolute price: it moves with the box.
       if (d.type === 'position' && Number.isFinite(drag.start.stop)) d.stop = drag.start.stop + deltaPrice;
     }
@@ -8978,6 +9248,13 @@ function onPointerUp(pane, event) {
   // first point and again for the second. A press that moved is a drag.
   if (drag && drag.kind === 'create' && drag.pane === pane && pane.chart.pending && event) {
     const moved = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+    const tool = TOOLS.find((t) => t.id === pane.chart.pending.type);
+    if (moved > 4 && tool && tool.points === 3 && !pane.chart.pending.p3) {
+      // Dragged out the first leg: the next click places the third point.
+      pane.chart.pending.p3 = { ...pane.chart.pending.p2 };
+      drag = null;
+      return;
+    }
     if (moved > 4) {
       addDrawing(pane, pane.chart.pending);
       pane.chart.pending = null;
@@ -11298,6 +11575,7 @@ $('#shortcuts-toggle').addEventListener('click', () => {
   const panel = $('#shortcuts');
   panel.hidden = !panel.hidden;
 });
+$('#sidebar-close').addEventListener('click', () => $('#sidebar').classList.remove('open'));
 $('#sidebar-toggle').addEventListener('click', () => {
   $('#sidebar').classList.toggle('open');
 });
@@ -11331,6 +11609,15 @@ $('#chart-type').value = state.chartType;
 $('#sessions-toggle').classList.toggle('active', state.sessions);
 $('#vp-toggle').classList.toggle('active', Boolean(state.volumeProfile));
 $('#log-toggle').classList.toggle('active', Boolean(state.logScale));
+$('#link-toggle').classList.toggle('active', Boolean(state.linkPanes));
+$('#link-toggle').addEventListener('click', () => {
+  state.linkPanes = !state.linkPanes;
+  $('#link-toggle').classList.toggle('active', state.linkPanes);
+  linkKey = '';
+  if (!state.linkPanes) for (const pane of state.panes) pane.chart.linkedTime = null;
+  persistSettings();
+  scheduleDraw();
+});
 $('#patterns-toggle').classList.toggle('active', Boolean(state.showPatterns));
 $('#levels-toggle').classList.toggle('active', Boolean(state.showLevels));
 try {

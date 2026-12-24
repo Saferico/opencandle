@@ -4,12 +4,12 @@
 
 **Self-hosted candlestick charts, bar replay and paper trading in one local page, with no account, no API key and nothing to install but Node.**
 
-[![version](https://img.shields.io/badge/version-0.5.0-2ea44f)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.6.0-2ea44f)](CHANGELOG.md)
 [![docs](https://img.shields.io/badge/docs-saferico.github.io%2Fopencandle-1f6feb)](https://saferico.github.io/opencandle/)
 [![CI](https://github.com/Saferico/opencandle/actions/workflows/ci.yml/badge.svg)](https://github.com/Saferico/opencandle/actions/workflows/ci.yml)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-223%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-242%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
@@ -69,7 +69,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | --- | --- | --- |
 | 📈 | **Eight chart types** | Candlesticks, Heikin Ashi, OHLC bars, Renko, Point & Figure, line, area and baseline, all on the same timeline so drawings, alerts and replay stay put. |
 | 🧮 | **31 indicators and a volume profile** | SMA, EMA, DEMA, TEMA, VWMA, Hull MA, Bollinger, Keltner, Donchian, Ichimoku, Supertrend, Parabolic SAR, VWAP (daily reset), pivot points and ZigZag over the price; RSI, Stochastic RSI, MACD, ATR, Stochastic, ADX/DMI, CCI, Williams %R, OBV, MFI, Aroon, TRIX, Ultimate Oscillator, Chaikin Money Flow, ROC and Momentum in their own panes. A volume-by-price profile of the bars in view, with point of control and 70% value area. Each with its own parameters and colour, computed with no look-ahead. |
-| ✏️ | **Thirteen drawing tools** | Trendline, ray, horizontal level, vertical line, rectangle zone, Fibonacci retracement, measured move, arrow, ellipse, text note, freehand, parallel channel and a long/short position box that shows target, stop, both in percent and the risk:reward ratio, with a draggable stop. Saved per symbol and timeframe in your browser. |
+| ✏️ | **Fifteen drawing tools** | Trendline, ray, horizontal level, vertical line, rectangle zone, Fibonacci retracement and trend-based Fibonacci extension, Andrews' pitchfork, measured move, arrow, ellipse, text note, freehand, parallel channel and a long/short position box that shows target, stop, both in percent and the risk:reward ratio, with a draggable stop. Saved per symbol and timeframe in your browser. |
 | ⏯️ | **Bar and tick replay** | Step through history one bar at a time with the future hidden, or replay the actual trades the exchange still serves (8,000 aggregate trades per load) one trade at a time, applied to the forming candle. |
 | 💰 | **Paper trading** | 10,000 USDT per symbol, market, limit and stop orders, stop loss and take profit on an order or on the open position, all drawn on the chart. Pending orders fill when a later bar touches them (at the open on a gap), live, in bar replay and in tick replay. 0.1% fee per side, one net position, no leverage, a trade log and a reset that asks twice. An "All paper accounts" view values every account at the latest price. There is no code path that could place a real order. |
 | 🧪 | **Strategy backtester** | Six built-in strategies (MA cross, RSI mean reversion, MACD cross, Bollinger reversion, Donchian breakout, Supertrend) or your own `signals()` script, with fee, slippage, position size, shorts, stop loss and take profit. A signal on a close fills at the next bar's open. Net profit against buy & hold, max drawdown, win rate, profit factor, Sharpe, exposure, an equity curve, every trade marked on the chart, CSV export, and a grid optimizer over two parameters. |
@@ -82,9 +82,11 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 🖼️ | **Share card** | One click writes a 1200×630 PNG of the chart as it stands, with the verdict printed on it. |
 | 📤 | **Export and workspaces** | Drawings as JSON, trades and backtests as CSV, and the whole workspace (settings, drawings, alerts, watchlist, scripts, paper accounts) in one file you can import in another browser. Imported scripts arrive switched off until you read them. |
 | 📐 | **Log scale and app install** | A logarithmic price axis for long histories, and an installable app (PWA) whose window opens without a network. |
-| 🔔 | **Alerts** | A price level, an indicator level, or the price crossing a drawing (horizontal level, trendline, ray, channel or zone, from the bell in the Objects tab), with a toast and a desktop notification, live or during replay. |
-| ⌨️ | **Keyboard-first** | One key per drawing tool (`T`, `R`, `H`, `V`, `B`, `F`, `M`, `A`, `E`, `X`, `P`, `C`, `L`), `Delete` to remove, `Ctrl+Z` / `Ctrl+Shift+Z` to undo and redo drawings, `Esc` to cancel, arrows to pan, wheel to zoom. |
+| 🔔 | **Alerts** | A price level, an indicator level, or the price crossing a drawing (horizontal level, trendline, ray, channel zone or pitchfork, from the bell in the Objects tab), with a toast and a desktop notification, live or during replay. |
+| ⌨️ | **Keyboard-first** | One key per drawing tool (`T`, `R`, `H`, `V`, `B`, `F`, `G`, `K`, `M`, `A`, `E`, `X`, `P`, `C`, `L`), `Delete` to remove, `Ctrl+Z` / `Ctrl+Shift+Z` to undo and redo drawings, `Esc` to cancel, arrows to pan, wheel to zoom. |
 | 📡 | **Live updates** | Server-Sent Events: the server holds the exchange socket and relays each closed or forming candle, so the browser never talks to an exchange directly. |
+| 🔗 | **Linked panes** | Up to four panes on different symbols or timeframes share one crosshair time and one zoom: scroll or zoom one and the others follow to the same stretch of time. One button turns it off. |
+| 📱 | **Phone layout and LAN access** | On a phone the tool rail becomes a strip under the chart, panes stack and scroll, and the panels slide over the full width. Bind the server to your LAN with `HOST=0.0.0.0` and it asks for a token before it serves anything ([guide](docs/GUIDE.md#running-on-your-lan)). |
 | 🗂️ | **Watchlist and compare** | The symbols you care about with live price and 24h change, plus a compare overlay that switches the price axis to percent. |
 
 ## Measured numbers
@@ -98,9 +100,9 @@ Every number below was measured on the code in this repository, on the machine n
 | Page load to a drawn chart | **274 ms** (median of 5) | headless Chrome, timer from navigation start until the provider label (`Binance · BTCUSDT`) appears in the header, so data has arrived and the chart has drawn |
 | All 31 indicators, 1,000 bars | **2.17 ms** | one pass of `computeIndicator` over every indicator on the same 1,000 bars, median of 20 passes, in Node |
 | Slowest single indicator | **Stochastic RSI, 0.76 ms** | same run; next are pivot points at 0.68 ms and Ichimoku at 0.34 ms |
-| Test suite | **223 tests, 3,097 ms** | `npm test`, the Node test runner's own timing |
-| Single-file build | **523,879 bytes** | `stat dist/opencandle.html`, produced by `npm run build` |
-| Code | **11,592 lines of JS**, 571 CSS, 384 HTML, 3,349 of tests | `wc -l` over `public/`, `lib/`, `server.js` and `build.mjs`; tests counted separately |
+| Test suite | **242 tests, 2,983 ms** | `npm test`, the Node test runner's own timing |
+| Single-file build | **535,887 bytes** | `stat dist/opencandle.html`, produced by `npm run build` |
+| Code | **12,095 lines of JS**, 612 CSS, 386 HTML, 3,627 of tests | `wc -l` over `public/`, `lib/`, `server.js` and `build.mjs`; tests counted separately |
 | Runtime dependencies | **0** | `package.json` has no `dependencies` and no `devDependencies`; there is no `npm install` step |
 
 Machine: one vCPU on an Intel Xeon 6975P-C, 2 GB RAM, Linux, Node 22.24.0. The two network numbers depend on the exchange answering, not on the app: from a different network they will be different, and from this network Binance answers `451`, so the request was served by the next provider in the chain.
@@ -236,7 +238,7 @@ The suite is the contract:
 npm test
 ```
 
-223 tests, no framework to install, about three seconds (two tests start a real server, one a real worker thread). If you add an indicator, add its test next to the others and keep the no-look-ahead property. If you touch a provider, a parser or a verdict, there is a test that will tell you what you broke.
+242 tests, no framework to install, about three seconds (three tests start a real server, one a real worker thread). If you add an indicator, add its test next to the others and keep the no-look-ahead property. If you touch a provider, a parser or a verdict, there is a test that will tell you what you broke.
 
 House rules: zero runtime dependencies (the standard library only), no build step for the server, one feature per pull request, and the README's numbers get re-measured in the same pull request if you change what they measure. See [CONTRIBUTING.md](CONTRIBUTING.md).
 

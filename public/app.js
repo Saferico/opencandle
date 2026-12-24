@@ -46,6 +46,8 @@ const TOOLS = [
   { id: 'text', icon: 'T', label: 'Text note', key: 'X', points: 1 },
   { id: 'position', icon: '\u21c5', label: 'Long / short position (risk:reward)', key: 'L', points: 2 },
   { id: 'channel', icon: '\u2225', label: 'Parallel channel', key: 'C', points: 2 },
+  { id: 'pitchfork', icon: '\u03a8', label: "Andrews' pitchfork (pivot, then two swings)", key: 'K', points: 3 },
+  { id: 'fibext', icon: '\u2263', label: 'Fibonacci extension (move, then pullback)', key: 'G', points: 3 },
   { id: 'brush', icon: '\u270e', label: 'Freehand', key: 'P', points: 'free' },
 ];
 
@@ -53,6 +55,7 @@ const state = {
   panes: [],
   active: 0,
   layout: 1,
+  linkPanes: true,
   indicatorConfig: {},
   chartType: 'candles',
   tool: 'cursor',
@@ -110,11 +113,29 @@ function scheduleDraw() {
   drawQueued = true;
   requestAnimationFrame(() => {
     drawQueued = false;
+    syncLinkedPanes();
     for (const pane of state.panes) {
       anchorVwap(pane);
       pane.chart.render();
     }
   });
+}
+
+// With panes linked, whatever the active pane shows (scrolled, zoomed, or a
+// fresh load), the others follow to the same stretch of time.
+let linkKey = '';
+function syncLinkedPanes() {
+  if (!state.linkPanes || state.panes.length < 2 || state.replay.active) return;
+  const source = activePane();
+  if (!source) return;
+  const win = source.chart.timeWindow();
+  if (!win) return;
+  const key = `${state.active}|${win.from}|${win.to}|${state.panes.map((p) => p.chart.candles.length).join(',')}`;
+  if (key === linkKey) return;
+  linkKey = key;
+  for (const pane of state.panes) {
+    if (pane !== source) pane.chart.applyTimeWindow(win.from, win.to);
+  }
 }
 
 function setStatus(text, kind = '') {
@@ -276,6 +297,7 @@ function createPane({ symbol = 'BTCUSDT', interval = '1h' } = {}) {
 
   canvas.addEventListener('pointerleave', () => {
     pane.chart.crosshair = null;
+    for (const other of state.panes) other.chart.linkedTime = null;
     scheduleDraw();
   });
   canvas.addEventListener(
@@ -697,6 +719,7 @@ function persistSettings() {
     sessions: state.sessions,
     volumeProfile: Boolean(state.volumeProfile),
     logScale: Boolean(state.logScale),
+    linkPanes: Boolean(state.linkPanes),
     showPatterns: Boolean(state.showPatterns),
     showLevels: Boolean(state.showLevels),
     timeZone: state.timeZone,
@@ -717,6 +740,7 @@ function loadSettings() {
   if (typeof saved.sessions === 'boolean') state.sessions = saved.sessions;
   if (typeof saved.volumeProfile === 'boolean') state.volumeProfile = saved.volumeProfile;
   if (typeof saved.logScale === 'boolean') state.logScale = saved.logScale;
+  if (typeof saved.linkPanes === 'boolean') state.linkPanes = saved.linkPanes;
   if (typeof saved.showPatterns === 'boolean') state.showPatterns = saved.showPatterns;
   if (typeof saved.showLevels === 'boolean') state.showLevels = saved.showLevels;
   if (saved.timeZone) state.timeZone = saved.timeZone;
@@ -1041,6 +1065,8 @@ const DRAWING_LABELS = {
   brush: 'Freehand',
   position: 'Position',
   channel: 'Channel',
+  pitchfork: 'Pitchfork',
+  fibext: 'Fib extension',
 };
 
 function renderObjectList(pane = activePane()) {
@@ -1055,7 +1081,7 @@ function renderObjectList(pane = activePane()) {
       (d) => `<div class="object-row ${d.id === pane.chart.selectedId ? 'selected' : ''}" data-object="${esc(d.id)}">
         <span class="swatch" style="background:${esc(d.color || '#c9d4e3')}"></span>
         <span class="object-name">${esc(DRAWING_LABELS[d.type] || d.type)}${d.text ? `: ${esc(d.text)}` : ''}</span>
-        ${['hlevel', 'trend', 'ray', 'channel', 'rect'].includes(d.type) ? `<button class="watch-remove" data-alert-object="${esc(d.id)}" title="Alert when the price crosses this drawing">\u{1F514}</button>` : ''}
+        ${['hlevel', 'trend', 'ray', 'channel', 'rect', 'pitchfork'].includes(d.type) ? `<button class="watch-remove" data-alert-object="${esc(d.id)}" title="Alert when the price crosses this drawing">\u{1F514}</button>` : ''}
         <button class="watch-remove" data-delete-object="${esc(d.id)}" title="Delete">x</button>
       </div>`,
     )
@@ -1202,7 +1228,14 @@ function onPointerDown(pane, event) {
       scheduleDraw();
       return;
     }
-    pane.chart.pending.p2 = { t: time, price: p.price };
+    pane.chart.pending.p2 = pane.chart.pending.p3 ? pane.chart.pending.p2 : { t: time, price: p.price };
+    if (tool.points === 3 && !pane.chart.pending.p3) {
+      // A three-point shape: the second click fixes p2, the third places p3.
+      pane.chart.pending.p3 = { t: time, price: p.price };
+      scheduleDraw();
+      return;
+    }
+    if (pane.chart.pending.p3) pane.chart.pending.p3 = { t: time, price: p.price };
     addDrawing(pane, pane.chart.pending);
     pane.chart.pending = null;
     setTool('cursor');
@@ -1232,11 +1265,15 @@ function onPointerMove(pane, event) {
   const p = pointerPoint(pane, event);
   pane.chart.crosshair = { x: p.x, y: p.y };
   const time = candleTimeAt(pane, p.index);
+  for (const other of state.panes) {
+    if (other !== pane) other.chart.linkedTime = state.linkPanes ? time ?? null : null;
+  }
 
   if (pane.chart.pending && pane.chart.pending.type === 'brush' && time) {
     pane.chart.pending.points.push({ t: time, price: p.price });
   } else if (pane.chart.pending && time) {
-    pane.chart.pending.p2 = { t: time, price: p.price };
+    if (pane.chart.pending.p3) pane.chart.pending.p3 = { t: time, price: p.price };
+    else pane.chart.pending.p2 = { t: time, price: p.price };
   } else if (drag && drag.kind === 'brush' && drag.pane === pane && pane.chart.pending) {
     pane.chart.pending.points.push({ t: time, price: p.price });
   } else if (drag && drag.kind === 'draw' && drag.pane === pane) {
@@ -1250,11 +1287,13 @@ function onPointerMove(pane, event) {
       d.points = drag.start.points.map((pt) => ({ t: pt.t + dt, price: pt.price + deltaPrice }));
     } else if (drag.handle === 2 && d.type === 'position') d.stop = p.price;
     else if (drag.handle === 2 && d.type === 'channel') d.offset = p.price - (d.p1.price + d.p2.price) / 2;
+    else if (drag.handle === 2 && (d.type === 'pitchfork' || d.type === 'fibext')) d.p3 = { t: time, price: p.price };
     else if (drag.handle === 0) d.p1 = { t: time, price: p.price };
     else if (drag.handle === 1) d.p2 = { t: time, price: p.price };
     else {
       d.p1 = { t: drag.start.p1.t, price: drag.start.p1.price + deltaPrice };
       d.p2 = { t: drag.start.p2.t, price: drag.start.p2.price + deltaPrice };
+      if (drag.start.p3) d.p3 = { t: drag.start.p3.t, price: drag.start.p3.price + deltaPrice };
       // A position's stop is an absolute price: it moves with the box.
       if (d.type === 'position' && Number.isFinite(drag.start.stop)) d.stop = drag.start.stop + deltaPrice;
     }
@@ -1274,6 +1313,13 @@ function onPointerUp(pane, event) {
   // first point and again for the second. A press that moved is a drag.
   if (drag && drag.kind === 'create' && drag.pane === pane && pane.chart.pending && event) {
     const moved = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+    const tool = TOOLS.find((t) => t.id === pane.chart.pending.type);
+    if (moved > 4 && tool && tool.points === 3 && !pane.chart.pending.p3) {
+      // Dragged out the first leg: the next click places the third point.
+      pane.chart.pending.p3 = { ...pane.chart.pending.p2 };
+      drag = null;
+      return;
+    }
     if (moved > 4) {
       addDrawing(pane, pane.chart.pending);
       pane.chart.pending = null;
@@ -3594,6 +3640,7 @@ $('#shortcuts-toggle').addEventListener('click', () => {
   const panel = $('#shortcuts');
   panel.hidden = !panel.hidden;
 });
+$('#sidebar-close').addEventListener('click', () => $('#sidebar').classList.remove('open'));
 $('#sidebar-toggle').addEventListener('click', () => {
   $('#sidebar').classList.toggle('open');
 });
@@ -3627,6 +3674,15 @@ $('#chart-type').value = state.chartType;
 $('#sessions-toggle').classList.toggle('active', state.sessions);
 $('#vp-toggle').classList.toggle('active', Boolean(state.volumeProfile));
 $('#log-toggle').classList.toggle('active', Boolean(state.logScale));
+$('#link-toggle').classList.toggle('active', Boolean(state.linkPanes));
+$('#link-toggle').addEventListener('click', () => {
+  state.linkPanes = !state.linkPanes;
+  $('#link-toggle').classList.toggle('active', state.linkPanes);
+  linkKey = '';
+  if (!state.linkPanes) for (const pane of state.panes) pane.chart.linkedTime = null;
+  persistSettings();
+  scheduleDraw();
+});
 $('#patterns-toggle').classList.toggle('active', Boolean(state.showPatterns));
 $('#levels-toggle').classList.toggle('active', Boolean(state.showLevels));
 try {

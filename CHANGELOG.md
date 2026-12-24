@@ -2,6 +2,23 @@
 
 All notable changes to OpenCandle. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers match the badge in the README and the git tags.
 
+## [0.6.0] - 2026-12-24
+
+Several panes that move as one, two drawing tools that need three points, a layout for phones, and a token for running on your LAN. 242 tests (19 new).
+
+### Added
+
+- **Linked panes** (Link button, on by default): the active pane's visible time window is applied to every other pane, whatever its symbol or timeframe, after a scroll, a zoom or a load, and its crosshair time shows as a dotted line in the others. `windowForTimes()` in `public/chart.js` does the mapping and keeps at least 25 bars in view.
+- **Andrews' pitchfork** (`K`): pivot, then two swings; the median runs through the midpoint of the swings and the tines run parallel through them, all extended to the right edge. A drawing alert on a pitchfork fires on any of its three lines.
+- **Trend-based Fibonacci extension** (`G`): the move from the first point to the second, projected from the third at 0, 61.8, 100, 127.2, 161.8, 200 and 261.8%.
+- Three-point drawings are placed with three clicks, or a drag for the first leg and a click for the third, and every point can be dragged afterwards.
+- **Phone layout** (below 640 px): the tool rail is a scrolling strip under the chart, panes stack and scroll at a usable height, the bottom bar scrolls on one line, the panels open full width with a close button, and tap targets are at least 36 px.
+- **LAN access with a token**: with `HOST` set to anything but loopback, the server makes a random token at start (or uses `OPENCANDLE_TOKEN`, 16 characters or more) and prints a one-time sign-in link. The link sets an HttpOnly, SameSite=Strict cookie; scripts can send `Authorization: Bearer`. Comparisons are constant-time, failed tries are limited to 10 a minute per address, and `/api/*` answers 401 JSON without a token. Loopback behaves exactly as before. See "Running on your LAN" in the guide.
+
+### Fixed
+
+- Tests that start the server no longer inherit an `OPENCANDLE_TOKEN` from the shell running them.
+
 ## [0.5.0] - 2026-12-22
 
 Alerts that reach you with the tab closed, safer custom scripts, and the chart reading patterns and levels for you. 223 tests (54 new).

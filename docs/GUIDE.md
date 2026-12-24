@@ -4,6 +4,7 @@ Quickstart, a worked example on a live chart, the questions that come up, and wh
 
 - [Quickstart](#quickstart)
 - [A worked example: replay a day, then trade it in paper](#a-worked-example-replay-a-day-then-trade-it-in-paper)
+- [Running on your LAN](#running-on-your-lan)
 - [FAQ](#faq)
 - [Troubleshooting](#troubleshooting)
 
@@ -26,7 +27,8 @@ First two minutes:
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `PORT` | `8787` | Port the server listens on |
-| `HOST` | `127.0.0.1` | Bind address. Keep it on loopback unless you put your own auth in front |
+| `HOST` | `127.0.0.1` | Bind address. Any address other than loopback turns the access token on, see [Running on your LAN](#running-on-your-lan) |
+| `OPENCANDLE_TOKEN` | unset | Access token, 16 characters or more. Unset on a LAN bind, a new one is made at each start |
 | `OPENCANDLE_AUDIT_ENGINE` | unset | Command for a local saferico-audit-mcp binary, if you have one |
 
 ## A worked example: replay a day, then trade it in paper
@@ -41,6 +43,20 @@ The point of replay is that the chart cannot see the future, so a decision is a 
 6. **Check yourself.** The paper panel is the honest part: average entry, realised and unrealised P&L, fees paid, net. If the strategy only worked because you could see the future, this is where it shows.
 
 The same account, the same ledger and the same replay exist per symbol, so a four-pane layout replays four symbols independently.
+
+## Running on your LAN
+
+To open the charts from a phone or another computer at home, bind to every interface:
+
+```bash
+HOST=0.0.0.0 npm start
+```
+
+On loopback (the default) there is no login. On any other address every request needs an access token, and the console prints one link per LAN address, such as `http://192.168.1.20:8787/auth?token=...`. Open it once on each device: it sets a 30-day `HttpOnly` cookie and drops the token from the address bar. Without the cookie, pages show a small sign-in form and `/api/*` answers `401`. Scripts can send `Authorization: Bearer <token>` instead.
+
+The printed token changes on every start. To keep one, set your own (16 characters or more), for example `OPENCANDLE_TOKEN=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))")`. With it set, the console prints the sign-in address without the token. Ten wrong tries from one address within a minute get `429` for the rest of that minute.
+
+Traffic is plain http, so the token and the cookie cross the network unencrypted. Use this only on a network you trust, never on public Wi-Fi or a port open to the internet; for that, put a TLS reverse proxy with its own login in front.
 
 ## FAQ
 

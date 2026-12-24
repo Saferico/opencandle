@@ -33,6 +33,7 @@
 <ul>
 <li><a href="#quickstart">Quickstart</a></li>
 <li><a href="#a-worked-example-replay-a-day-then-trade-it-in-paper">A worked example: replay a day, then trade it in paper</a></li>
+<li><a href="#running-on-your-lan">Running on your LAN</a></li>
 <li><a href="#faq">FAQ</a></li>
 <li><a href="#troubleshooting">Troubleshooting</a></li>
 </ul>
@@ -49,7 +50,8 @@
 </ol>
 <div class="table-wrap"><table><thead><tr><th>Variable</th><th>Default</th><th>What it does</th></tr></thead><tbody>
 <tr><td><code>PORT</code></td><td><code>8787</code></td><td>Port the server listens on</td></tr>
-<tr><td><code>HOST</code></td><td><code>127.0.0.1</code></td><td>Bind address. Keep it on loopback unless you put your own auth in front</td></tr>
+<tr><td><code>HOST</code></td><td><code>127.0.0.1</code></td><td>Bind address. Any address other than loopback turns the access token on, see <a href="#running-on-your-lan">Running on your LAN</a></td></tr>
+<tr><td><code>OPENCANDLE_TOKEN</code></td><td>unset</td><td>Access token, 16 characters or more. Unset on a LAN bind, a new one is made at each start</td></tr>
 <tr><td><code>OPENCANDLE_AUDIT_ENGINE</code></td><td>unset</td><td>Command for a local saferico-audit-mcp binary, if you have one</td></tr>
 </tbody></table></div>
 <h2 id="a-worked-example-replay-a-day-then-trade-it-in-paper">A worked example: replay a day, then trade it in paper<a class="anchor" href="#a-worked-example-replay-a-day-then-trade-it-in-paper" aria-label="Link to this section">#</a></h2>
@@ -63,6 +65,12 @@
 <li><strong>Check yourself.</strong> The paper panel is the honest part: average entry, realised and unrealised P&amp;L, fees paid, net. If the strategy only worked because you could see the future, this is where it shows.</li>
 </ol>
 <p>The same account, the same ledger and the same replay exist per symbol, so a four-pane layout replays four symbols independently.</p>
+<h2 id="running-on-your-lan">Running on your LAN<a class="anchor" href="#running-on-your-lan" aria-label="Link to this section">#</a></h2>
+<p>To open the charts from a phone or another computer at home, bind to every interface:</p>
+<pre class="code"><code class="language-bash">HOST=0.0.0.0 npm start</code></pre>
+<p>On loopback (the default) there is no login. On any other address every request needs an access token, and the console prints one link per LAN address, such as <code>http://192.168.1.20:8787/auth?token=...</code>. Open it once on each device: it sets a 30-day <code>HttpOnly</code> cookie and drops the token from the address bar. Without the cookie, pages show a small sign-in form and <code>/api/*</code> answers <code>401</code>. Scripts can send <code>Authorization: Bearer &lt;token&gt;</code> instead.</p>
+<p>The printed token changes on every start. To keep one, set your own (16 characters or more), for example <code>OPENCANDLE_TOKEN=$(node -e &quot;console.log(require('crypto').randomBytes(32).toString('base64url'))&quot;)</code>. With it set, the console prints the sign-in address without the token. Ten wrong tries from one address within a minute get <code>429</code> for the rest of that minute.</p>
+<p>Traffic is plain http, so the token and the cookie cross the network unencrypted. Use this only on a network you trust, never on public Wi-Fi or a port open to the internet; for that, put a TLS reverse proxy with its own login in front.</p>
 <h2 id="faq">FAQ<a class="anchor" href="#faq" aria-label="Link to this section">#</a></h2>
 <p><strong>Does anything leave my machine?</strong> Only the candle and order-book requests to the public exchange APIs, and the token security lookups when you open that panel. There is no account, no telemetry and no analytics.</p>
 <p><strong>Where are my drawings and paper accounts kept?</strong> In your browser's <code>localStorage</code>, per symbol and timeframe. Clearing site data clears them; there is no cloud sync and no export beyond the JSON and CSV buttons.</p>
