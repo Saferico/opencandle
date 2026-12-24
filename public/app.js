@@ -1,7 +1,7 @@
 // OpenCandle UI: a grid of chart panes, each with its own symbol and timeframe,
 // wired to public market data, indicators, drawing tools, replay and paper trading.
 
-import { Chart, formatPrice, formatTime, setChartLocale, setChartTheme, drawingLevelsAt } from './chart.js';
+import { Chart, formatPrice, formatTime, setChartLocale, setChartTheme, drawingLevelsAt, PITCHFORK_VARIANTS } from './chart.js';
 import { INDICATOR_DEFS, computeIndicator, vwap } from './indicators.js';
 import { PaperAccount, DEFAULT_BALANCE } from './paper.js';
 import { runScript, SCRIPT_EXAMPLES } from './scripts.js';
@@ -1081,6 +1081,7 @@ function renderObjectList(pane = activePane()) {
       (d) => `<div class="object-row ${d.id === pane.chart.selectedId ? 'selected' : ''}" data-object="${esc(d.id)}">
         <span class="swatch" style="background:${esc(d.color || '#c9d4e3')}"></span>
         <span class="object-name">${esc(DRAWING_LABELS[d.type] || d.type)}${d.text ? `: ${esc(d.text)}` : ''}</span>
+        ${d.type === 'pitchfork' ? `<button class="watch-remove" data-fork-variant="${esc(d.id)}" title="Switch between Andrews, Schiff and modified Schiff">${esc((d.variant || 'andrews').slice(0, 3))}</button>` : ''}
         ${['hlevel', 'trend', 'ray', 'channel', 'rect', 'pitchfork'].includes(d.type) ? `<button class="watch-remove" data-alert-object="${esc(d.id)}" title="Alert when the price crosses this drawing">\u{1F514}</button>` : ''}
         <button class="watch-remove" data-delete-object="${esc(d.id)}" title="Delete">x</button>
       </div>`,
@@ -1099,6 +1100,19 @@ function renderObjectList(pane = activePane()) {
         $('#obj-width').value = drawingStyle.width;
         $('#obj-style').value = drawingStyle.style;
       }
+      renderObjectList(pane);
+      scheduleDraw();
+    });
+  }
+  for (const button of wrap.querySelectorAll('[data-fork-variant]')) {
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const d = pane.drawings.find((x) => x.id === button.dataset.forkVariant);
+      if (!d) return;
+      pushHistory(pane);
+      const order = PITCHFORK_VARIANTS;
+      d.variant = order[(order.indexOf(d.variant || 'andrews') + 1) % order.length];
+      persistDrawings(pane);
       renderObjectList(pane);
       scheduleDraw();
     });
@@ -1353,6 +1367,7 @@ window.addEventListener('keydown', (event) => {
   // Ctrl/Cmd shortcuts belong to the browser (copy, find...), not to the tool keys.
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (key === 'escape') {
+    if ($('#shortcuts') && !$('#shortcuts').hidden) toggleShortcuts(false);
     for (const pane of state.panes) pane.chart.pending = null;
     setTool('cursor');
     return;
@@ -1367,9 +1382,44 @@ window.addEventListener('keydown', (event) => {
     scheduleDraw();
     return;
   }
+  if (key === '?') {
+    toggleShortcuts();
+    return;
+  }
   const match = TOOLS.find((t) => t.key && t.key.toLowerCase() === key && t.id !== 'cursor');
   if (match) setTool(match.id);
 });
+
+// "?" (or the Keys button) lists every shortcut, built from the tool list so
+// it cannot drift from what the keys actually do.
+function toggleShortcuts(force) {
+  let box = $('#shortcuts');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'shortcuts';
+    box.className = 'shortcut-sheet';
+    box.hidden = true;
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Keyboard shortcuts');
+    const rows = [
+      ...TOOLS.filter((t) => t.key && t.id !== 'cursor').map((t) => [t.key, t.label]),
+      ['Esc', 'Cancel the drawing, back to the cursor'],
+      ['Delete', 'Remove the selected drawing'],
+      ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo drawings'],
+      ['\u2190 \u2192', 'Pan'],
+      ['Wheel / pinch', 'Zoom'],
+      ['?', 'This list'],
+    ];
+    box.innerHTML = `<div class="shortcuts-card"><h3>Keyboard shortcuts</h3><table>${rows
+      .map(([k, label]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(label)}</td></tr>`)
+      .join('')}</table><button id="shortcuts-close">Close</button></div>`;
+    document.body.appendChild(box);
+    box.addEventListener('click', (event) => {
+      if (event.target === box || event.target.id === 'shortcuts-close') toggleShortcuts(false);
+    });
+  }
+  box.hidden = force === undefined ? !box.hidden : !force;
+}
 
 // --- bar replay ------------------------------------------------------------
 
@@ -1777,7 +1827,7 @@ function renderOrders() {
   const rows = [];
   if (acct.bracket && acct.position) {
     const b = acct.bracket;
-    rows.push(`<div class="order-row"><span>bracket</span><span>${b.stopLoss != null ? `SL ${esc(formatPrice(b.stopLoss))}` : ''} ${b.takeProfit != null ? `TP ${esc(formatPrice(b.takeProfit))}` : ''}</span><button data-clear-bracket="1" title="Remove stop loss and take profit">x</button></div>`);
+    rows.push(`<div class="order-row"><span>${b.trailPct != null ? `trailing ${esc(String(b.trailPct))}%` : 'bracket'}</span><span>${b.stopLoss != null ? `SL ${esc(formatPrice(b.stopLoss))}` : ''} ${b.takeProfit != null ? `TP ${esc(formatPrice(b.takeProfit))}` : ''}</span><button data-clear-bracket="1" title="Remove stop loss and take profit">x</button></div>`);
   }
   for (const order of acct.orders || []) {
     const extras = [order.stopLoss != null && `SL ${formatPrice(order.stopLoss)}`, order.takeProfit != null && `TP ${formatPrice(order.takeProfit)}`].filter(Boolean).join(' ');
@@ -2521,6 +2571,7 @@ function backtestOptions() {
     allowShort: $('#bt-short').checked,
     stopLossPct: pct('#bt-sl'),
     takeProfitPct: pct('#bt-tp'),
+    trailingStopPct: pct('#bt-trail'),
   };
 }
 
@@ -3566,6 +3617,19 @@ $('#order-type').addEventListener('change', () => {
   if (!market && currentMark() != null) $('#order-price').placeholder = `price (now ${formatPrice(currentMark())})`;
 });
 $('#set-bracket').addEventListener('click', setBracketFromInputs);
+$('#set-trail').addEventListener('click', () => {
+  const acct = currentAccount();
+  const percent = Number($('#order-trail').value);
+  try {
+    acct.setTrailingStop({ percent, mark: currentMark(), time: orderTime(activePane()) });
+    persistAccount(activePane().symbol);
+    renderOrders();
+    updatePaperPanel();
+    setStatus(`trailing stop ${percent}% set at ${formatPrice(acct.bracket.stopLoss)}`);
+  } catch (err) {
+    setStatus(err.message, 'error');
+  }
+});
 $('#bt-run').addEventListener('click', runBacktestNow);
 $('#bt-optimize').addEventListener('click', runOptimizeNow);
 $('#bt-clear').addEventListener('click', () => {
@@ -3636,10 +3700,7 @@ $('#alert-price').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') addAlert();
 });
 
-$('#shortcuts-toggle').addEventListener('click', () => {
-  const panel = $('#shortcuts');
-  panel.hidden = !panel.hidden;
-});
+$('#shortcuts-toggle').addEventListener('click', () => toggleShortcuts());
 $('#sidebar-close').addEventListener('click', () => $('#sidebar').classList.remove('open'));
 $('#sidebar-toggle').addEventListener('click', () => {
   $('#sidebar').classList.toggle('open');
@@ -3653,6 +3714,13 @@ window.addEventListener('resize', () => {
 setInterval(() => {
   if (state.bookVisible) refreshBook();
 }, 30000);
+
+// The bar-close countdown on the price axis ticks once a second.
+setInterval(() => {
+  if (typeof document !== 'undefined' && document.hidden) return;
+  if (state.replay.active) return;
+  scheduleDraw();
+}, 1000);
 
 // --- boot ------------------------------------------------------------------
 

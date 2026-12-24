@@ -14,7 +14,6 @@ The next release is about the rough edges a new user hits in the first ten minut
 ## Next
 
 - [ ] More aggregate-trade history for tick replay, from a provider that actually serves it
-- [ ] Schiff and modified Schiff variants of the pitchfork
 - [ ] A published package, so install is one command instead of a clone
 
 ## Later, if it earns its place

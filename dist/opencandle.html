@@ -321,23 +321,6 @@ main {
 }
 .toast strong { color: var(--accent); }
 
-.shortcuts {
-  position: fixed;
-  right: 18px;
-  bottom: 58px;
-  width: 330px;
-  background: #141a23;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px 14px;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
-  z-index: 21;
-  font-size: 12px;
-}
-.shortcuts h4 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.7px; text-transform: uppercase; color: var(--muted); }
-.shortcuts .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; }
-.shortcuts .keys span { color: var(--muted); }
-.shortcuts .keys b { color: var(--text); font-weight: 600; margin-right: 4px; }
 
 /* custom indicator scripts */
 .script-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
@@ -620,6 +603,16 @@ main {
 @media (max-width: 900px) {
   .sidebar-close { display: block; margin: 6px 8px 0 auto; padding: 4px 12px; font-size: 18px; line-height: 1; }
 }
+.order-trail { display: flex; gap: 6px; margin: 4px 0; }
+.order-trail input { flex: 1; min-width: 0; }
+.shortcut-sheet { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.shortcuts-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; max-width: min(520px, 94vw); max-height: 86vh; overflow-y: auto; }
+.shortcuts-card h3 { margin: 0 0 8px; }
+.shortcuts-card table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.shortcuts-card td { padding: 3px 8px 3px 0; vertical-align: top; }
+.shortcuts-card kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: #0e131a; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
+.shortcuts-card button { margin-top: 10px; }
+[data-theme='light'] .shortcuts-card kbd { background: #f3f5f8; }
 
 </style>
   </head>
@@ -732,6 +725,10 @@ main {
               <button class="sell" id="sell" data-i18n="sell">Sell</button>
             </div>
             <button id="set-bracket" title="Attach the stop loss and take profit above to the open position">Set SL / TP on position</button>
+            <div class="order-trail">
+              <input id="order-trail" type="number" step="0.1" min="0" max="99" placeholder="trail %" aria-label="Trailing stop percent" />
+              <button id="set-trail" title="A stop that follows the best price since now by this percent, and never moves back">Trailing stop</button>
+            </div>
             <button id="portfolio-btn" title="Every paper account in this browser, valued at the latest price">All paper accounts</button>
             <div id="portfolio-out"></div>
             <h3 style="margin-top: 12px">Pending orders</h3>
@@ -759,6 +756,7 @@ main {
                 <label>size % <input id="bt-size" type="number" value="100" min="1" max="100" step="1" /></label>
                 <label>stop loss % <input id="bt-sl" type="number" min="0" step="0.1" placeholder="off" /></label>
                 <label>take profit % <input id="bt-tp" type="number" min="0" step="0.1" placeholder="off" /></label>
+                <label>trailing stop % <input id="bt-trail" type="number" min="0" step="0.1" placeholder="off" /></label>
               </div>
               <label class="inline"><input type="checkbox" id="bt-short" /> allow shorts</label>
               <div class="script-actions">
@@ -982,15 +980,6 @@ main {
       </div>
     </footer>
 
-    <div id="shortcuts" class="shortcuts" hidden>
-      <h4 data-i18n="shortcuts">Keyboard</h4>
-      <div class="keys">
-        <span><b>T</b> trendline</span><span><b>R</b> ray</span><span><b>H</b> horizontal level</span>
-        <span><b>V</b> vertical line</span><span><b>B</b> rectangle</span><span><b>F</b> Fibonacci</span>
-        <span><b>M</b> measured move</span><span><b>A</b> arrow</span><span><b>E</b> ellipse</span>
-        <span><b>X</b> text note</span><span><b>P</b> freehand</span><span><b>Del</b> delete selected</span>
-        <span><b>Esc</b> cancel</span><span><b>&larr; &rarr;</b> pan</span><span><b>Wheel</b> zoom</span>
-      </div>
       <p class="hint">Mouse wheel zooms, drag pans, click a drawing to select it.</p>
     </div>
     <div id="toast" class="toast" hidden></div>
@@ -3706,7 +3695,36 @@ class PaperAccount {
       takeProfit === undefined ? null : tp,
       useMark ? 'current price' : 'entry price',
     );
+    const keepTrail = stopLoss === undefined && current.trailPct != null && sl != null;
     this.bracket = sl == null && tp == null ? null : { stopLoss: sl, takeProfit: tp, time: Number.isFinite(Number(time)) ? Number(time) : Date.now() };
+    if (this.bracket && keepTrail) Object.assign(this.bracket, { trailPct: current.trailPct, peak: current.peak, barT: current.barT ?? null, barPeak: current.barPeak ?? null });
+    return this.bracket;
+  }
+
+  /**
+   * A trailing stop `percent` away from the best price since it was set: it
+   * starts from `mark` (or the average entry), only ever moves in the
+   * position's favour, and is raised after each bar from that bar's high (or
+   * lowered from its low for a short), so it acts from the next bar on and
+   * never on a price the bar may have reached after it fell. A take profit
+   * already set is kept. Setting a fixed stop with setBracket turns it off.
+   */
+  setTrailingStop({ percent, mark, time = Date.now() } = {}) {
+    if (this.position === 0) throw new Error('no open position to protect');
+    const p = Number(percent);
+    if (!Number.isFinite(p) || !(p > 0 && p < 100)) throw new Error('trailing stop must be between 0 and 100%');
+    const m = Number(mark);
+    const ref = mark != null && Number.isFinite(m) && m > 0 ? m : this.avgEntry;
+    const long = this.position > 0;
+    const stop = long ? ref * (1 - p / 100) : ref * (1 + p / 100);
+    const tp = this.bracket ? this.bracket.takeProfit : null;
+    this.bracket = {
+      stopLoss: stop,
+      takeProfit: tp,
+      time: Number.isFinite(Number(time)) ? Number(time) : Date.now(),
+      trailPct: p,
+      peak: ref,
+    };
     return this.bracket;
   }
 
@@ -3739,6 +3757,15 @@ class PaperAccount {
     const stamp = finite(time) ? time : candle.t;
 
     if (this.bracket && this.position !== 0) {
+      const tb = this.bracket;
+      if (tb.trailPct != null && tb.barT != null && candle.t > tb.barT) {
+        const up = this.position > 0;
+        tb.peak = tb.barPeak;
+        const level = up ? tb.peak * (1 - tb.trailPct / 100) : tb.peak * (1 + tb.trailPct / 100);
+        tb.stopLoss = up ? Math.max(tb.stopLoss, level) : Math.min(tb.stopLoss, level);
+        tb.barT = null;
+        tb.barPeak = null;
+      }
       const { stopLoss: sl, takeProfit: tp } = this.bracket;
       const { o, h, l } = visibleRange(this.bracket, candle);
       const long = this.position > 0;
@@ -3750,6 +3777,14 @@ class PaperAccount {
         exit = { kind: 'stop', note: 'stop loss', price: long ? Math.min(o, sl) : Math.max(o, sl) };
       } else if (targetHit) {
         exit = { kind: 'target', note: 'take profit', price: long ? Math.max(o, tp) : Math.min(o, tp) };
+      }
+      if (exit && this.bracket.trailPct != null && exit.kind === 'stop') exit.note = 'trailing stop';
+      if (!exit && this.bracket.trailPct != null) {
+        // Remember this bar's best price; it moves the stop once the bar is
+        // over (see the top of this block), never within the bar itself.
+        const b = this.bracket;
+        b.barT = candle.t;
+        b.barPeak = long ? Math.max(b.peak, h) : Math.min(b.peak, l);
       }
       if (exit) {
         try {
@@ -3875,6 +3910,10 @@ class PaperAccount {
       const sl = positive(b.stopLoss) ? b.stopLoss : null;
       const tp = positive(b.takeProfit) ? b.takeProfit : null;
       if (sl != null || tp != null) account.bracket = { stopLoss: sl, takeProfit: tp, time: finiteOr(b.time, 0) };
+      if (account.bracket && sl != null && Number(b.trailPct) > 0 && Number(b.trailPct) < 100 && positive(b.peak)) {
+        account.bracket.trailPct = Number(b.trailPct);
+        account.bracket.peak = b.peak;
+      }
     }
     return account;
   }
@@ -4423,7 +4462,7 @@ function validateCandles(candles) {
  */
 function runBacktest(candles, {
   strategy = 'maCross', params = {}, script = null, signals: given = null, capital = 10000, feeRate = 0.001, slippage = 0.0005,
-  sizePct = 100, allowShort = false, stopLossPct = null, takeProfitPct = null, startIndex = 0,
+  sizePct = 100, allowShort = false, stopLossPct = null, takeProfitPct = null, trailingStopPct = null, startIndex = 0,
 } = {}) {
   const bad = validateCandles(candles);
   if (bad) return { ok: false, error: bad };
@@ -4439,6 +4478,7 @@ function runBacktest(candles, {
   // A long's stop at 100% or more would sit at or below zero and never trigger.
   if (stopLossPct != null && !(stopLossPct > 0 && stopLossPct < 100)) return { ok: false, error: 'stop loss must be between 0 and 100%' };
   if (takeProfitPct != null && !(takeProfitPct > 0)) return { ok: false, error: 'take profit must be a positive percent' };
+  if (trailingStopPct != null && !(trailingStopPct > 0 && trailingStopPct < 100)) return { ok: false, error: 'trailing stop must be between 0 and 100%' };
 
   let signals;
   if (given != null) {
@@ -4458,7 +4498,7 @@ function runBacktest(candles, {
     if (!res.ok) return res;
     signals = res.signals;
   }
-  return simulate(candles, signals, { capital, feeRate, slippage, sizePct, allowShort, stopLossPct, takeProfitPct, startIndex });
+  return simulate(candles, signals, { capital, feeRate, slippage, sizePct, allowShort, stopLossPct, takeProfitPct, trailingStopPct, startIndex });
 }
 
 function simulate(candles, signals, o) {
@@ -4507,7 +4547,12 @@ function simulate(candles, signals, o) {
       side, qty, entryPrice: price, entryIndex: i, entryFee,
       stop: o.stopLossPct != null ? price * (1 - (side * o.stopLossPct) / 100) : null,
       target: o.takeProfitPct != null ? price * (1 + (side * o.takeProfitPct) / 100) : null,
+      peak: price,
     };
+    if (o.trailingStopPct != null) {
+      const trail = price * (1 - (side * o.trailingStopPct) / 100);
+      pos.stop = pos.stop == null ? trail : side === 1 ? Math.max(pos.stop, trail) : Math.min(pos.stop, trail);
+    }
   };
   // Has price p reached the stop (losing side) or the target (winning side)?
   const beyondStop = (p) => pos.stop != null && (pos.side === 1 ? p <= pos.stop : p >= pos.stop);
@@ -4530,6 +4575,14 @@ function simulate(candles, signals, o) {
       const best = pos.side === 1 ? bar.h : bar.l;
       if (beyondStop(worst)) exit(i, pos.stop, 'stop');
       else if (beyondTarget(best)) exit(i, pos.target, 'target', false);
+    }
+    // 3b. A trailing stop moves after the bar, from its best price, so the
+    //     new level only applies from the next bar (no guessing the order of
+    //     the high and the low inside this one).
+    if (pos && o.trailingStopPct != null) {
+      pos.peak = pos.side === 1 ? Math.max(pos.peak, bar.h) : Math.min(pos.peak, bar.l);
+      const trail = pos.peak * (1 - (pos.side * o.trailingStopPct) / 100);
+      pos.stop = pos.side === 1 ? Math.max(pos.stop, trail) : Math.min(pos.stop, trail);
     }
     // 4. Mark to market at the close.
     if (pos) exposed += 1;
@@ -5538,17 +5591,56 @@ function channelOffset(d) {
  * through p2 and p3. Returns [upper tine, median, lower tine] prices, or []
  * before the pivot or while the third point is missing.
  */
+const PITCHFORK_VARIANTS = ['andrews', 'schiff', 'modified'];
+
+/**
+ * Where the median line starts. Andrews: the first point. Schiff: halfway in
+ * price between the first two points, at the first point's time. Modified
+ * Schiff: halfway between them in both price and time.
+ */
+function pitchforkPivot(d) {
+  if (!d || !d.p1) return null;
+  if (!d.p2 || d.variant === 'andrews' || !d.variant) return d.p1;
+  const price = (d.p1.price + d.p2.price) / 2;
+  if (d.variant === 'schiff') return { t: d.p1.t, price };
+  if (d.variant === 'modified') return { t: (d.p1.t + d.p2.t) / 2, price };
+  return d.p1;
+}
+
 function pitchforkLevelsAt(d, t) {
   if (!d || !d.p1 || !d.p2 || !d.p3) return [];
+  const pivot = pitchforkPivot(d);
   const midT = (d.p2.t + d.p3.t) / 2;
   const midP = (d.p2.price + d.p3.price) / 2;
-  const dt = midT - d.p1.t;
-  if (!dt || t < d.p1.t) return [];
-  const slope = (midP - d.p1.price) / dt;
-  const median = d.p1.price + slope * (t - d.p1.t);
+  const dt = midT - pivot.t;
+  if (!dt || t < pivot.t) return [];
+  const slope = (midP - pivot.price) / dt;
+  const median = pivot.price + slope * (t - pivot.t);
   const a = d.p2.price + slope * (t - d.p2.t);
   const b = d.p3.price + slope * (t - d.p3.t);
   return [Math.max(a, b), median, Math.min(a, b)];
+}
+
+const BAR_MS = { '1m': 6e4, '5m': 3e5, '15m': 9e5, '30m': 18e5, '1h': 36e5, '4h': 144e5, '1d': 864e5, '1w': 6048e5 };
+
+/**
+ * Time left until the bar that opened at `barStart` closes, as "mm:ss",
+ * "h:mm:ss" or "Nd hh:mm". Null for an unknown interval or a bar already over.
+ */
+function barCountdown(barStart, interval, now = Date.now()) {
+  const ms = BAR_MS[interval];
+  if (!ms || !Number.isFinite(barStart) || !Number.isFinite(now)) return null;
+  const left = barStart + ms - now;
+  if (!(left > 0) || left > ms) return null;
+  const s = Math.ceil(left / 1000);
+  const two = (v) => String(v).padStart(2, '0');
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (d > 0) return `${d}d ${two(h)}:${two(m)}`;
+  if (h > 0) return `${h}:${two(m)}:${two(sec)}`;
+  return `${two(m)}:${two(sec)}`;
 }
 
 /** Ratios of a trend-based Fibonacci extension, measured from the third point. */
@@ -6826,10 +6918,12 @@ class Chart {
         ctx.stroke();
         if (d.type === 'pitchfork' && p3) {
           const m = { x: (p2.x + p3.x) / 2, y: (p2.y + p3.y) / 2 };
-          const dx = m.x - p1.x;
-          const dy = m.y - p1.y;
+          const pivotPt = pitchforkPivot(d);
+          const pv = pivotPt === d.p1 ? p1 : { x: pivotPt.t === d.p1.t ? p1.x : (p1.x + p2.x) / 2, y: this.yForPrice(pivotPt.price, L, range) };
+          const dx = m.x - pv.x;
+          const dy = m.y - pv.y;
           if (Math.abs(dx) > 0.5) {
-            const k = (L.plotX1 - p1.x) / dx;
+            const k = (L.plotX1 - pv.x) / dx;
             const end = (from) => ({ x: L.plotX1, y: from.y + dy * ((L.plotX1 - from.x) / dx) });
             ctx.fillStyle = 'rgba(201,212,227,0.06)';
             const e2 = end(p2);
@@ -6842,8 +6936,8 @@ class Chart {
             ctx.closePath();
             if (k > 0) ctx.fill();
             ctx.beginPath();
-            ctx.moveTo(p1.x, p1.y);
-            const em = { x: p1.x + dx * Math.max(k, 1), y: p1.y + dy * Math.max(k, 1) };
+            ctx.moveTo(pv.x, pv.y);
+            const em = { x: pv.x + dx * Math.max(k, 1), y: pv.y + dy * Math.max(k, 1) };
             ctx.lineTo(em.x, em.y);
             ctx.moveTo(p2.x, p2.y);
             ctx.lineTo(e2.x, e2.y);
@@ -7257,6 +7351,16 @@ class Chart {
       ctx.fillStyle = '#06100e';
       ctx.font = 'bold 11px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillText(percentAxis ? axisLabel(this.toDisplay(last.c, L)) : formatPrice(last.c), L.plotX1 + 6, y + 4);
+      // Time to the close of the forming bar, under the price tag (live only).
+      const forming = this.replayIndex == null && last === this.candles[this.candles.length - 1];
+      const left = forming && this.showCountdown !== false ? barCountdown(last.t, this.intervalLabel, Date.now()) : null;
+      if (left) {
+        ctx.fillStyle = up ? 'rgba(38,166,154,0.75)' : 'rgba(239,83,80,0.75)';
+        ctx.fillRect(L.plotX1 + 1, y + 8, AXIS_RIGHT - 2, 14);
+        ctx.fillStyle = '#06100e';
+        ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText(left, L.plotX1 + 6, y + 19);
+      }
       ctx.strokeStyle = up ? 'rgba(38,166,154,0.5)' : 'rgba(239,83,80,0.5)';
       ctx.setLineDash([2, 3]);
       ctx.beginPath();
@@ -7575,7 +7679,7 @@ function formatTime(t, interval, withDate = false, timeZone = null) {
   return withDate ? `${date} ${time}` : time;
 }
 
-return { setChartTheme, positionLevels, drawingLevelsAt, channelOffset, pitchforkLevelsAt, fibExtensionLevels, windowForTimes, buildSeries, drawingPoints, logTicks, niceTicks, formatPrice, setChartLocale, formatTime, FIB_EXTENSION_RATIOS, Chart };
+return { setChartTheme, positionLevels, drawingLevelsAt, channelOffset, pitchforkPivot, pitchforkLevelsAt, barCountdown, fibExtensionLevels, windowForTimes, buildSeries, drawingPoints, logTicks, niceTicks, formatPrice, setChartLocale, formatTime, PITCHFORK_VARIANTS, FIB_EXTENSION_RATIOS, Chart };
 })();
 
 __m['public/i18n.js'] = (function () {
@@ -7922,7 +8026,7 @@ return { data, dataMode };
 })();
 
 __m['public/app.js'] = (function () {
-const { Chart, formatPrice, formatTime, setChartLocale, setChartTheme, drawingLevelsAt } = __m['public/chart.js'];
+const { Chart, formatPrice, formatTime, setChartLocale, setChartTheme, drawingLevelsAt, PITCHFORK_VARIANTS } = __m['public/chart.js'];
 const { INDICATOR_DEFS, computeIndicator, vwap } = __m['public/indicators.js'];
 const { PaperAccount, DEFAULT_BALANCE } = __m['public/paper.js'];
 const { runScript, SCRIPT_EXAMPLES } = __m['public/scripts.js'];
@@ -9016,6 +9120,7 @@ function renderObjectList(pane = activePane()) {
       (d) => `<div class="object-row ${d.id === pane.chart.selectedId ? 'selected' : ''}" data-object="${esc(d.id)}">
         <span class="swatch" style="background:${esc(d.color || '#c9d4e3')}"></span>
         <span class="object-name">${esc(DRAWING_LABELS[d.type] || d.type)}${d.text ? `: ${esc(d.text)}` : ''}</span>
+        ${d.type === 'pitchfork' ? `<button class="watch-remove" data-fork-variant="${esc(d.id)}" title="Switch between Andrews, Schiff and modified Schiff">${esc((d.variant || 'andrews').slice(0, 3))}</button>` : ''}
         ${['hlevel', 'trend', 'ray', 'channel', 'rect', 'pitchfork'].includes(d.type) ? `<button class="watch-remove" data-alert-object="${esc(d.id)}" title="Alert when the price crosses this drawing">\u{1F514}</button>` : ''}
         <button class="watch-remove" data-delete-object="${esc(d.id)}" title="Delete">x</button>
       </div>`,
@@ -9034,6 +9139,19 @@ function renderObjectList(pane = activePane()) {
         $('#obj-width').value = drawingStyle.width;
         $('#obj-style').value = drawingStyle.style;
       }
+      renderObjectList(pane);
+      scheduleDraw();
+    });
+  }
+  for (const button of wrap.querySelectorAll('[data-fork-variant]')) {
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const d = pane.drawings.find((x) => x.id === button.dataset.forkVariant);
+      if (!d) return;
+      pushHistory(pane);
+      const order = PITCHFORK_VARIANTS;
+      d.variant = order[(order.indexOf(d.variant || 'andrews') + 1) % order.length];
+      persistDrawings(pane);
       renderObjectList(pane);
       scheduleDraw();
     });
@@ -9288,6 +9406,7 @@ window.addEventListener('keydown', (event) => {
   // Ctrl/Cmd shortcuts belong to the browser (copy, find...), not to the tool keys.
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (key === 'escape') {
+    if ($('#shortcuts') && !$('#shortcuts').hidden) toggleShortcuts(false);
     for (const pane of state.panes) pane.chart.pending = null;
     setTool('cursor');
     return;
@@ -9302,9 +9421,44 @@ window.addEventListener('keydown', (event) => {
     scheduleDraw();
     return;
   }
+  if (key === '?') {
+    toggleShortcuts();
+    return;
+  }
   const match = TOOLS.find((t) => t.key && t.key.toLowerCase() === key && t.id !== 'cursor');
   if (match) setTool(match.id);
 });
+
+// "?" (or the Keys button) lists every shortcut, built from the tool list so
+// it cannot drift from what the keys actually do.
+function toggleShortcuts(force) {
+  let box = $('#shortcuts');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'shortcuts';
+    box.className = 'shortcut-sheet';
+    box.hidden = true;
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Keyboard shortcuts');
+    const rows = [
+      ...TOOLS.filter((t) => t.key && t.id !== 'cursor').map((t) => [t.key, t.label]),
+      ['Esc', 'Cancel the drawing, back to the cursor'],
+      ['Delete', 'Remove the selected drawing'],
+      ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo drawings'],
+      ['\u2190 \u2192', 'Pan'],
+      ['Wheel / pinch', 'Zoom'],
+      ['?', 'This list'],
+    ];
+    box.innerHTML = `<div class="shortcuts-card"><h3>Keyboard shortcuts</h3><table>${rows
+      .map(([k, label]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(label)}</td></tr>`)
+      .join('')}</table><button id="shortcuts-close">Close</button></div>`;
+    document.body.appendChild(box);
+    box.addEventListener('click', (event) => {
+      if (event.target === box || event.target.id === 'shortcuts-close') toggleShortcuts(false);
+    });
+  }
+  box.hidden = force === undefined ? !box.hidden : !force;
+}
 
 // --- bar replay ------------------------------------------------------------
 
@@ -9712,7 +9866,7 @@ function renderOrders() {
   const rows = [];
   if (acct.bracket && acct.position) {
     const b = acct.bracket;
-    rows.push(`<div class="order-row"><span>bracket</span><span>${b.stopLoss != null ? `SL ${esc(formatPrice(b.stopLoss))}` : ''} ${b.takeProfit != null ? `TP ${esc(formatPrice(b.takeProfit))}` : ''}</span><button data-clear-bracket="1" title="Remove stop loss and take profit">x</button></div>`);
+    rows.push(`<div class="order-row"><span>${b.trailPct != null ? `trailing ${esc(String(b.trailPct))}%` : 'bracket'}</span><span>${b.stopLoss != null ? `SL ${esc(formatPrice(b.stopLoss))}` : ''} ${b.takeProfit != null ? `TP ${esc(formatPrice(b.takeProfit))}` : ''}</span><button data-clear-bracket="1" title="Remove stop loss and take profit">x</button></div>`);
   }
   for (const order of acct.orders || []) {
     const extras = [order.stopLoss != null && `SL ${formatPrice(order.stopLoss)}`, order.takeProfit != null && `TP ${formatPrice(order.takeProfit)}`].filter(Boolean).join(' ');
@@ -10456,6 +10610,7 @@ function backtestOptions() {
     allowShort: $('#bt-short').checked,
     stopLossPct: pct('#bt-sl'),
     takeProfitPct: pct('#bt-tp'),
+    trailingStopPct: pct('#bt-trail'),
   };
 }
 
@@ -11501,6 +11656,19 @@ $('#order-type').addEventListener('change', () => {
   if (!market && currentMark() != null) $('#order-price').placeholder = `price (now ${formatPrice(currentMark())})`;
 });
 $('#set-bracket').addEventListener('click', setBracketFromInputs);
+$('#set-trail').addEventListener('click', () => {
+  const acct = currentAccount();
+  const percent = Number($('#order-trail').value);
+  try {
+    acct.setTrailingStop({ percent, mark: currentMark(), time: orderTime(activePane()) });
+    persistAccount(activePane().symbol);
+    renderOrders();
+    updatePaperPanel();
+    setStatus(`trailing stop ${percent}% set at ${formatPrice(acct.bracket.stopLoss)}`);
+  } catch (err) {
+    setStatus(err.message, 'error');
+  }
+});
 $('#bt-run').addEventListener('click', runBacktestNow);
 $('#bt-optimize').addEventListener('click', runOptimizeNow);
 $('#bt-clear').addEventListener('click', () => {
@@ -11571,10 +11739,7 @@ $('#alert-price').addEventListener('keydown', (event) => {
   if (event.key === 'Enter') addAlert();
 });
 
-$('#shortcuts-toggle').addEventListener('click', () => {
-  const panel = $('#shortcuts');
-  panel.hidden = !panel.hidden;
-});
+$('#shortcuts-toggle').addEventListener('click', () => toggleShortcuts());
 $('#sidebar-close').addEventListener('click', () => $('#sidebar').classList.remove('open'));
 $('#sidebar-toggle').addEventListener('click', () => {
   $('#sidebar').classList.toggle('open');
@@ -11588,6 +11753,13 @@ window.addEventListener('resize', () => {
 setInterval(() => {
   if (state.bookVisible) refreshBook();
 }, 30000);
+
+// The bar-close countdown on the price axis ticks once a second.
+setInterval(() => {
+  if (typeof document !== 'undefined' && document.hidden) return;
+  if (state.replay.active) return;
+  scheduleDraw();
+}, 1000);
 
 // --- boot ------------------------------------------------------------------
 

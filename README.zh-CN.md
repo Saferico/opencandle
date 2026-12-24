@@ -6,10 +6,10 @@ _This translation may lag the English [README](README.md): the measurements, the
 
 **自托管的 K 线图、逐根回放和模拟交易，全部在本地一个页面里：不需要账号，不需要 API 密钥，除了 Node 什么都不用装。**
 
-[![version](https://img.shields.io/badge/version-0.6.0-2ea44f)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.7.0-2ea44f)](CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-242%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-249%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
@@ -78,6 +78,13 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 📡 | **实时更新** | 通过 Server-Sent Events：服务器持有交易所连接，把每根收盘或正在形成的 K 线转发出去，浏览器从不直接连交易所。 |
 | 🗂️ | **自选与对比** | 你关心的交易对，带实时价格和 24 小时涨跌；对比叠加会把价格轴切换成百分比。 |
 
+### 0.7.0 新功能
+
+- **移动止损：** 模拟交易和回测都支持，按你设定的比例跟随最优价格、只进不退，并且只在 K 线收盘后才移动。
+- **K 线倒计时：** 价格轴上最新价下方显示当前 K 线收盘的剩余时间。
+- **Schiff 与改良 Schiff：** 音叉线的两种变体，在对象列表里切换。
+- **快捷键列表：** 按 `?` 显示全部键盘快捷键，由工具定义自动生成。
+
 ### 0.6.0 新功能
 
 - **联动窗格：** 最多 4 个不同币种或周期的窗格共享十字线时间和缩放，移动一个，其余跟到同一时间段。
@@ -119,7 +126,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 从打开页面到图表画好 | **776 毫秒**（5 次中位数） | 无头 Chrome，从导航开始计时到顶部的数据源名称（`Binance · BTCUSDT`）出现，也就是数据已到、图已画 |
 | 31 个指标跑 1,000 根 | **3.0 毫秒** | 在 Node 里对每个指标用同一批 K 线跑一遍 `computeIndicator`，20 次中位数 |
 | 最慢的单个指标 | **一目均衡表 0.50 毫秒** | 同一次测量；其后是 ADX/DMI 0.46 毫秒、Keltner 0.32 毫秒 |
-| 测试套件 | **242 个测试，2983 毫秒** | `npm test`，采用 Node 测试运行器自己的计时 |
+| 测试套件 | **249 个测试，3241 毫秒** | `npm test`，采用 Node 测试运行器自己的计时 |
 | 单文件构建 | **276,828 字节** | `npm run build` 之后 `stat dist/opencandle.html` |
 | 代码量 | **6,978 行 JS**、531 行 CSS、256 行 HTML、804 行测试 | `wc -l` 统计 `public/`、`lib/`、`server.js` 和 `build.mjs` |
 | 运行时依赖 | **0** | `package.json` 里没有 `dependencies` 也没有 `devDependencies`，没有 `npm install` 这一步 |
@@ -239,7 +246,7 @@ test/                  node --test suites over indicators, ledger, providers, se
 npm test
 ```
 
-242 个测试，不用装框架，大约三秒。加一个指标就把它旁边的测试一起加上，并保持不看未来的性质。改了数据源、解析器或结论逻辑，会有测试告诉你弄坏了什么。
+249 个测试，不用装框架，大约三秒。加一个指标就把它旁边的测试一起加上，并保持不看未来的性质。改了数据源、解析器或结论逻辑，会有测试告诉你弄坏了什么。
 
 规矩：运行时零依赖（只用标准库），服务器不要构建步骤，一个 pull request 一个功能；如果你改动了某个数字所测的东西，就在同一个 pull request 里重新测量这个 README 里的数字。见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 

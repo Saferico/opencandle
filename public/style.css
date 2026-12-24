@@ -311,23 +311,6 @@ main {
 }
 .toast strong { color: var(--accent); }
 
-.shortcuts {
-  position: fixed;
-  right: 18px;
-  bottom: 58px;
-  width: 330px;
-  background: #141a23;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px 14px;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5);
-  z-index: 21;
-  font-size: 12px;
-}
-.shortcuts h4 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.7px; text-transform: uppercase; color: var(--muted); }
-.shortcuts .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; }
-.shortcuts .keys span { color: var(--muted); }
-.shortcuts .keys b { color: var(--text); font-weight: 600; margin-right: 4px; }
 
 /* custom indicator scripts */
 .script-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
@@ -610,3 +593,13 @@ main {
 @media (max-width: 900px) {
   .sidebar-close { display: block; margin: 6px 8px 0 auto; padding: 4px 12px; font-size: 18px; line-height: 1; }
 }
+.order-trail { display: flex; gap: 6px; margin: 4px 0; }
+.order-trail input { flex: 1; min-width: 0; }
+.shortcut-sheet { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.shortcuts-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; max-width: min(520px, 94vw); max-height: 86vh; overflow-y: auto; }
+.shortcuts-card h3 { margin: 0 0 8px; }
+.shortcuts-card table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.shortcuts-card td { padding: 3px 8px 3px 0; vertical-align: top; }
+.shortcuts-card kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: #0e131a; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; }
+.shortcuts-card button { margin-top: 10px; }
+[data-theme='light'] .shortcuts-card kbd { background: #f3f5f8; }

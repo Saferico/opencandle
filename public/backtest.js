@@ -147,7 +147,7 @@ function validateCandles(candles) {
  */
 export function runBacktest(candles, {
   strategy = 'maCross', params = {}, script = null, signals: given = null, capital = 10000, feeRate = 0.001, slippage = 0.0005,
-  sizePct = 100, allowShort = false, stopLossPct = null, takeProfitPct = null, startIndex = 0,
+  sizePct = 100, allowShort = false, stopLossPct = null, takeProfitPct = null, trailingStopPct = null, startIndex = 0,
 } = {}) {
   const bad = validateCandles(candles);
   if (bad) return { ok: false, error: bad };
@@ -163,6 +163,7 @@ export function runBacktest(candles, {
   // A long's stop at 100% or more would sit at or below zero and never trigger.
   if (stopLossPct != null && !(stopLossPct > 0 && stopLossPct < 100)) return { ok: false, error: 'stop loss must be between 0 and 100%' };
   if (takeProfitPct != null && !(takeProfitPct > 0)) return { ok: false, error: 'take profit must be a positive percent' };
+  if (trailingStopPct != null && !(trailingStopPct > 0 && trailingStopPct < 100)) return { ok: false, error: 'trailing stop must be between 0 and 100%' };
 
   let signals;
   if (given != null) {
@@ -182,7 +183,7 @@ export function runBacktest(candles, {
     if (!res.ok) return res;
     signals = res.signals;
   }
-  return simulate(candles, signals, { capital, feeRate, slippage, sizePct, allowShort, stopLossPct, takeProfitPct, startIndex });
+  return simulate(candles, signals, { capital, feeRate, slippage, sizePct, allowShort, stopLossPct, takeProfitPct, trailingStopPct, startIndex });
 }
 
 function simulate(candles, signals, o) {
@@ -231,7 +232,12 @@ function simulate(candles, signals, o) {
       side, qty, entryPrice: price, entryIndex: i, entryFee,
       stop: o.stopLossPct != null ? price * (1 - (side * o.stopLossPct) / 100) : null,
       target: o.takeProfitPct != null ? price * (1 + (side * o.takeProfitPct) / 100) : null,
+      peak: price,
     };
+    if (o.trailingStopPct != null) {
+      const trail = price * (1 - (side * o.trailingStopPct) / 100);
+      pos.stop = pos.stop == null ? trail : side === 1 ? Math.max(pos.stop, trail) : Math.min(pos.stop, trail);
+    }
   };
   // Has price p reached the stop (losing side) or the target (winning side)?
   const beyondStop = (p) => pos.stop != null && (pos.side === 1 ? p <= pos.stop : p >= pos.stop);
@@ -254,6 +260,14 @@ function simulate(candles, signals, o) {
       const best = pos.side === 1 ? bar.h : bar.l;
       if (beyondStop(worst)) exit(i, pos.stop, 'stop');
       else if (beyondTarget(best)) exit(i, pos.target, 'target', false);
+    }
+    // 3b. A trailing stop moves after the bar, from its best price, so the
+    //     new level only applies from the next bar (no guessing the order of
+    //     the high and the low inside this one).
+    if (pos && o.trailingStopPct != null) {
+      pos.peak = pos.side === 1 ? Math.max(pos.peak, bar.h) : Math.min(pos.peak, bar.l);
+      const trail = pos.peak * (1 - (pos.side * o.trailingStopPct) / 100);
+      pos.stop = pos.side === 1 ? Math.max(pos.stop, trail) : Math.min(pos.stop, trail);
     }
     // 4. Mark to market at the close.
     if (pos) exposed += 1;

@@ -269,7 +269,36 @@ export class PaperAccount {
       takeProfit === undefined ? null : tp,
       useMark ? 'current price' : 'entry price',
     );
+    const keepTrail = stopLoss === undefined && current.trailPct != null && sl != null;
     this.bracket = sl == null && tp == null ? null : { stopLoss: sl, takeProfit: tp, time: Number.isFinite(Number(time)) ? Number(time) : Date.now() };
+    if (this.bracket && keepTrail) Object.assign(this.bracket, { trailPct: current.trailPct, peak: current.peak, barT: current.barT ?? null, barPeak: current.barPeak ?? null });
+    return this.bracket;
+  }
+
+  /**
+   * A trailing stop `percent` away from the best price since it was set: it
+   * starts from `mark` (or the average entry), only ever moves in the
+   * position's favour, and is raised after each bar from that bar's high (or
+   * lowered from its low for a short), so it acts from the next bar on and
+   * never on a price the bar may have reached after it fell. A take profit
+   * already set is kept. Setting a fixed stop with setBracket turns it off.
+   */
+  setTrailingStop({ percent, mark, time = Date.now() } = {}) {
+    if (this.position === 0) throw new Error('no open position to protect');
+    const p = Number(percent);
+    if (!Number.isFinite(p) || !(p > 0 && p < 100)) throw new Error('trailing stop must be between 0 and 100%');
+    const m = Number(mark);
+    const ref = mark != null && Number.isFinite(m) && m > 0 ? m : this.avgEntry;
+    const long = this.position > 0;
+    const stop = long ? ref * (1 - p / 100) : ref * (1 + p / 100);
+    const tp = this.bracket ? this.bracket.takeProfit : null;
+    this.bracket = {
+      stopLoss: stop,
+      takeProfit: tp,
+      time: Number.isFinite(Number(time)) ? Number(time) : Date.now(),
+      trailPct: p,
+      peak: ref,
+    };
     return this.bracket;
   }
 
@@ -302,6 +331,15 @@ export class PaperAccount {
     const stamp = finite(time) ? time : candle.t;
 
     if (this.bracket && this.position !== 0) {
+      const tb = this.bracket;
+      if (tb.trailPct != null && tb.barT != null && candle.t > tb.barT) {
+        const up = this.position > 0;
+        tb.peak = tb.barPeak;
+        const level = up ? tb.peak * (1 - tb.trailPct / 100) : tb.peak * (1 + tb.trailPct / 100);
+        tb.stopLoss = up ? Math.max(tb.stopLoss, level) : Math.min(tb.stopLoss, level);
+        tb.barT = null;
+        tb.barPeak = null;
+      }
       const { stopLoss: sl, takeProfit: tp } = this.bracket;
       const { o, h, l } = visibleRange(this.bracket, candle);
       const long = this.position > 0;
@@ -313,6 +351,14 @@ export class PaperAccount {
         exit = { kind: 'stop', note: 'stop loss', price: long ? Math.min(o, sl) : Math.max(o, sl) };
       } else if (targetHit) {
         exit = { kind: 'target', note: 'take profit', price: long ? Math.max(o, tp) : Math.min(o, tp) };
+      }
+      if (exit && this.bracket.trailPct != null && exit.kind === 'stop') exit.note = 'trailing stop';
+      if (!exit && this.bracket.trailPct != null) {
+        // Remember this bar's best price; it moves the stop once the bar is
+        // over (see the top of this block), never within the bar itself.
+        const b = this.bracket;
+        b.barT = candle.t;
+        b.barPeak = long ? Math.max(b.peak, h) : Math.min(b.peak, l);
       }
       if (exit) {
         try {
@@ -438,6 +484,10 @@ export class PaperAccount {
       const sl = positive(b.stopLoss) ? b.stopLoss : null;
       const tp = positive(b.takeProfit) ? b.takeProfit : null;
       if (sl != null || tp != null) account.bracket = { stopLoss: sl, takeProfit: tp, time: finiteOr(b.time, 0) };
+      if (account.bracket && sl != null && Number(b.trailPct) > 0 && Number(b.trailPct) < 100 && positive(b.peak)) {
+        account.bracket.trailPct = Number(b.trailPct);
+        account.bracket.peak = b.peak;
+      }
     }
     return account;
   }

@@ -6,10 +6,10 @@ _This translation may lag the English [README](README.md): the measurements, the
 
 **셀프 호스팅 캔들 차트, 바 리플레이, 페이퍼 트레이딩을 하나의 로컬 페이지에. 계정 없음, API 키 없음, Node 말고 설치할 것 없음.**
 
-[![version](https://img.shields.io/badge/version-0.6.0-2ea44f)](CHANGELOG.md)
+[![version](https://img.shields.io/badge/version-0.7.0-2ea44f)](CHANGELOG.md)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![node](https://img.shields.io/badge/node-%E2%89%A520-339933)
-![tests](https://img.shields.io/badge/tests-242%20passing-2ea44f)
+![tests](https://img.shields.io/badge/tests-249%20passing-2ea44f)
 ![dependencies](https://img.shields.io/badge/dependencies-0-2ea44f)
 ![PRs](https://img.shields.io/badge/PRs-welcome-2ea44f)
 
@@ -78,6 +78,13 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 📡 | **라이브 갱신** | Server-Sent Events: 서버가 거래소 소켓을 들고 확정봉과 형성 중인 봉을 중계하므로, 브라우저가 거래소와 직접 통신하지 않습니다. |
 | 🗂️ | **관심 목록과 비교** | 관심 심볼의 현재가와 24시간 변화, 그리고 가격축을 퍼센트로 바꾸는 비교 오버레이. |
 
+### 0.7.0 새 기능
+
+- **트레일링 스톱:** 모의 거래와 백테스트 모두에서, 정한 비율로 최고가를 따라가고 뒤로 물러나지 않으며 봉이 마감된 뒤에만 움직입니다.
+- **봉 마감 카운트다운:** 가격 축의 현재가 아래에 지금 봉이 닫힐 때까지 남은 시간.
+- **쉬프와 수정 쉬프:** 피치포크의 두 가지 변형, 객체 목록에서 바꿀 수 있습니다.
+- **단축키 목록:** `?`를 누르면 모든 키보드 단축키가 나오며, 도구 정의에서 바로 만들어집니다.
+
 ### 0.6.0 새 기능
 
 - **연동된 패널:** 종목이나 시간 단위가 다른 최대 4개 패널이 십자선 시각과 확대 범위를 공유합니다. 하나를 움직이면 나머지가 같은 구간으로 따라옵니다.
@@ -119,7 +126,7 @@ git clone https://github.com/Saferico/opencandle.git && cd opencandle && npm sta
 | 페이지 로드에서 차트 그려짐까지 | **776 ms** (5회 중앙값) | 헤드리스 Chrome, 내비게이션 시작부터 헤더에 제공자 라벨(`Binance · BTCUSDT`)이 나타날 때까지. 데이터가 도착해 차트가 그려진 상태입니다 |
 | 31개 지표 전부, 1,000봉 | **3.0 ms** | 같은 1,000봉에 모든 지표의 `computeIndicator`를 한 번, 20회 중앙값, Node에서 |
 | 가장 느린 단일 지표 | **일목균형표, 0.50 ms** | 같은 실행. 다음이 ADX/DMI 0.46 ms, 켈트너 0.32 ms |
-| 테스트 묶음 | **242개 테스트, 2983 ms** | `npm test`, Node 테스트 러너 자체 측정 |
+| 테스트 묶음 | **249개 테스트, 3241 ms** | `npm test`, Node 테스트 러너 자체 측정 |
 | 단일 파일 빌드 | **276,828바이트** | `npm run build`가 만든 `dist/opencandle.html`을 `stat` |
 | 코드 | **JS 6,978줄**, CSS 531줄, HTML 256줄, 테스트 804줄 | `public/`, `lib/`, `server.js`, `build.mjs`에 `wc -l`. 테스트는 따로 셈 |
 | 실행 시 의존성 | **0** | `package.json`에 `dependencies`도 `devDependencies`도 없습니다. `npm install` 단계가 없습니다 |
@@ -239,7 +246,7 @@ test/                  지표, 장부, 제공자, 안전성, 스크립트의 nod
 npm test
 ```
 
-242개 테스트, 설치할 프레임워크 없음, 약 3초. 지표를 더하면 다른 테스트 옆에 테스트를 두고 미래를 보지 않는 성질을 유지하세요. 제공자, 파서, 판정을 건드리면 무엇을 깨뜨렸는지 알려 주는 테스트가 있습니다.
+249개 테스트, 설치할 프레임워크 없음, 약 3초. 지표를 더하면 다른 테스트 옆에 테스트를 두고 미래를 보지 않는 성질을 유지하세요. 제공자, 파서, 판정을 건드리면 무엇을 깨뜨렸는지 알려 주는 테스트가 있습니다.
 
 집안 규칙: 실행 시 의존성 0(표준 라이브러리만), 서버 빌드 단계 없음, pull request 하나에 기능 하나, 그리고 이 README의 수치는 그 수치가 재는 것을 바꾼 같은 pull request에서 다시 재기. [CONTRIBUTING.md](CONTRIBUTING.md)도 보세요.
 

@@ -96,17 +96,56 @@ export function channelOffset(d) {
  * through p2 and p3. Returns [upper tine, median, lower tine] prices, or []
  * before the pivot or while the third point is missing.
  */
+export const PITCHFORK_VARIANTS = ['andrews', 'schiff', 'modified'];
+
+/**
+ * Where the median line starts. Andrews: the first point. Schiff: halfway in
+ * price between the first two points, at the first point's time. Modified
+ * Schiff: halfway between them in both price and time.
+ */
+export function pitchforkPivot(d) {
+  if (!d || !d.p1) return null;
+  if (!d.p2 || d.variant === 'andrews' || !d.variant) return d.p1;
+  const price = (d.p1.price + d.p2.price) / 2;
+  if (d.variant === 'schiff') return { t: d.p1.t, price };
+  if (d.variant === 'modified') return { t: (d.p1.t + d.p2.t) / 2, price };
+  return d.p1;
+}
+
 export function pitchforkLevelsAt(d, t) {
   if (!d || !d.p1 || !d.p2 || !d.p3) return [];
+  const pivot = pitchforkPivot(d);
   const midT = (d.p2.t + d.p3.t) / 2;
   const midP = (d.p2.price + d.p3.price) / 2;
-  const dt = midT - d.p1.t;
-  if (!dt || t < d.p1.t) return [];
-  const slope = (midP - d.p1.price) / dt;
-  const median = d.p1.price + slope * (t - d.p1.t);
+  const dt = midT - pivot.t;
+  if (!dt || t < pivot.t) return [];
+  const slope = (midP - pivot.price) / dt;
+  const median = pivot.price + slope * (t - pivot.t);
   const a = d.p2.price + slope * (t - d.p2.t);
   const b = d.p3.price + slope * (t - d.p3.t);
   return [Math.max(a, b), median, Math.min(a, b)];
+}
+
+const BAR_MS = { '1m': 6e4, '5m': 3e5, '15m': 9e5, '30m': 18e5, '1h': 36e5, '4h': 144e5, '1d': 864e5, '1w': 6048e5 };
+
+/**
+ * Time left until the bar that opened at `barStart` closes, as "mm:ss",
+ * "h:mm:ss" or "Nd hh:mm". Null for an unknown interval or a bar already over.
+ */
+export function barCountdown(barStart, interval, now = Date.now()) {
+  const ms = BAR_MS[interval];
+  if (!ms || !Number.isFinite(barStart) || !Number.isFinite(now)) return null;
+  const left = barStart + ms - now;
+  if (!(left > 0) || left > ms) return null;
+  const s = Math.ceil(left / 1000);
+  const two = (v) => String(v).padStart(2, '0');
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (d > 0) return `${d}d ${two(h)}:${two(m)}`;
+  if (h > 0) return `${h}:${two(m)}:${two(sec)}`;
+  return `${two(m)}:${two(sec)}`;
 }
 
 /** Ratios of a trend-based Fibonacci extension, measured from the third point. */
@@ -1384,10 +1423,12 @@ export class Chart {
         ctx.stroke();
         if (d.type === 'pitchfork' && p3) {
           const m = { x: (p2.x + p3.x) / 2, y: (p2.y + p3.y) / 2 };
-          const dx = m.x - p1.x;
-          const dy = m.y - p1.y;
+          const pivotPt = pitchforkPivot(d);
+          const pv = pivotPt === d.p1 ? p1 : { x: pivotPt.t === d.p1.t ? p1.x : (p1.x + p2.x) / 2, y: this.yForPrice(pivotPt.price, L, range) };
+          const dx = m.x - pv.x;
+          const dy = m.y - pv.y;
           if (Math.abs(dx) > 0.5) {
-            const k = (L.plotX1 - p1.x) / dx;
+            const k = (L.plotX1 - pv.x) / dx;
             const end = (from) => ({ x: L.plotX1, y: from.y + dy * ((L.plotX1 - from.x) / dx) });
             ctx.fillStyle = 'rgba(201,212,227,0.06)';
             const e2 = end(p2);
@@ -1400,8 +1441,8 @@ export class Chart {
             ctx.closePath();
             if (k > 0) ctx.fill();
             ctx.beginPath();
-            ctx.moveTo(p1.x, p1.y);
-            const em = { x: p1.x + dx * Math.max(k, 1), y: p1.y + dy * Math.max(k, 1) };
+            ctx.moveTo(pv.x, pv.y);
+            const em = { x: pv.x + dx * Math.max(k, 1), y: pv.y + dy * Math.max(k, 1) };
             ctx.lineTo(em.x, em.y);
             ctx.moveTo(p2.x, p2.y);
             ctx.lineTo(e2.x, e2.y);
@@ -1815,6 +1856,16 @@ export class Chart {
       ctx.fillStyle = '#06100e';
       ctx.font = 'bold 11px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillText(percentAxis ? axisLabel(this.toDisplay(last.c, L)) : formatPrice(last.c), L.plotX1 + 6, y + 4);
+      // Time to the close of the forming bar, under the price tag (live only).
+      const forming = this.replayIndex == null && last === this.candles[this.candles.length - 1];
+      const left = forming && this.showCountdown !== false ? barCountdown(last.t, this.intervalLabel, Date.now()) : null;
+      if (left) {
+        ctx.fillStyle = up ? 'rgba(38,166,154,0.75)' : 'rgba(239,83,80,0.75)';
+        ctx.fillRect(L.plotX1 + 1, y + 8, AXIS_RIGHT - 2, 14);
+        ctx.fillStyle = '#06100e';
+        ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText(left, L.plotX1 + 6, y + 19);
+      }
       ctx.strokeStyle = up ? 'rgba(38,166,154,0.5)' : 'rgba(239,83,80,0.5)';
       ctx.setLineDash([2, 3]);
       ctx.beginPath();

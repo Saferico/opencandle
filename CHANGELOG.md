@@ -2,6 +2,22 @@
 
 All notable changes to OpenCandle. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers match the badge in the README and the git tags.
 
+## [0.7.0] - 2026-12-24
+
+Stops that follow the price, a countdown to the bar close, the other two pitchforks and a shortcut sheet that cannot go stale. 249 tests (7 new).
+
+### Added
+
+- **Trailing stop** (Paper tab): a stop a chosen percent away from the best price since it was set, kept with any take profit. It is raised after each bar from that bar's high (lowered from its low for a short) and the new level only applies from the next bar, so a stop never fires on a low the bar made before its high. Repeated updates of the forming bar use the level from before it. Saved with the account; a fixed stop turns it off. `PaperAccount.setTrailingStop()`.
+- **Trailing stop in the backtester** (`trailingStopPct`): the same rule, alongside or instead of a fixed stop (the tighter one wins), checked at the open for gaps.
+- **Bar-close countdown** on the price axis, under the last price, for the forming bar only (not in replay), redrawn once a second while the tab is visible.
+- **Schiff and modified Schiff pitchforks**: a button in the Objects tab switches a pitchfork between Andrews, Schiff (pivot halfway in price between the first two points) and modified Schiff (halfway in price and time). Alerts follow the variant.
+- **Keyboard shortcut sheet** (`?` or the `?` button): every tool key with its name, built from the tool list itself, plus the other shortcuts. Esc or a click outside closes it.
+
+### Fixed
+
+- The old shortcut card listed eleven tools and missed the channel, position, pitchfork and Fibonacci extension keys; it is replaced by the generated sheet.
+
 ## [0.6.0] - 2026-12-24
 
 Several panes that move as one, two drawing tools that need three points, a layout for phones, and a token for running on your LAN. 242 tests (19 new).
